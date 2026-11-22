@@ -20,7 +20,7 @@ make dev-smoke
 make dev-down
 ```
 
-`make dev-down` stops only the `piggybank` Compose project and preserves volumes. PostgreSQL is at `127.0.0.1:15432`, Keycloak at `127.0.0.1:18280`, NATS at `127.0.0.1:14222`, and its local monitoring port is `18222`. API/worker health ports are `4180`/`4181`. No unrelated containers are changed. Override `CONTAINER_RUNTIME` to use a compatible Docker runtime. Inspect occupied ports before overriding these defaults.
+`make dev-down` stops only the `piggybank` Compose project and preserves volumes. PostgreSQL is at `127.0.0.1:15432`, Keycloak at `127.0.0.1:18280`, NATS at `127.0.0.1:14222`, and its local monitoring port is `18222`. API/worker health ports are `4180`/`4181`. No unrelated containers are changed. Podman is the only container runtime; `scripts/podman-compose.sh` runs the pinned `podman-compose`. Inspect occupied ports before overriding these defaults.
 
 `/health/live` reports process responsiveness. `/health/ready` checks PostgreSQL, JetStream account availability and issuer discovery concurrently with a bounded 1.5-second deadline and returns `503` when degraded. These checks do not imply financial/provider/launch readiness. A request never exposes dependency credentials. Runtime health uses the unprivileged platform principal; `make migrate` uses the separate migration principal.
 

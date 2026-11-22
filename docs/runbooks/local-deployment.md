@@ -69,7 +69,7 @@ ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4300|4301|14222|15432|18222|1828
 | Tool | Version | Why | Check |
 | --- | --- | --- | --- |
 | Podman | 5.x (5.7.0 verified) | Runs the three containers. The seed script, several tests and the backup runbook call `podman` directly. | `podman --version` |
-| Compose provider for Podman | Docker Compose v2 plugin (2.40.3 verified) or `podman-compose` | `podman compose` hands off to it | `podman compose version` |
+| podman-compose | 1.5.0, pinned and hash-verified in `infra/podman/compose-requirements.txt` | Starts and stops the three containers. `scripts/podman-compose.sh` installs it into `.cache/podman-compose` on first use. | `scripts/podman-compose.sh version` |
 | Python | 3.11 or newer (3.14.4 verified) | Orchestration scripts; `scripts/cargo.sh` needs `tomllib` | `python3 --version` |
 | Rust | 1.97.0 exactly, with `rustfmt` and `clippy` | Pinned in `rust-toolchain.toml` | `scripts/cargo.sh --version` |
 | Node.js | 24.15.0 exactly | Pinned in `.node-version`; `scripts/npm.sh` refuses other versions | `scripts/npm.sh exec -- node --version` |
@@ -79,16 +79,16 @@ ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4300|4301|14222|15432|18222|1828
 | Playwright Chromium | from `@playwright/test` 1.64.1 | Only for browser test suites | see [§3.1](#31-get-the-source-and-install-dependencies) |
 | Android SDK, emulator, JDK 17 | optional | Only for the native app; see the [mobile runbook](mobile-development.md) | |
 
-**Docker instead of Podman.** `make dev-up`, `make dev-down` and `scripts/database.py` honor `CONTAINER_RUNTIME=docker`. `scripts/seed.py`, the browser suites and the backup commands call `podman` directly, so a Docker-only host cannot complete [§3.5](#35-seed-the-synthetic-fixtures) without changes. Podman is the supported runtime.
+**Podman only.** Podman is the only container runtime. Every script, test and runbook command calls `podman`, and Compose files run through the pinned `podman-compose` wrapper, which needs `python3-venv`.
 
 ### 2.3 Install the tools (Ubuntu 24.04)
 
 Skip anything you already have at the right version.
 
 ```sh
-# Base tools, container runtime and the Compose v2 plugin that podman compose uses
+# Base tools, the container runtime, and venv support for the pinned podman-compose
 sudo apt-get update
-sudo apt-get install -y build-essential git curl make python3 podman docker-compose-v2
+sudo apt-get install -y build-essential git curl make python3 python3-venv podman
 
 # Optional: diagram and documentation checks
 sudo apt-get install -y default-jre graphviz
@@ -136,7 +136,7 @@ All six names should be listed. The mobile app has its own lockfile and is not i
 make dev-up
 ```
 
-This runs `podman compose -p piggybank -f infra/compose/compose.yaml up -d`. It then waits up to 120 seconds each for Keycloak's customers-realm discovery document and the NATS health endpoint.
+This runs `scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml up -d`, installing the pinned `podman-compose` first if needed. The containers have fixed names (`piggybank-postgres-1`, `piggybank-keycloak-1`, `piggybank-nats-1`) and the volumes are `piggybank_postgres-data` and `piggybank_nats-data`. It then waits up to 120 seconds each for Keycloak's customers-realm discovery document and the NATS health endpoint.
 
 - **On first start**, PostgreSQL runs `infra/compose/bootstrap.sql`. That creates `bank_migrator`, makes it owner of `piggybank`, creates the `keycloak` role and database, and revokes `CREATE` on `public`.
 - **On first start**, Keycloak imports `infra/identity/customers-realm.json` and `workforce-realm.json`, plus the `piggybank` login theme. The import only runs when a realm is missing, so later restarts keep existing users.
@@ -168,7 +168,7 @@ This does two things:
 
 Migrations are forward-only and expand-only. Applied files are locked by checksum in `contracts/migrations.lock.json`. Re-running `make migrate` is safe; it applies only what is new.
 
-Check: the version and count should both equal the number of files in `migrations/`, which is 80 at schema 80.
+Check: the version and count should both equal the number of files in `migrations/`, which is 81 at schema 81.
 
 ```sh
 ls migrations/[0-9]*.sql | wc -l
@@ -454,7 +454,7 @@ Most suites create their own disposable PostgreSQL database and NATS stream on t
 | `make test-foundation` | Restarts the PostgreSQL container and pauses NATS to check degraded readiness and fresh issuer logins | Data is kept, but the shared containers restart and pause |
 | `make test-mobile-api`, `make test-mobile` | Native contract and Android emulator | No |
 | `python3 scripts/ci.py` | The whole gated pipeline, stopping at the first failure | No |
-| `python3 scripts/ci.py --apply-local --device` | Also migrates the persistent database, runs the port-bound suites and the Android journey (37 steps) | **Yes** (forward migration and seed only) |
+| `python3 scripts/ci.py --apply-local --device` | Also migrates the persistent database, runs the port-bound suites and the Android journey (38 steps) | **Yes** (forward migration and seed only) |
 
 For a single database test, run:
 
@@ -498,7 +498,6 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | `BANK_SESSION_KEYS_FILE` | unset: fixed synthetic key | api | `kid:base64(32 bytes)` per line; the first line seals. Validated at startup. |
 | `BANK_IDENTITY_ADMIN_SECRET` / `_FILE` | `synthetic-identity-admin-only` | api, identity.py | Secret for `bank-identity-admin`. A file must be mode 0600 with 16+ characters. |
 | `BANK_METRICS_TOKEN_FILE` | unset: `/metrics` disabled | api | 32+ character bearer token file, mode 0600 |
-| `CONTAINER_RUNTIME` | `podman` | dev.py, database.py | Container CLI; see the Docker note in [§2.2](#22-tools) |
 | `KEYCLOAK_ADMIN_PASSWORD`, `BANK_IDENTITY_ADMIN_BASE` | fixture, `http://127.0.0.1:18280` | identity.py, seed.py | Keycloak admin access |
 | `BANK_FIXTURE_PASSWORD` | `Synthetic-Local-123!` | identity.py | Password for new fixture users. Existing users keep theirs. |
 | `BANK_CUSTOMER_REGISTRATION` | `enabled` | identity.py | `disabled` turns off self-registration |
@@ -524,12 +523,12 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | Binary exits with `Only the synthetic local profile is implemented` | `BANK_PROFILE` is set to something other than `local` | `unset BANK_PROFILE` |
 | `Node 24.15.0 is required` | Wrong Node selected | `nvm install 24.15.0`. `scripts/npm.sh` picks it up from `~/.nvm` automatically. |
 | `Install Rust 1.97.0 with rustup` | Toolchain missing | `rustup toolchain install 1.97.0 --profile minimal --component rustfmt --component clippy` |
-| `podman compose` prints "Executing external compose provider" | Informational: Podman is delegating to the Docker Compose plugin | Nothing to fix. |
+| `make dev-up` fails with `Error: ... name "piggybank-postgres-1" is already in use` | Containers were created by a different Compose tool before the switch to `podman-compose` | Remove only the three containers (`podman rm -f piggybank-postgres-1 piggybank-keycloak-1 piggybank-nats-1`; volumes are kept), then run `make dev-up`. |
 | Sign-in loops back to the login page, or "invalid redirect" | Portal opened on `localhost`, or a stale cookie | Use `http://127.0.0.1:4300`. Clear that origin's cookies. |
 | Signed-in user gets `user_not_found` or sign-in fails for alice or bob | Customers realm was changed (for example, email-as-username enabled) | Turn `registrationEmailAsUsername` off in the realm, then run `make identity-setup`. Check usernames as in [§3.4](#34-configure-the-identity-provider). |
 | Session ends quickly | Access tokens last 30 seconds by design; refresh failed | Check the API log for refresh errors. Signing out everywhere revokes every session. |
 | `bank-migrate` fails with a checksum or "previously applied but modified" error | An applied migration file was edited locally | Restore it with `git checkout -- migrations/<file>`. Put changes in a new migration. |
-| `make dev-seed` fails with `podman: not found` | Docker-only host | Install Podman (see [§2.2](#22-tools)). |
+| `scripts/podman-compose.sh` fails installing | No `python3-venv`, or no network on first use | `sudo apt-get install -y python3-venv`, then retry with network access. Pip refuses any file whose hash differs from the pinned list. |
 | `make dev-seed` fails with HTTP 401 from Keycloak | Admin password changed | Export `KEYCLOAK_ADMIN_PASSWORD` with the current value. |
 | Browser tests fail with port or fixture errors | Preview or `make dev` still running, or another suite running at the same time | `python3 scripts/local_cx.py stop`, then run the suites one at a time. |
 | A customer action stays pending | Worker not running or not ready | `curl http://127.0.0.1:4181/health/ready`. Check the worker log for `PENDING` warnings. |
@@ -561,7 +560,7 @@ This permanently deletes every account, journal, receipt, Keycloak user change a
 
 ```sh
 python3 scripts/local_cx.py stop
-podman compose -p piggybank -f infra/compose/compose.yaml down -v   # removes postgres-data and nats-data
+scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml down -v   # removes postgres-data and nats-data
 podman volume ls | grep piggybank                                   # expect no output
 ```
 

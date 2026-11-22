@@ -1511,3 +1511,117 @@
 .ui-hero .ui-caption {
   color: rgba(255, 255, 255, 0.86);
 }
+
+/* UI-18 spending trend. Bar colours are validated per surface (dataviz validator): light #127d55 on #fff,
+   dark #38a676 on #152a23. Text uses ink tokens only; grid and axis are solid hairlines. */
+:root {
+  --chart-bar: #127d55;
+}
+:root[data-theme="dark"] {
+  --chart-bar: #38a676;
+}
+.ui-trend {
+  margin-top: 18px;
+}
+.ui-trend-head {
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.ui-trend-filter {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.ui-trend-plot {
+  position: relative;
+}
+.ui-trend-chart {
+  width: 100%;
+  height: 230px;
+  display: block;
+  margin-top: 8px;
+  overflow: visible;
+}
+.ui-trend-grid path,
+.ui-trend-axis {
+  stroke: var(--line);
+  stroke-width: 1;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.ui-trend-grid text,
+.ui-trend-month {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.ui-trend-value {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ui-trend-hit {
+  fill: transparent;
+}
+.ui-trend-bar {
+  cursor: pointer;
+  outline: none;
+}
+.ui-trend-mark {
+  fill: var(--chart-bar);
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.ui-trend-bar.selected .ui-trend-mark {
+  opacity: 1;
+}
+.ui-trend-bar.hover .ui-trend-mark {
+  opacity: 0.85;
+}
+.ui-trend-bar.selected .ui-trend-month {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.ui-trend-bar:focus-visible .ui-trend-hit {
+  stroke: var(--ink);
+  stroke-width: 2;
+  rx: 8;
+}
+.ui-trend-readout {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ui-trend-readout strong {
+  color: var(--ink);
+  margin-right: 6px;
+}
+.ui-trend-table {
+  margin: 10px 0;
+}
+.ui-trend-table summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ui-trend-breakdown {
+  margin-top: 8px;
+}
+.ui-trend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+@media (max-width: 640px) {
+  /* The 600-unit viewBox renders at about half size on phones; double the text units to keep ~11px type. */
+  .ui-trend-chart {
+    height: 200px;
+  }
+  .ui-trend-grid text,
+  .ui-trend-month,
+  .ui-trend-value {
+    font-size: 23px;
+  }
+}

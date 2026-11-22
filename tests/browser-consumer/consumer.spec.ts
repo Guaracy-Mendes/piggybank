@@ -2376,3 +2376,88 @@ test("self-service registration and email verification: a new customer creates a
       });
   }
 });
+
+test("spending trend: six months with month and category drilldown, a table view, keyboard access and a mobile layout", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const fixture = JSON.parse(
+    readFileSync(resolve(".local/customer-browser-fixture.json"), "utf8"),
+  );
+  const psql = (sql: string) =>
+    execFileSync("podman", [
+      "exec",
+      "piggybank-postgres-1",
+      "psql",
+      "-U",
+      "dev_admin",
+      "-d",
+      fixture.database,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      sql,
+    ]);
+  const alice = await login(browser, "alice"),
+    bob = await login(browser, "bob");
+  const aliceAccount = await activeAccount(alice.context, "Trend alice");
+  const bobAccount = await activeAccount(bob.context, "Trend bob");
+  psql(
+    `SELECT * FROM core.fund_synthetic('${crypto.randomUUID()}','${aliceAccount}','4f1a780b-3e31-48ef-a294-000000000003',5000)`,
+  );
+  psql(
+    `SELECT * FROM core.transfer('${crypto.randomUUID()}','${aliceAccount}','${bobAccount}',1234)`,
+  );
+  const page = alice.page;
+  await page.goto(customer + "/#/spend");
+  await page.reload();
+  const trend = page.getByRole("region", { name: "Spending over 6 months" });
+  await expect(trend).toBeVisible();
+  const hero = (
+    await page.locator(".ui-hero .ui-number").first().textContent()
+  )?.trim();
+  expect(hero).toMatch(/^TST [\d,]+\.\d\d$/);
+  // Six month buttons; the current month is selected and its cap label equals this month's total.
+  const bars = trend.getByRole("button", { name: /TST .* spent$/ });
+  await expect(bars).toHaveCount(6);
+  await expect(bars.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(trend.locator(".ui-trend-value")).toHaveText(hero!);
+  // Table view carries every value without hovering.
+  await trend.getByText("Show as table").click();
+  const rows = trend.locator(".ui-trend-table tbody tr");
+  await expect(rows).toHaveCount(6);
+  await expect(rows.last().locator("td").first()).toHaveText(hero!);
+  // Category drilldown: the transfer has no category, so it is "Other"; choosing it filters the chart.
+  const breakdown = page.getByTestId("trend-breakdown");
+  await breakdown.getByRole("button", { name: "Other", exact: true }).click();
+  await expect(trend.getByRole("combobox", { name: "Category" })).toHaveValue(
+    "Other",
+  );
+  await expect(
+    breakdown.getByRole("heading", { name: "Top merchants · Other" }),
+  ).toBeVisible();
+  await expect(breakdown).toContainText("Unspecified merchant");
+  // Keyboard: focus the oldest month and select it with Enter.
+  await bars.first().focus();
+  await page.keyboard.press("Enter");
+  await expect(bars.first()).toHaveAttribute("aria-pressed", "true");
+  const oldest = (await bars.first().getAttribute("aria-label"))!.split(":")[0];
+  await expect(
+    breakdown.getByRole("heading", { name: `${oldest} by category` }),
+  ).toBeVisible();
+  await expect(trend.getByRole("status")).toContainText(oldest);
+  await accessible(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(trend).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: ".local/ui18-trend-mobile.png",
+    fullPage: true,
+  });
+  await alice.context.close();
+  await bob.context.close();
+});

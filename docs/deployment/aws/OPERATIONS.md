@@ -16,7 +16,7 @@ sudo systemctl restart piggybank
 sudo piggybank status
 ```
 
-Expected: existing state and recorded `current` release resume without regenerating credentials or replaying authority seed. The health timer records smoke failures locally once a minute; it supplies no external paging destination. Docker logs rotate. Assign an operator inspection/notification process before unattended operation. Privileged commands can also run through [command.py](../../../infra/cloud/aws/command.py), which polls the original SSM command and reports its exit status. Keep secrets out of those retained command bodies and output.
+Expected: existing state and recorded `current` release resume without regenerating credentials or replaying authority seed. The health timer records smoke failures locally once a minute; it supplies no external paging destination. Container logs are capped at 10 MB each by Podman. Assign an operator inspection/notification process before unattended operation. Privileged commands can also run through [command.py](../../../infra/cloud/aws/command.py), which polls the original SSM command and reports its exit status. Keep secrets out of those retained command bodies and output.
 
 ## Create and export a complete stopped backup
 
@@ -107,7 +107,7 @@ If the root disk is lost, preserve the Terraform-managed EBS data volume. Stop/d
 | Data device absent | `ls -l /dev/disk/by-id/`, EBS attachment status and AZ | Attach the exact volume; retain its filesystem and contents |
 | Release GetObject denied | VM role/prefix, object and bucket TLS policy | Correct IAM or immutable key; never disable SHA256 verification |
 | AMI lookup/instance capacity fails | Region/AZ, Canonical parameter and architecture, approved quota | Select an approved available x86_64 shape/AMI and review the new plan |
-| Readiness 503 | API/worker booleans, Docker logs and migration schema version | Repair indicated dependency with matching forward migrations |
+| Readiness 503 | API/worker booleans, container logs (`piggybank logs <service>`) and migration schema version | Repair indicated dependency with matching forward migrations |
 | Login redirect/session failure | Five tunnels, unchanged ports and independent browser profile | Restore loopback origin/issuer consistency; clear stale profile sessions |
 | Unavailable cash or uncertain payment | Provider evidence/cases and original-identity inquiry | Follow financial recovery procedures; retain holds and explicit missing status |
 | Disk filling | Backups, retained releases, container log rotation and failed states | Export and verify first; prune only data outside agreed retention dependencies |

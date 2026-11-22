@@ -1,6 +1,7 @@
 name: piggybank
 services:
   postgres:
+    container_name: piggybank-postgres-1
     image: docker.io/library/postgres:18.4-bookworm@sha256:c7d36c2369348f77fe9558f1970f7a0ea80ed55dfdf9500eb734159bd4df684d
     environment:
       POSTGRES_USER: dev_admin
@@ -16,6 +17,7 @@ services:
       timeout: 2s
       retries: 30
   keycloak:
+    container_name: piggybank-keycloak-1
     image: quay.io/keycloak/keycloak:26.5.0@sha256:24896bcb632fa37445c8ca979886f5b2370651335b92ed72724369f8e5f56b4f
     command: ["start-dev", "--import-realm"]
     environment:
@@ -35,6 +37,7 @@ services:
       postgres:
         condition: service_healthy
   nats:
+    container_name: piggybank-nats-1
     image: docker.io/library/nats:2.12.0-alpine@sha256:72100bb9c3af46712a7ef13ab91a2245898de9c9b3269c515331bf61fe0aa516
     command: ["-js", "-sd", "/data", "-m", "8222"]
     ports: ["127.0.0.1:14222:4222", "127.0.0.1:18222:8222"]

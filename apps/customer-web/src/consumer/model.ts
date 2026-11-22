@@ -505,6 +505,23 @@ export type Analytics = {
     budgetMinor: string | null;
   }[];
   merchants: { name: string; spentMinor: string; visits: number }[];
+  /** Schema 81: six UTC months ending with the current one, oldest first. */
+  trend?: TrendMonth[];
+};
+export type TrendMerchant = {
+  name: string;
+  spentMinor: string;
+  visits: number;
+};
+export type TrendMonth = {
+  month: string;
+  incomeMinor: string;
+  spentMinor: string;
+  categories: {
+    category: string;
+    spentMinor: string;
+    merchants: TrendMerchant[] | null;
+  }[];
 };
 
 export type Schedule = Wealth["schedules"][number];

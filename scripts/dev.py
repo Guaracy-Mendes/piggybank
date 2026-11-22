@@ -12,7 +12,9 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPOSE = [os.environ.get("CONTAINER_RUNTIME", "podman"), "compose", "-p", "piggybank", "-f", str(ROOT / "infra/compose/compose.yaml")]
+# Podman is the only container runtime; scripts/podman-compose.sh runs the pinned, hash-verified podman-compose.
+# --env-file /dev/null keeps the repository's secrets file (.env) out of Compose interpolation.
+COMPOSE = [str(ROOT / "scripts/podman-compose.sh"), "--env-file", os.devnull, "-p", "piggybank", "-f", str(ROOT / "infra/compose/compose.yaml")]
 
 def wait_url(url: str, seconds: int = 120) -> dict:
     deadline = time.monotonic() + seconds

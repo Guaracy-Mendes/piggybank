@@ -36,17 +36,19 @@ if [[ -L "$base/current" && "$(readlink -f "$base/current")" != "$destination" ]
   /usr/local/bin/piggybank stop
   readlink -f "$base/current" > "$base/previous-release"
 fi
-docker load --input "$destination/images.tar" > /dev/null
+podman load --input "$destination/images.tar" > /dev/null
 ln -sfn "$destination" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
 cd "$base/current/deployment"
 python3 bootstrap.py environment
 mkdir -p "$base/state/evidence" "$base/state/nats"
 chown 10001:10001 "$base/state/evidence"
-compose() { docker compose --env-file "$base/state/.env" --env-file release.env -f compose.yaml "$@"; }
-compose up -d --wait postgres
+source ./compose-tool.sh
+ensure_compose_tool
+compose up -d postgres
+wait_postgres
 python3 bootstrap.py database
-compose run --rm -T migrate
+compose --profile tools run --rm -T migrate
 compose up -d nats keycloak provider
 python3 wait.py http://127.0.0.1:18222/healthz
 python3 wait.py http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration

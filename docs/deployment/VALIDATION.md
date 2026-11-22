@@ -186,6 +186,8 @@ Validation date: 2026-11-03. The package is a cloud-hosted synthetic evaluation 
 - The shared Dockerfile built real release Rust binaries using locked Cargo inputs, and compiled both TypeScript/React portals with locked npm inputs. A secret-free, checksummed Linux/amd64 release archive was generated locally.
 - Both new C4 deployment sources render to XML-valid SVG; the complete target/implementation/deployment set contains 37 diagrams. Markdown link/traceability checks cover the new runbooks and infrastructure references.
 
+**Podman-only hosts (2026-11-21).** After the sealed release below, every Docker dependency was replaced by Podman: the build file is now `infra/cloud/shared/Containerfile`, the packager builds and saves with Podman, the VMs install Ubuntu's `podman` instead of Docker CE, and Compose runs through the pinned `podman-compose` on the persistent disk. The historical records in this file describe the earlier Docker-based package and stay as they were. The Podman host scripts have not been applied to a real GCP or AWS VM; see [the cloud package README](README.md) for what was verified locally.
+
 ## Runtime and remaining qualification
 
 The disposable image/dependency acceptance passed migration 44, randomized DB/client/provider credentials, both issuer realm configurations, independent maker/checker fixture publication, API and worker liveness/readiness, two compiled static portals, provider liveness, six channel-denial requests and repeated immutable fixture seeding. That fixture uses an isolated shared-network Podman pod and a test-only HTTP bridge to represent operator forwarding; it preserves the actual application/dependency loopback listeners and leaves existing local development containers running.

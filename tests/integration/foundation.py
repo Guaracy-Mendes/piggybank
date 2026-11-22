@@ -49,10 +49,10 @@ def issuer_login_ready():
             time.sleep(.25)
 
 def sql(statement):
-    return subprocess.check_output([os.environ.get("CONTAINER_RUNTIME", "podman"), "exec", "piggybank-postgres-1", "psql", "-U", "dev_admin", "-d", "piggybank", "-At", "-v", "ON_ERROR_STOP=1", "-c", statement], text=True).strip()
+    return subprocess.check_output(["podman", "exec", "piggybank-postgres-1", "psql", "-U", "dev_admin", "-d", "piggybank", "-At", "-v", "ON_ERROR_STOP=1", "-c", statement], text=True).strip()
 
 def main():
-    runtime = os.environ.get("CONTAINER_RUNTIME", "podman")
+    runtime = "podman"
     process = subprocess.Popen([str(ROOT / "target/debug/bank-api")], cwd=ROOT, stdout=subprocess.DEVNULL)
     paused = False
     try:

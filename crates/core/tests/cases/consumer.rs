@@ -2084,3 +2084,80 @@ async fn referrals_pay_both_sides_once_respect_the_annual_limit_and_challenges_e
     );
     f.close().await
 }
+
+/// UI-18 (schema 81): the six-month spending trend drills down by month, category and merchant, and its current
+/// month agrees with the existing analytics totals.
+#[tokio::test]
+async fn spending_trend_drills_down_by_month_category_and_merchant() -> Result<()> {
+    let f = F::new().await?;
+    let card = f
+        .cmd(
+            "CARD_CREATE",
+            json!({"accountId":f.account,"label":"Everyday"}),
+        )
+        .await?;
+    async fn buy(f: &F, card: &Value, merchant: &str, category: &str, minor: &str) -> Result<()> {
+        let purchase =
+            json!({"id":card["id"],"merchant":merchant,"category":category,"amountMinor":minor});
+        let q = f
+            .core
+            .consumer_review(&f.c, &f.a, "CARD_PURCHASE", &purchase)
+            .await?;
+        f.approve(&q).await?;
+        f.cmd("CARD_PURCHASE", json!({"authorizationId":q["id"]}))
+            .await?;
+        Ok(())
+    }
+    let today = chrono::Utc::now().date_naive();
+    let current = month_start(today);
+    let previous = if current.month() == 1 {
+        NaiveDate::from_ymd_opt(current.year() - 1, 12, 1).unwrap()
+    } else {
+        NaiveDate::from_ymd_opt(current.year(), current.month() - 1, 1).unwrap()
+    };
+    set_clock(&f, previous + Duration::days(9)).await?;
+    buy(&f, &card, "Synthetic Bakery", "Dining", "300").await?;
+    sqlx::query("CREATE OR REPLACE FUNCTION core.periodic_clock() RETURNS timestamptz LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $$ SELECT clock_timestamp() $$")
+        .execute(&f.db.migrator)
+        .await?;
+    buy(&f, &card, "Synthetic Coffee", "Dining", "750").await?;
+    buy(&f, &card, "Synthetic Coffee", "Dining", "750").await?;
+    buy(&f, &card, "Synthetic Rail", "Travel", "1200").await?;
+
+    let d = f.core.consumer_snapshot(&f.c, &f.a).await?;
+    let a = &d["analytics"];
+    let trend = a["trend"].as_array().unwrap();
+    assert_eq!(trend.len(), 6);
+    assert_eq!(trend[5]["month"], current.to_string());
+    assert_eq!(trend[4]["month"], previous.to_string());
+    // The current month matches the existing single-month analytics exactly.
+    assert_eq!(trend[5]["spentMinor"], "2700");
+    assert_eq!(trend[5]["spentMinor"], a["spentMinor"]);
+    assert_eq!(trend[5]["incomeMinor"], a["incomeMinor"]);
+    assert_eq!(
+        trend[5]["categories"],
+        json!([
+            {"category":"Dining","spentMinor":"1500","merchants":[{"name":"Synthetic Coffee","spentMinor":"1500","visits":2}]},
+            {"category":"Travel","spentMinor":"1200","merchants":[{"name":"Synthetic Rail","spentMinor":"1200","visits":1}]}
+        ])
+    );
+    // The backdated purchase lands only in its own month.
+    assert_eq!(trend[4]["spentMinor"], "300");
+    assert_eq!(
+        trend[4]["categories"],
+        json!([{"category":"Dining","spentMinor":"300","merchants":[{"name":"Synthetic Bakery","spentMinor":"300","visits":1}]}])
+    );
+    for month in &trend[..4] {
+        assert_eq!(month["spentMinor"], "0");
+        assert_eq!(month["incomeMinor"], "0");
+        assert_eq!(month["categories"], json!([]));
+    }
+    // Another person's trend never includes these movements.
+    let other = f.core.consumer_snapshot(&f.c, &f.b).await?;
+    assert!(
+        other["analytics"]["trend"]
+            .as_array()
+            .is_none_or(|t| t.iter().all(|m| m["spentMinor"] == "0"))
+    );
+    f.close().await
+}

@@ -1,0 +1,96 @@
+# Fast static and unit checks on GitHub-hosted runners. No containers, database, issuer or browser are used.
+# The full 37-step gated pipeline (disposable databases, browser, port-bound and Android suites) still runs
+# locally with `python3 scripts/ci.py --apply-local --device`; this workflow is not evidence for those steps.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Format, lint, contracts, docs and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install the pinned Rust toolchain and Graphviz
+        run: |
+          rustup toolchain install "$(python3 -c 'import tomllib;print(tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"])')" \
+            --profile minimal --component rustfmt --component clippy
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends graphviz
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            .cache/plantuml-*.jar
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Install web dependencies
+        run: scripts/npm.sh ci
+
+      - name: Rust format, clippy, contract drift and TypeScript
+        run: make app-check
+
+      - name: Build both web portals
+        run: make web-build
+
+      - name: UI source validation
+        run: make ui-sources
+
+      - name: Plan, catalog, documentation and diagram checks
+        run: make check
+
+      - name: Migrations are locked and expand-only
+        run: python3 scripts/migrations.py check
+
+      - name: Acceptance manifest
+        run: python3 scripts/acceptance.py
+
+      - name: Rust unit tests
+        run: |
+          scripts/cargo.sh test --workspace --locked --lib
+          scripts/cargo.sh test --locked -p bank-api --bin bank-api
+
+  mobile-types:
+    name: Native app types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install and type-check the mobile app
+        run: |
+          scripts/mobile.sh install
+          scripts/mobile.sh check

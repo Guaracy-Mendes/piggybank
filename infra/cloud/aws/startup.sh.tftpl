@@ -10,7 +10,7 @@ curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /opt/pigg
 unzip -q -o /opt/piggybank-bootstrap/awscli.zip -d /opt/piggybank-bootstrap
 /opt/piggybank-bootstrap/aws/install --update
 if [[ -f /srv/piggybank/state/deployed-release-sha256 ]]; then
-  # A replacement boot disk has an empty Docker store; recover the sealed images.
+  # A replacement boot disk has an empty Podman image store; recover the sealed images.
   python3 - <<'RECOVER'
 import hashlib, json
 from pathlib import Path
@@ -18,7 +18,7 @@ root=Path('/srv/piggybank/current')
 manifest=json.loads((root/'manifest.json').read_text())
 assert hashlib.file_digest((root/'images.tar').open('rb'),'sha256').hexdigest()==manifest['imagesSha256']
 RECOVER
-  docker load --input /srv/piggybank/current/images.tar > /dev/null
+  podman load --input /srv/piggybank/current/images.tar > /dev/null
   bash /srv/piggybank/current/deployment/activate-host.sh
   systemctl start piggybank
   exit 0

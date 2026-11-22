@@ -11,8 +11,8 @@ x-app: &app
   tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
   stop_grace_period: 40s
   logging: &logs
-    driver: json-file
-    options: {max-size: 10m, max-file: '5'}
+    driver: json-file  # Podman's alias for k8s-file; it honours max-size (max-file is not supported)
+    options: {max-size: 10m}
 services:
   postgres:
     image: docker.io/library/postgres:18.4-bookworm@sha256:c7d36c2369348f77fe9558f1970f7a0ea80ed55dfdf9500eb734159bd4df684d

@@ -6,7 +6,7 @@ WP-29 was implemented on 2026-11-17 as migration `0066_operations_paging.sql` (s
 
 ## Images and runtime configuration (step 1)
 
-**Images.** Reproducible images already existed from the cloud packaging (`infra/cloud/shared/Dockerfile`):
+**Images.** Reproducible images already existed from the cloud packaging (`infra/cloud/shared/Containerfile`, built with Podman):
 - multi-stage builds with locked Rust, Node and image versions (`infra/versions.json`)
 - a non-root runtime (uid 10001)
 - `read_only` Compose services and host-bound networking with no published ports
@@ -30,14 +30,14 @@ Values are never logged. `tests/integration/deployment/config_failure.py` proves
 | --- | --- |
 | Static | fmt, Clippy, contract and client drift, web types, builds, UI sources, docs, plan and models, migration lock, acceptance manifest (WP-30), mobile types |
 | Disposable database | Integration, unit, API binary and build |
-| Isolated runtime | Configuration failure, operations drills, native contract, issuer identity, security acceptance, resilience drills (WP-30), consumer browser |
+| Isolated runtime | Configuration failure, operations drills, native contract, issuer identity, security acceptance, measured revocation timing (AT-14), resilience drills (WP-30), partner, assisted, ATM, batch, warehouse, journeys, routing, liquidity and outcome suites, consumer browser |
 | Optional `--apply-local` | Migrate the persistent database, then the port-bound browser suites and ingress |
 | Optional `--load` | Release build and load smoke (WP-30). Fails only on broken financial invariants; NFR checks are recorded in the report. |
 | Optional `--device` | Android emulator journey |
 
 Each run writes `.local/ci/<UTC>/evidence.json` (commands, exit codes, durations, tool versions, revision and uncommitted path count; no environment values or secrets) plus per-step logs.
 
-**No remote pipeline is configured**, because no CI host has been chosen (DEC-05). A pipeline definition would not be evidence of a remote run.
+**Remote checks (2026-11-21).** The repository is hosted on GitHub, and [.github/workflows/checks.yml](../../.github/workflows/checks.yml) runs the static stage and the Rust unit tests on every push to `main` and on pull requests: formatting, Clippy, contract and client drift, web types and builds, UI sources, docs/plan/models, the migration lock, the acceptance manifest and mobile types. It uses no containers, database, issuer or browser. The disposable-database, isolated-runtime, port-bound and Android stages still run only in this local pipeline, so a green remote run is not evidence for them. Actions are pinned by commit SHA and the workflow token is read-only.
 
 ## Metrics, traces, alerts and on-call (step 3)
 

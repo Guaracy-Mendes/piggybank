@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 base=/srv/piggybank
 cd "$base/current/deployment"
-compose() { docker compose --env-file "$base/state/.env" --env-file release.env -f compose.yaml "$@"; }
+source ./compose-tool.sh
 case "${1:-status}" in
   start)
     mountpoint -q "$base" || { echo 'Persistent disk is not mounted'; exit 1; }

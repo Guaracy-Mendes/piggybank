@@ -1,6 +1,6 @@
 # Workstation prerequisites
 
-Use an existing tool installation when it meets these versions: Terraform 1.10–1.x, Python 3.11+, Bash, Google Cloud CLI for GCP, AWS CLI v2 plus Session Manager plugin for AWS, and Docker Compose v2. Build containers as Linux/amd64; the cloud VMs are x86_64. The verified build uses the Rust/Node versions inside the delivered Dockerfile, so installing Rust/Node on the workstation is unnecessary for packaging.
+Use an existing tool installation when it meets these versions: Terraform 1.10–1.x, Python 3.11+, Bash, Google Cloud CLI for GCP, AWS CLI v2 plus Session Manager plugin for AWS, and Podman 4.9+. Build containers as Linux/amd64; the cloud VMs are x86_64. The verified build uses the Rust/Node versions inside the delivered Containerfile, so installing Rust/Node on the workstation is unnecessary for packaging.
 
 The following commands are for an **Ubuntu 24.04 amd64 workstation** with sudo. For other systems use the linked official installation instructions and retain the same tool requirements. Do not run the installer blocks inside an already managed host without following that host's package-management policy.
 
@@ -13,34 +13,22 @@ python3 --version
 uname -m
 ```
 
-Expected: Python 3.11 or newer and `x86_64`. Obtain the complete Piggybank source tree in the intended workspace and run later commands from its root. The shared Dockerfile needs workspace manifests/locks, apps, crates, packages, contracts and migrations; the infrastructure folder alone cannot build application binaries.
+Expected: Python 3.11 or newer and `x86_64`. Obtain the complete Piggybank source tree in the intended workspace and run later commands from its root. The shared Containerfile needs workspace manifests/locks, apps, crates, packages, contracts and migrations; the infrastructure folder alone cannot build application binaries.
 
-## 2. Install Docker and Compose
+## 2. Install Podman
 
-```sh
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /tmp/piggybank-docker.asc
-sudo install -m 0644 /tmp/piggybank-docker.asc /etc/apt/keyrings/docker.asc
-printf '%s\n' \
-  'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable' \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-sudo usermod -aG docker "$(id -un)"
-```
-
-Sign out and sign back in before testing without sudo. Docker group members administer this host; use the trusted build/operator account. Then run:
+Podman is the only container runtime this project uses, on the workstation and on the cloud VMs. It is daemonless and runs rootless for your own account, so no privileged group membership is needed.
 
 ```sh
-docker version
-docker compose version
-docker run --rm --platform linux/amd64 hello-world
+sudo apt-get install -y podman python3-venv
+podman version
+podman run --rm --platform linux/amd64 quay.io/podman/hello
+scripts/podman-compose.sh version
 ```
 
-Expected: server accessible, Compose v2, and the test container exits successfully. This installs from Docker's signed apt repository. [Official Ubuntu installation](https://docs.docker.com/engine/install/ubuntu/).
+Expected: Podman reports its version, the test container prints its greeting and exits, and the wrapper prints `podman-compose version 1.5.0`. On first use, `scripts/podman-compose.sh` creates `.cache/podman-compose` and installs the pinned, hash-verified `podman-compose` from [infra/podman/compose-requirements.txt](../../infra/podman/compose-requirements.txt). This installs Podman from Ubuntu's signed archive. [Official Podman installation](https://podman.io/docs/installation).
 
-The packager also supports `--runtime podman` on a configured Podman workstation. `make cloud-check` still needs a `docker compose` compatible CLI for configuration rendering, and the disposable acceptance fixture specifically uses Podman. Local Podman validation is optional for deploying an already verified archive.
+The packager builds and saves images with Podman. `make cloud-check` renders the cloud Compose model with the same pinned `podman-compose`, and the disposable acceptance fixture runs the images in a Podman pod.
 
 ## 3. Install Terraform
 

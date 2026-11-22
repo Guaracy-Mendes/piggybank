@@ -24,6 +24,7 @@ import {
 } from "./Milestones";
 import { Messages } from "./Messages";
 import { SavingsInterest } from "./Interest";
+import { SpendingTrend } from "./Trend";
 
 export function AccountSelect({ name = "accountId" }: { name?: string }) {
   const c = useConsumer();
@@ -1127,6 +1128,7 @@ export function Spend({ route }: { route: string }) {
               )}
             </Box>
           </div>
+          {a.trend && <SpendingTrend trend={a.trend} />}
         </>
       )}
       {tab === "budgets" && (

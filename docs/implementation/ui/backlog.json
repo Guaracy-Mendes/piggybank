@@ -172,9 +172,9 @@
       "prd_screen": 18,
       "title": "Spending Analytics & Cash Flow Breakdown",
       "status": "local_implemented",
-      "implemented": "Native full-period category allocation, merchant totals and averages",
+      "implemented": "Native full-period category allocation, merchant totals and averages; a six-month spending trend (schema 81) with month and category drilldown, per-month top merchants, a stable colour per category, keyboard-selectable months, a table view and a category filter",
       "route": "/#/spend",
-      "qualification_or_remaining": "Cross-period interactive drilldown charts remain enhancement work"
+      "qualification_or_remaining": "Calendar months in UTC over a fixed six-month window; no custom date ranges or forecasting"
     },
     {
       "id": "UI-19",

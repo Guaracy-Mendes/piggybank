@@ -281,8 +281,11 @@
     },
     {
      "id": "revocation-objective-60s-measured",
-     "status": "PENDING",
-     "reason": "NFR-09 timing is bounded by 30 s access tokens and immediate grant checks, but no timed propagation measurement has been recorded."
+     "status": "PASS",
+     "evidence": [
+      "tests/acceptance/security/revocation_timing.py::secondsToFirstRefusal"
+     ],
+     "note": "Measured 2026-11-22 against the real local issuer, without an issuer logout (worst case): revoked privileged grant 0.06 s, disabled customer 32.6 s (browser session and bearer token), disabled staff 33.2 s; objective 60 s. Local synthetic issuer timing, not production IAM/HSM qualification."
     },
     {
      "id": "routing-policy-maker-checker",

@@ -3,21 +3,9 @@ set -euo pipefail
 umask 077
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl gnupg python3 unzip util-linux
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-chmod a+r /etc/apt/keyrings/docker.asc
-cat > /etc/apt/sources.list.d/docker.sources <<'APT'
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: noble
-Components: stable
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/docker.asc
-APT
-apt-get update
-apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-systemctl enable --now docker
+# Podman is the only container runtime (daemonless; Ubuntu's signed archive). The release installs its pinned
+# podman-compose on the persistent disk.
+apt-get install -y ca-certificates curl gnupg python3 python3-venv unzip util-linux podman
 for attempt in $(seq 1 120); do
   [[ -b "$BANK_DATA_DEVICE" ]] && break
   sleep 2

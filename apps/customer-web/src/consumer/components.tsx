@@ -197,17 +197,19 @@ export function Allocation({
   items,
   label = "Invested",
 }: {
-  items: { name: string; value: bigint }[];
+  items: { name: string; value: bigint; color?: string }[];
   label?: string;
 }) {
+  const colorOf = (i: number) => items[i].color ?? colors[i % colors.length];
   const total = items.reduce((n, p) => n + p.value, 0n);
   let edge = 0;
   const stops = items
-    .filter((i) => i.value > 0n)
-    .map((p, i) => {
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => p.value > 0n)
+    .map(({ p, i }) => {
       const start = edge;
       edge += ratio(p.value, total);
-      return `${colors[i % colors.length]} ${start}% ${edge}%`;
+      return `${colorOf(i)} ${start}% ${edge}%`;
     })
     .join(",");
   return (
@@ -227,10 +229,7 @@ export function Allocation({
         {items.map((i, n) => (
           <div className="ui-legend-row" key={i.name}>
             <span>
-              <i
-                className="ui-dot"
-                style={{ background: colors[n % colors.length] }}
-              />
+              <i className="ui-dot" style={{ background: colorOf(n) }} />
               {i.name}
             </span>
             <strong>

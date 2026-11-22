@@ -76,19 +76,23 @@ class DeploymentChecks(unittest.TestCase):
     def test_compose_host_boundary_and_migration_privilege(self):
         with tempfile.TemporaryDirectory() as folder:
             BOOT.STATE=Path(folder)/'state';BOOT.create_environment()
-            release=Path(folder)/'release.env';release.write_text('RELEASE_ID=validation-01\n')
             config=Path(folder)/'compose.yaml'
             config.write_text((ROOT/'infra/cloud/shared/compose.yaml').read_text().replace('/srv/piggybank/state/runtime.env',str(BOOT.STATE/'runtime.env')))
-            result=subprocess.check_output(['docker','compose','--env-file',str(BOOT.STATE/'.env'),
-                '--env-file',str(release),'-f',str(config),
-                '--profile','tools','config','--no-env-resolution','--format','json'],text=True)
+            # Podman only: the pinned podman-compose renders the merged model; its own PyYAML converts it to JSON.
+            rendered=subprocess.check_output([str(ROOT/'scripts/podman-compose.sh'),'--env-file',str(BOOT.STATE/'.env'),
+                '-f',str(config),'--profile','tools','config'],text=True,env=dict(os.environ,RELEASE_ID='validation-01'))
+            result=subprocess.check_output([str(ROOT/'.cache/podman-compose/bin/python'),'-c',
+                'import json,sys,yaml;print(json.dumps(yaml.safe_load(sys.stdin)))'],input=rendered,text=True)
             services=json.loads(result)['services']
+            runtime_env=(BOOT.STATE/'runtime.env').read_text()
+            self.assertNotIn('MIGRATION_DATABASE_URL',runtime_env)
             self.assertEqual(len(services),9)
             for config in services.values():
                 self.assertEqual(config['network_mode'],'host')
                 self.assertFalse(config.get('ports'))
             for name in ['api','worker','provider']:
                 self.assertNotIn('MIGRATION_DATABASE_URL',services[name].get('environment',{}))
+                self.assertEqual(services[name]['env_file'],[str(BOOT.STATE/'runtime.env')])
                 self.assertTrue(services[name]['read_only'])
             self.assertIn('MIGRATION_DATABASE_URL',services['migrate']['environment'])
             self.assertIn('127.0.0.1',services['postgres']['command'][-3])

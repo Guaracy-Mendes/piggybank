@@ -53,9 +53,12 @@ def create_environment():
     print('Generated persistent per-install credentials; values withheld.')
 
 def compose(*args, data=None, capture=False):
-    command = ['docker', 'compose', '--env-file', str(STATE / '.env'), '--env-file', str(HERE / 'release.env'),
+    # Podman only: the pinned podman-compose installed by install-release.sh (one env file; RELEASE_ID via environment).
+    release = load_env(HERE / 'release.env')['RELEASE_ID']
+    command = ['/srv/piggybank/tools/podman-compose/bin/podman-compose', '--env-file', str(STATE / '.env'),
                '-f', str(HERE / 'compose.yaml'), *args]
-    return subprocess.run(command, input=data, text=True, check=True, capture_output=capture)
+    return subprocess.run(command, input=data, text=True, check=True, capture_output=capture,
+                          env=dict(os.environ, RELEASE_ID=release))
 
 def sql(statement):
     return compose('exec', '-T', 'postgres', 'psql', '-U', 'bank_admin', '-p', '15432', '-d', 'piggybank',
@@ -106,7 +109,7 @@ def seed():
             for queue in ['controls-operations', 'support', 'payments-operations', 'finance-operations', 'data-operations']:
                 sql(f"INSERT INTO controls.case_queue_members(queue,person_id,capability) VALUES('{queue}','{person}','{capability}') ON CONFLICT DO NOTHING;")
     sql("INSERT INTO core.ledger_accounts(id,kind,state,debit_blocked) VALUES('4f1a780b-3e31-48ef-a294-000000000003','SETTLEMENT','ACTIVE',false) ON CONFLICT DO NOTHING;")
-    compose('run', '--rm', '-T', 'seed', data=json.dumps({'issuer': issuer, 'makerSubject': subjects['reviewer'], 'checkerSubject': subjects['approver']}))
+    compose('--profile', 'tools', 'run', '--rm', '-T', 'seed', data=json.dumps({'issuer': issuer, 'makerSubject': subjects['reviewer'], 'checkerSubject': subjects['approver']}))
 
 if __name__ == '__main__':
     {'environment': create_environment, 'database': database, 'seed': seed}[sys.argv[1]]()

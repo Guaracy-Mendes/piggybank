@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Local CI-equivalent pipeline (WP-29). No remote CI host is configured: a pipeline definition is not evidence of a
-remote run. Steps run sequentially (shared PostgreSQL/browser suites cannot overlap) and stop at the first failure
+"""Local CI-equivalent pipeline (WP-29). GitHub Actions (.github/workflows/checks.yml) runs only the static stage and
+unit tests remotely; every other stage runs here, and a remote run is not evidence for them. Steps run sequentially (shared PostgreSQL/browser suites cannot overlap) and stop at the first failure
 of a gating stage. Evidence goes to `.local/ci/<UTC timestamp>/`: per-step logs plus a sanitized `evidence.json`
 holding commands, exit codes, durations, tool versions and the source revision. No environment values or secrets.
 
@@ -42,6 +42,7 @@ STAGES = [
         ("native-contract", ["python3", "tests/mobile/native_api.py"]),
         ("issuer-identity", ["python3", "tests/integration/identity.py"]),
         ("security", ["python3", "tests/acceptance/security/security.py"]),
+        ("revocation-timing", ["python3", "tests/acceptance/security/revocation_timing.py"]),
         ("resilience-drills", ["python3", "tests/resilience/drills.py"]),
         ("partner-consents", ["python3", "tests/acceptance/partners/partners.py"]),
         ("assisted-channels", ["python3", "tests/acceptance/assisted/assisted.py"]),
@@ -92,7 +93,7 @@ def main():
     env = dict(os.environ, BANK_TEST_ADMIN_URL=os.environ.get("BANK_TEST_ADMIN_URL", DB))
     evidence = {
         "pipeline": "local-ci-equivalent",
-        "remoteCi": "not configured (no chosen host)",
+        "remoteCi": "GitHub Actions: static stage and unit tests only (.github/workflows/checks.yml)",
         "startedAt": stamp,
         "revision": version(["git", "rev-parse", "HEAD"]),
         "uncommittedPaths": len(subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, cwd=ROOT).stdout.splitlines()),

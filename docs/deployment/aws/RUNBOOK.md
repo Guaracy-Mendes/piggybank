@@ -12,7 +12,7 @@ Follow the [workstation installation steps](../PREREQUISITES.md) if the required
 
 Use an approved AWS account/region with quota for one x86_64 `m7i.xlarge`, 60 GB encrypted root EBS, 100 GB encrypted data EBS and a VPC. Set a budget notification before leaving the environment running. EC2, EBS, public IPv4, S3 versions/backups and outbound transfer can incur charges. Stopping the instance retains disks/storage charges; this package supplies no cost or capacity commitment.
 
-Install Terraform 1.10+, AWS CLI v2, the Session Manager plugin, Python 3.11+, Bash and a Linux/amd64-capable Docker or Podman build engine. Use a federated provisioning role with EC2/VPC/EBS, IAM role/profile/policy, SSM public-parameter lookup and S3 bucket-policy/versioning permissions. The day-to-day operator role is separate. [AWS CLI installation](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
+Install Terraform 1.10+, AWS CLI v2, the Session Manager plugin, Python 3.11+, Bash and Podman 4.9+ able to build Linux/amd64 images. Use a federated provisioning role with EC2/VPC/EBS, IAM role/profile/policy, SSM public-parameter lookup and S3 bucket-policy/versioning permissions. The day-to-day operator role is separate. [AWS CLI installation](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 
 ```sh
 aws configure sso
@@ -27,7 +27,8 @@ export RELEASE=cloud-20261115-01
 aws sts get-caller-identity
 terraform version
 session-manager-plugin --version
-docker compose version
+podman version
+scripts/podman-compose.sh version
 ```
 
 Expected: the intended account/role is displayed and tools succeed. The availability zone must belong to the selected region. Each environment needs a unique stack name/backend key; do not reuse GCP state.
@@ -46,9 +47,9 @@ Expected: separate state and artifact buckets owned by the active account, block
 ```sh
 # Reuse the delivered archive if present; new source changes require a new release ID.
 if [ ! -f ".local/cloud/releases/$RELEASE.tgz" ]; then
-  python3 infra/cloud/shared/package.py "$RELEASE" --runtime docker
+  python3 infra/cloud/shared/package.py "$RELEASE"
 fi
-# For Podman, use --runtime podman. Reuse a previously built identical release across clouds.
+# The packager builds and saves both images with Podman. Reuse a previously built identical release across clouds.
 (cd .local/cloud/releases && sha256sum -c "$RELEASE.tgz.sha256")
 aws s3api put-object --bucket "$ARTIFACT_BUCKET" \
   --key "releases/$RELEASE.tgz" --body ".local/cloud/releases/$RELEASE.tgz" \
@@ -90,7 +91,7 @@ export AWS_INSTANCE_ID=$(terraform -chdir=infra/cloud/aws output -raw instance_i
 
 Review: one dedicated VPC/public subnet/Internet Gateway, an instance with **no ingress rules**, no SSH key, IMDSv2, encrypted root and separately protected data volume. A public address supplies outbound access to registries and SSM; application sockets remain loopback. The volume attachment may complete after cloud-init starts; startup waits for the exact Nitro NVMe by-id device before any mount/format.
 
-Expected: instance, IAM profile and data attachment exist. Terraform finishing does not mean the application is ready. Cloud-init installs Docker/Compose, verifies the artifact, initializes credentials/roles, migrates and starts the synthetic services. If apply partially fails, inspect state and re-plan; do not delete the data volume to retry.
+Expected: instance, IAM profile and data attachment exist. Terraform finishing does not mean the application is ready. Cloud-init installs Podman and the pinned podman-compose, verifies the artifact, initializes credentials/roles, migrates and starts the synthetic services. If apply partially fails, inspect state and re-plan; do not delete the data volume to retry.
 
 ## 7. Grant the designated operations role
 

@@ -109,7 +109,7 @@ If the VM boot disk is lost, preserve the Terraform-managed data disk. Provision
 | Login loop or invalid redirect | Five tunnels, exact ports, independent browser profile | Restore `127.0.0.1` origins and clear that profile's stale sessions |
 | Missing available cash | Finance evidence status and provider record | Supply valid synthetic evidence through its supported procedure; do not substitute ledger balance |
 | Finance/payment unknown | Owned operations/cases and original provider inquiry | Follow domain recovery runbooks; preserve uncertain holds and exact command identities |
-| Disk filling | `df`, Docker logs, releases, backup retention | Export verified backups; prune only archives/releases outside retention dependencies |
+| Disk filling | `df`, container logs, releases, backup retention | Export verified backups; prune only archives/releases outside retention dependencies |
 
 To retry a failed first bootstrap after fixing its dependency, inspect the original journal and run `sudo google_metadata_script_runner startup` in the VM. This reuses the verified input and persistent credentials. Do not reset initialized data or rerun synthetic authority seeding as a repair shortcut.
 

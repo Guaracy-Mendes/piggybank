@@ -153,10 +153,15 @@ test-mobile-api:
 test-mobile: test-mobile-api mobile-build
 	python3 tests/mobile/device.py
 
-.PHONY: test-security
+.PHONY: test-security test-revocation
 test-security:
 	scripts/cargo.sh build --workspace --locked
 	python3 tests/acceptance/security/security.py
+
+# AT-14 / NFR-09: measured time from issuer disable or grant revocation to the first refused request (about 35 s).
+test-revocation:
+	scripts/cargo.sh build --workspace --locked
+	python3 tests/acceptance/security/revocation_timing.py
 
 .PHONY: migrations-check migrations-lock test-deployment ci
 migrations-check:

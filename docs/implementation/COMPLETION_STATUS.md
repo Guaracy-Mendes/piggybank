@@ -1,10 +1,10 @@
 # Implementation completion status
 
-Updated 2026-11-21.
+Updated 2026-11-22.
 
 ## Official UI and wealth extension
 
-A separate user-authorized [official UI and wealth extension](ui/ARCHITECTURE.md) is in progress. Schema 76 (2026-11-19) adds expense splits with paid-request linking, favourites, merchant saving rules and a labelled safe-to-spend figure; schema 77 adds vault photo goals; QR payment codes complete UI-22 sharing (no migration); schema 78 counts merchant saving rules toward saving streaks and badges; self-service registration at the issuer completes UI-02; schema 79 adds email verification by one-time code with simulated delivery (UI-03). On 2026-11-21 a shared session fix stopped a window-focus re-check from remounting both portals and discarding page state; it was the root cause of the recurring milestones test failure. Schema 80 adds savings interest under user-approved synthetic product rules (base 3.00%, a TST 50,000 cap, stacking saving-streak and new-customer boosts up to 4.50%, a one-off challenge and referral bonuses), completing UI-09 and UI-14. 26 of 32 screens are now locally implemented ([evidence](ui/EVIDENCE.md)). Its [32-screen coverage](ui/SCREEN_COVERAGE.md) and [local CX test](ui/LOCAL_CX_TEST.md) are tracked separately from the 41-package roadmap below. The new source does not change the historical essential WP-24 completion or the sealed schema-56 archive.
+A separate user-authorized [official UI and wealth extension](ui/ARCHITECTURE.md) is in progress. Schema 76 (2026-11-19) adds expense splits with paid-request linking, favourites, merchant saving rules and a labelled safe-to-spend figure; schema 77 adds vault photo goals; QR payment codes complete UI-22 sharing (no migration); schema 78 counts merchant saving rules toward saving streaks and badges; self-service registration at the issuer completes UI-02; schema 79 adds email verification by one-time code with simulated delivery (UI-03). On 2026-11-21 a shared session fix stopped a window-focus re-check from remounting both portals and discarding page state; it was the root cause of the recurring milestones test failure. Schema 80 adds savings interest under user-approved synthetic product rules (base 3.00%, a TST 50,000 cap, stacking saving-streak and new-customer boosts up to 4.50%, a one-off challenge and referral bonuses), completing UI-09 and UI-14. Schema 81 (2026-11-22) adds a six-month spending trend with month and category drilldown to UI-18, which was already counted as implemented. 26 of 32 screens are now locally implemented ([evidence](ui/EVIDENCE.md)). Its [32-screen coverage](ui/SCREEN_COVERAGE.md) and [local CX test](ui/LOCAL_CX_TEST.md) are tracked separately from the 41-package roadmap below. The new source does not change the historical essential WP-24 completion or the sealed schema-56 archive.
 
 | Screen status | Count | Screens |
 | --- | ---: | --- |
@@ -51,29 +51,30 @@ The [scope decision](wp24-essential-scope.md) explicitly defers non-UTC/DST, mor
 | CF-04 | 3x burst capacity for payment intents beyond this single host (DEC-07, WP-41) |
 | WP-36–WP-41 | Complete as local templates; further rails, analytical products, journey partners, a real routing baseline, and production KPIs/cost need selection (DEC-03 to DEC-09, DEC-12) |
 | UI extension | 6 of 32 screens need live KYC, a device, a bank-transfer provider or market feeds; the savings interest rules need a Brazil-specific legal review |
+| Container runtime | Podman is now the only runtime (2026-11-22). The pinned `podman-compose` still has to be installed once (`scripts/podman-compose.sh`), and the running local containers moved onto it, before `make dev-up` works again; the Podman cloud host scripts have not been applied to a real VM |
 
 ## Current verification
 
-Latest local run: 2026-11-21, schema 80. Gated pipeline `.local/ci/20261121T145513Z` (14:55–15:23 UTC) passed 37 of 37 steps ([UI evidence](ui/EVIDENCE.md)). The load stage is not part of the gated run; it last ran in `.local/ci/20261118T004715Z` ([WP-30 evidence](evidence/WP-30.md)). The cloud archive row still refers to the sealed schema-56 release.
+Latest local run: 2026-11-22, schema 81. Gated pipeline `.local/ci/20261122T031133Z` (03:11–03:40 UTC) passed 38 of 38 steps, including the new measured revocation timing ([UI evidence](ui/EVIDENCE.md)). An earlier run that day failed one browser test because a branch checkout had replaced the issuer theme folder under the running Keycloak container; restarting the container fixed it. GitHub Actions now runs the static stage and unit tests remotely ([operations tooling](operations-tooling.md)); no remote run has happened yet. The load stage is not part of the gated run; it last ran in `.local/ci/20261118T004715Z` ([WP-30 evidence](evidence/WP-30.md)). The cloud archive row still refers to the sealed schema-56 release.
 
 | Check | Executed result |
 | --- | --- |
-| Integration suite | 176 passed, 0 failed |
+| Integration suite | 177 passed, 0 failed |
 | Library tests | 21 passed, plus 2 API binary tests |
-| Acceptance manifest | Valid: 30 scenarios, 79 branches (PASS 62, FAIL 1, PENDING 16) |
+| Acceptance manifest | Valid: 30 scenarios, 79 branches (PASS 63, FAIL 1, PENDING 15) |
 | R2/R3 acceptance (WP-33 to WP-40) | Partner consents, assisted channels, ATM channel, batch rail, governed warehouse, audiences and journeys, payment routing, liquidity forecasting and outcome KPIs all passed |
 | Load (local single host, 2026-11-18) | Sustained 600 s at 200 reads/s and 50 commands/s passed: read p95 18.2 ms, command p95 46.9 ms. Core 958 transfers/s, p95 20.1 ms. The 5-minute 3x burst **failed** for payment intents (about 69/s of 75). Invariants held. |
 | Resilience | D1 worker crash, D2 API crash, D3 broker outage, D4 issuer outage and D5 provider kill all passed, with invariants held |
 | Native mobile | Native API contract and Android emulator journey (Pixel 9 Pro XL AVD) passed; iOS pending |
-| Security | Real-issuer identity and security acceptance passed |
-| Browser regression | 38 flows passed: 21 consumer (including QR codes, registration, email verification and savings interest), 14 payment/Finance, and one each for customer, workforce and issuer |
+| Security | Real-issuer identity and security acceptance passed. Measured revocation (AT-14/NFR-09, no issuer logout): revoked staff grant 0.07 s, disabled customer 32.2 s (browser session and bearer token), disabled staff 32.9 s, within the 60 s objective |
+| Browser regression | 39 flows passed: 22 consumer (including QR codes, registration, email verification, savings interest and the spending trend), 14 payment/Finance, and one each for customer, workforce and issuer |
 | HTTP acceptance | All 251 implemented ingress paths passed |
 | Source / contracts / portals | Formatting, locked Clippy with warnings denied, implemented OpenAPI, generated client, strict web types and both portal builds passed |
-| Cloud / infrastructure | Last verified for the sealed schema-56 archive on 2026-11-16; not rerun since |
-| Models / documents | All 83 C4/UML sources passed the PlantUML syntax check; 128 Markdown files with 1,057 local links, requirement and UI-source checks passed (32 screens mapped) |
-| Immutable history | 80 migrations locked by SHA-384 (`make migrations-check`) |
+| Cloud / infrastructure | Last verified for the sealed schema-56 archive on 2026-11-16. The Podman conversion of the host scripts passed shell and Python syntax checks only; `make cloud-check` needs the pinned `podman-compose` installed and has not been rerun |
+| Models / documents | All 83 C4/UML sources passed the PlantUML syntax check; 129 Markdown files with 1,091 local links, requirement and UI-source checks passed (32 screens mapped) |
+| Immutable history | 81 migrations locked by SHA-384 (`make migrations-check`) |
 
-Source state: work through schema 79 was committed as `d79f033` on branch `local-roadmap-and-ui-extension` (`main` is unchanged at `2b61cee`); the session revalidation fix and schema 80 follow on the same branch.
+Source state: `main` on <https://github.com/Guaracy-Mendes/piggybank> holds everything through `df6b033` (schema 80, the deployment runbook and the remote setup). Schema 81, measured revocation timing, the Podman-only runtime and the GitHub Actions workflow are committed after it.
 
 ## Deployment boundary
 

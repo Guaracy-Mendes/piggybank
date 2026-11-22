@@ -12,7 +12,7 @@ Follow the [workstation installation steps](../PREREQUISITES.md) if the required
 
 Use a billed GCP project with an approved region and quota for one `e2-standard-4` VM, 60 GB boot disk, 100 GB data disk and Cloud NAT. Set a budget notification in the billing console before a long-running evaluation. VM, disks, snapshots/backups, bucket versions, outbound traffic and Cloud NAT incur charges even with no application users; stopping the VM retains disk/storage/NAT costs. Choose sizes through your own capacity checks rather than interpreting defaults as a service-level commitment.
 
-Install Terraform 1.10+, Google Cloud CLI, Python 3.11+, Bash and a Linux/amd64-capable Docker or Podman build engine. Initial Rust builds need several GB of free storage and network access to official registries/package repositories. Authenticate an infrastructure provisioning principal authorized to enable services, manage Compute/VPC/NAT/firewalls/disks, service accounts, bucket access policies and IAP/OS Login grants. Keep daily operators separate from this principal.
+Install Terraform 1.10+, Google Cloud CLI, Python 3.11+, Bash and Podman 4.9+ able to build Linux/amd64 images. Initial Rust builds need several GB of free storage and network access to official registries/package repositories. Authenticate an infrastructure provisioning principal authorized to enable services, manage Compute/VPC/NAT/firewalls/disks, service accounts, bucket access policies and IAP/OS Login grants. Keep daily operators separate from this principal.
 
 ```sh
 gcloud auth login
@@ -27,7 +27,8 @@ export RELEASE=cloud-20261115-01
 gcloud config set project "$GCP_PROJECT"
 gcloud projects describe "$GCP_PROJECT"
 terraform version
-docker compose version
+podman version
+scripts/podman-compose.sh version
 ```
 
 Expected: the intended project is displayed and all tools succeed. The zone must belong to the selected region. Use a separate state prefix/name/project for each environment. Do not reuse the same state across AWS and GCP.
@@ -46,9 +47,9 @@ Expected: both buckets exist in the intended project, versioning is enabled, pub
 ```sh
 # Reuse the delivered archive if present; new source changes require a new release ID.
 if [ ! -f ".local/cloud/releases/$RELEASE.tgz" ]; then
-  python3 infra/cloud/shared/package.py "$RELEASE" --runtime docker
+  python3 infra/cloud/shared/package.py "$RELEASE"
 fi
-# For Podman, replace --runtime docker with --runtime podman.
+# The packager builds and saves both images with Podman.
 (cd .local/cloud/releases && sha256sum -c "$RELEASE.tgz.sha256")
 gcloud storage cp --if-generation-match=0 \
   ".local/cloud/releases/$RELEASE.tgz" \

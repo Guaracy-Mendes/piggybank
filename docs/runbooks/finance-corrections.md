@@ -31,8 +31,8 @@ sudo -i
 cd /srv/piggybank/current/deployment
 OPERATION=$(python3 -c 'import uuid; print(uuid.uuid4())')
 ACCOUNT=replace-with-the-owned-synthetic-account-uuid
-docker compose --env-file /srv/piggybank/state/.env --env-file release.env \
-  -f compose.yaml exec -T api bank-fund "$OPERATION" "$ACCOUNT" 2500
+source ./compose-tool.sh
+compose exec -T api bank-fund "$OPERATION" "$ACCOUNT" 2500
 exit
 ```
 

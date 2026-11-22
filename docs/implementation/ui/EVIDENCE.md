@@ -311,6 +311,29 @@ now locked (80 migrations). Afterwards the customers realm held only `alice` and
 consumer tick also called the new savings function, which does not exist there. The worker now runs the savings tick
 separately, with its own `SAVINGS_INTEREST_PENDING` warning.
 
+## Spending trend increment (UI-18, schema 81)
+
+UI-18 was already counted as implemented; this closes its recorded enhancement: charts that compare spending across months, with drilldown.
+
+- **Data (migration 0081, expand-only).** `core.consumer_analytics` keeps its full 0076 body and output and adds `trend`, built by the new `core.consumer_spending_trend`. It covers the six UTC months ending with the current one, oldest first; months without movements are included as zero. Each month carries native income and spending, its categories by amount, and each category's top five merchants. The movement rules are the same as for the current month: owned accounts only, with vault, brokerage and automatic-saving transfers excluded. The API contract is unchanged because the consumer snapshot is untyped JSON.
+- **Screen** (`/#/spend`, Insights tab):
+  - a single-series column chart, with no legend because the title names the series;
+  - a category filter above the chart;
+  - a value label on the selected month only, with hover and focus readouts showing the change against the previous month;
+  - months that are focusable buttons, selectable with Enter or Space and movable with the arrow keys;
+  - a "Show as table" view holding every value;
+  - a breakdown of the selected month, with a category donut, category chips that filter the chart, and top merchants.
+- **Colour.** The bar colours passed the palette validator for their surface: `#127d55` on white and `#38a676` on the dark surface (lightness band, chroma floor, 3:1 contrast). The brand green `#1d6e4e` failed the chroma floor. In the breakdown, each category keeps one colour across months: the five largest six-month categories hold fixed slots and the rest fold into "Other", so no hue is reused. `Allocation` now accepts an optional colour per item; existing callers are unchanged.
+- **Mobile.** Chart text doubles in SVG units below 640 px, so it stays readable when the viewBox renders at about half size. This was found by inspecting the screenshot.
+
+| Check | Result |
+| --- | --- |
+| Database test `spending_trend_drills_down_by_month_category_and_merchant` | Passed. Six months; the current month equals the existing analytics spending and income; categories ordered by amount with merchant visits; a purchase backdated through the Core clock lands only in its own month; earlier months are zero; another person's trend excludes it |
+| Browser journey "spending trend: …" | Passed, with axe. Six month buttons; the current month is selected and its label matches this month's total; the table has six rows; the "Other" chip filters the chart and merchants; keyboard selection of the oldest month updates the breakdown and readout; no horizontal overflow at 390 px. Screenshot `.local/ui18-trend-mobile.png` |
+| Gated pipeline `.local/ci/20261122T031133Z` (03:11–03:40 UTC) | 38 of 38 steps passed: integration 177/0, consumer browser 22/22, payments 14/14, customer, workforce and issuer 1 each, Android, ingress 251 paths. It also included the new measured revocation timing: grant 0.07 s, customer 32.2 s, staff 32.9 s |
+
+The test environment's browser fixture can only create current-month spending, because its admin connection is not subject to the Core clock override. Earlier months are covered by the database test.
+
 ## Native financial coverage
 
 The final consumer regression verifies native vault funding/withdrawal/lock and same-key replay; foreign ownership refusal; exact step-up and one fill through concurrent retries; limit reservations/cancellation; fill/cancel concurrency; capped round-ups and card freeze; authorization reuse refusal; effective notification preference; unanimous shared withdrawals and anti-bypass guard; recurring mandate/date uniqueness under concurrent ticks; immutable record-time dividends and DRIP once; scoped/hash-only/revocable API credentials; complete owner-only statement facts; empty onboarding reads without financial mutation authority; and proof expiry during a real native cash-lock wait without an order, hold, position or cash change.
