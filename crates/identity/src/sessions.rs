@@ -464,7 +464,11 @@ async fn contact_send(
 ) -> Result<Json<crate::contact::ContactVerification>, StatusCode> {
     let identity = contact_identity(&service, &trust, &headers, true).await?;
     service
-        .send_contact_code(&identity.actor.issuer, &identity.actor.subject)
+        .send_contact_code(
+            &identity.actor.issuer,
+            &identity.actor.subject,
+            bank_service_kit::Locale::from_headers(&headers),
+        )
         .await
         .map(Json)
         .map_err(contact_error)

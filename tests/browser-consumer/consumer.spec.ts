@@ -2339,8 +2339,9 @@ test("self-service registration and email verification: a new customer creates a
     await expect(
       page.getByRole("button", { name: /^Resend code in \d+s$/ }),
     ).toBeDisabled();
+    // Delivery is asynchronous (bank-api -> notification service -> RabbitMQ -> email provider simulator).
+    await expect.poll(outbox, { timeout: 15_000 }).toMatch(/^[0-9]{6}$/);
     const code = outbox();
-    expect(code).toMatch(/^[0-9]{6}$/);
     const wrong = code === "000000" ? "111111" : "000000";
     await page.getByLabel("Digit 1 of 6").fill(wrong);
     await expect(

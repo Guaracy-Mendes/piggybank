@@ -18,9 +18,12 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
  Browser ──► 127.0.0.1:4300  customer-web (Vite) ──┐  proxies /api, /auth/customer
  Browser ──► 127.0.0.1:4301  staff-web    (Vite) ──┤  proxies /api/v1/staff, /auth/workforce
                                                    ▼
-                              127.0.0.1:4180  bank-api ──────────┐
+                              127.0.0.1:4180  gateway-service (public entry)
+                                                   ▼
+                              127.0.0.1:4190  bank-api ──────────┐
                               127.0.0.1:4181  bank-worker ───────┤
-                              127.0.0.1:4182  provider-simulator ┤
+                              127.0.0.1:4182  provider-simulator ┤  (also the simulated email provider)
+                              127.0.0.1:4183  notification-service
                                                                  ▼
    Containers (Compose project "piggybank"):
      127.0.0.1:15432  PostgreSQL 18.4   (databases: piggybank, keycloak)
@@ -33,9 +36,11 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
 | PostgreSQL | 15432 | container `piggybank-postgres-1`, volume `postgres-data` | Admin `dev_admin` / `synthetic-admin-only`. Migrator `bank_migrator` / `synthetic-local-only`. One login role per module: `bank_<module>` / `synthetic-<module>-only`. |
 | Keycloak | 18280 | container `piggybank-keycloak-1` | Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
 | RabbitMQ | 14672, 14673 | container `piggybank-rabbitmq-1`, volume `rabbitmq-data` | Login `piggybank` / `synthetic-rabbitmq-only`. One topic exchange per producing module (`piggybank.<module>`, routing key = event type), one quorum queue per consumer, plus `piggybank.unrouted` and `piggybank.dead-letter`. See `contracts/asyncapi/piggybank.asyncapi.yaml`. |
-| bank-api | 4180 | host process `target/debug/bank-api` | Public API, BFF sessions, OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready`. |
+| gateway-service | 4180 | host process `platform/library-tools/rust/target/debug/gateway-service` | The only public API entry (ADR 0003). Routes every path to bank-api; its own health is at `/gateway/health` and `/gateway/ready`. Routes come from `infra/gateway/routes.yaml`. |
+| bank-api | 4190 (internal) | host process `target/debug/bank-api` | API and BFF sessions behind the gateway; OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready` (reachable through the gateway on 4180). |
 | bank-worker | 4181 | host process `target/debug/bank-worker` | Outbox relays, jobs, consumer and savings ticks, control polling. Health on 4181. |
-| provider-simulator | 4182 | host process `target/debug/provider-simulator` | Synthetic controls, rail, GL and liquidity providers. Refuses to bind anything other than loopback. |
+| provider-simulator | 4182 | host process `target/debug/provider-simulator` | Synthetic controls, rail, GL and liquidity providers, and the simulated email provider (`/notifications/email`). Refuses to bind anything other than loopback. |
+| notification-service | 4183 | host process `platform/library-tools/rust/target/debug/notification-service` | Delivers one-time contact codes through RabbitMQ to the simulated email provider. Own database `piggybank_notifications` (role `notification_service`). Stores sensitive messages with the body redacted. |
 | customer-web | 4300 | Vite dev server | Customer portal. Sign in as `alice` or `bob`. |
 | staff-web | 4301 | Vite dev server | Workforce portal. Sign in as `reviewer`, `approver` or `security`. |
 
@@ -55,13 +60,13 @@ Two rules apply throughout this runbook:
 | OS | Linux x86_64. The reference workstation runs Ubuntu. Scripts assume GNU userland and `/proc`. macOS and Windows are untested. |
 | CPU and memory | 4+ cores and 16 GB RAM is a workable minimum. The reference machine has 8 cores and 62 GB, and full Rust builds are CPU-heavy. |
 | Disk | At least 40 GB free. `target/` grows with every test build; 77 GB was observed on the reference workstation. `scripts/cargo.sh clean` reclaims it. |
-| Free ports | 4180, 4181, 4182, 4300, 4301, 14672, 14673, 15432, 18280, all on loopback. |
+| Free ports | 4180, 4181, 4182, 4183, 4190, 4300, 4301, 14672, 14673, 15432, 18280, all on loopback. |
 | Network | Needed for the first image pull, Rust crates, npm packages, Playwright Chromium and the PlantUML JAR. After that, everything runs offline. |
 
 Check the ports before you start. Empty output means they are free:
 
 ```sh
-ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4300|4301|14672|14673|15432|18280)\b'
+ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4183|4190|4300|4301|14672|14673|15432|18280)\b'
 ```
 
 ### 2.2 Tools
@@ -491,6 +496,9 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | `BANK_API_PROXY_TARGET` | `http://127.0.0.1:4180` | Vite | Must be plain-HTTP loopback |
 | `BANK_RATE_LIMIT` / `BANK_RATE_SCOPE` | `500` per minute / `bank-api` | api | Shared ingress quota. Browser test fixtures raise it to 5,000. |
 | `BANK_EVIDENCE_DIR` | `.local/evidence` | api, worker | Private evidence object store |
+| `BANK_NOTIFICATION_URL` / `BANK_NOTIFICATION_TOKEN` | set by `make dev` and the browser fixture (`http://127.0.0.1:4183`) | api | Hand-off of one-time contact codes to the notification service; unset falls back to the direct simulated mailbox |
+| `BANK_NOTIFICATION_PROVIDER_TOKEN` | `synthetic-notification-provider-only` | simulator | Bearer token the notification service presents to the simulated email provider |
+| `BANK_GATEWAY_RATE_LIMIT` / `BANK_GATEWAY_ADMIN_KEY` | `5000` per minute / `synthetic-gateway-admin-only` | gateway (via `scripts/gateway.py`) | Gateway client quota and its route/cache administration key |
 | `BANK_SIMULATOR_URL` / `BANK_SIMULATOR_KEY` | `http://127.0.0.1:4182` / fixture | worker | Controls simulator |
 | `BANK_RAIL_PROVIDER_BASE`, `BANK_RAIL_SIGNING_KEY`, `BANK_RAIL_B_SIGNING_KEY` | loopback 4182 / fixtures | payments | Simulated rails A and B |
 | `BANK_FINANCE_PROVIDER_BASE`, `BANK_FINANCE_SIGNING_KEY` | loopback 4182 / fixture | finance | Simulated GL |

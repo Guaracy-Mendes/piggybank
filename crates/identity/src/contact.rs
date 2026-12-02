@@ -2,8 +2,18 @@
 //! signed-in customer (read with the least-privilege `bank-identity-admin` client); the code is generated here,
 //! stored only as a salted digest and delivered to the simulator's synthetic outbox (`simulator.contact_outbox`).
 //! No real email or SMS is sent. A matching code marks the email verified at the issuer and is audited.
+//!
+//! Microservices P2 (ADR 0003): when `BANK_NOTIFICATION_URL` is set, the code is issued without the direct outbox write
+//! and handed to the notification microservice after commit. The message id is the code id, so a retried hand-off is
+//! delivered once; the message is marked sensitive, so the notification service stores it with the body redacted. The
+//! code never enters domain events. The provider simulator, acting as the email provider, writes the same mailbox.
 use crate::sessions::IdentityService;
 use anyhow::{Context, Result, anyhow, ensure};
+use bank_service_kit::{
+    Locale,
+    problem::message,
+    resilience::{RetryPolicy, retry_idempotent},
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -105,7 +115,11 @@ impl IdentityService {
         };
         Ok(ContactVerification {
             channel: "EMAIL",
-            delivery: "SIMULATED_OUTBOX",
+            delivery: if notification_target().is_some() {
+                "NOTIFICATION_SERVICE"
+            } else {
+                "SIMULATED_OUTBOX"
+            },
             destination: mask(email),
             verified,
             pending,
@@ -125,6 +139,7 @@ impl IdentityService {
         &self,
         issuer: &str,
         subject: &str,
+        locale: Locale,
     ) -> Result<ContactVerification> {
         let (_, user, _) = self.issuer_user(subject).await?;
         if user["emailVerified"].as_bool().unwrap_or(false) {
@@ -134,12 +149,19 @@ impl IdentityService {
             .as_str()
             .filter(|e| e.contains('@'))
             .ok_or(ContactError::NoEmail)?;
-        let issued = sqlx::query("SELECT identity.contact_code_issue($1,$2,$3,$4)")
+        let code = code();
+        let target = notification_target();
+        let function = if target.is_some() {
+            "SELECT identity.contact_code_handoff_issue($1,$2,$3,$4)"
+        } else {
+            "SELECT identity.contact_code_issue($1,$2,$3,$4)"
+        };
+        let issued: Result<Value, sqlx::Error> = sqlx::query_scalar(function)
             .bind(issuer)
             .bind(subject)
             .bind(email)
-            .bind(code())
-            .execute(&self.pool)
+            .bind(&code)
+            .fetch_one(&self.pool)
             .await;
         if let Err(sqlx::Error::Database(e)) = &issued {
             match e.message() {
@@ -148,7 +170,14 @@ impl IdentityService {
                 _ => {}
             }
         }
-        issued?;
+        let issued = issued?;
+        if let Some((url, token)) = target {
+            let id = issued["codeId"]
+                .as_str()
+                .and_then(|v| uuid::Uuid::parse_str(v).ok())
+                .ok_or_else(|| anyhow!("Hand-off issue returned no code id"))?;
+            hand_off(&url, &token, id, email, &code, locale).await?;
+        }
         self.status(issuer, subject, &user).await
     }
     pub async fn confirm_contact_code(
@@ -200,4 +229,61 @@ impl IdentityService {
         status.result = Some(result);
         Ok(status)
     }
+}
+
+/// Single synthetic tenant the notification service partitions by (Piggybank is one bank).
+pub const NOTIFICATION_TENANT: &str = "6b1f9a52-0c3d-4c8e-9a1d-5f2e7b3c9d01";
+
+fn notification_target() -> Option<(String, String)> {
+    let url = std::env::var("BANK_NOTIFICATION_URL").ok()?;
+    let token = std::env::var("BANK_NOTIFICATION_TOKEN").ok()?;
+    Some((url.trim_end_matches('/').to_owned(), token))
+}
+
+/// Hands one localized code message to the notification service. Safe to retry: the message id is the code id, the
+/// notification service deduplicates its inbox by message id, and the provider mailbox ignores a repeated id.
+async fn hand_off(
+    url: &str,
+    token: &str,
+    id: uuid::Uuid,
+    email: &str,
+    code: &str,
+    locale: Locale,
+) -> Result<()> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()?;
+    let body = serde_json::json!({
+        "id": id,
+        "tenantId": NOTIFICATION_TENANT,
+        "channel": "EMAIL",
+        "recipient": email,
+        "templateKey": "contact-code",
+        "locale": locale.tag(),
+        "subject": message(locale, "contact-code.subject"),
+        "body": message(locale, "contact-code.body").replace("{code}", code),
+        "metadata": {"sensitive": true, "purpose": "contact-verification"},
+        "correlationId": id,
+        "createdAt": chrono::Utc::now(),
+    });
+    retry_idempotent(
+        RetryPolicy::default(),
+        || async {
+            let response = client
+                .post(format!("{url}/notifications"))
+                .header("x-internal-token", token)
+                .header("x-tenant-id", NOTIFICATION_TENANT)
+                .json(&body)
+                .send()
+                .await?;
+            response.error_for_status().map(|_| ())
+        },
+        |error: &reqwest::Error| {
+            error.is_timeout()
+                || error.is_connect()
+                || error.status().is_some_and(|s| s.is_server_error())
+        },
+    )
+    .await
+    .context("Notification hand-off pending")
 }

@@ -11,7 +11,10 @@ import time
 import urllib.request
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tests/integration'))
+sys.path.insert(0,str(ROOT/'scripts'))
 from database_fixture import Database
+import gateway
+import notification
 stopped=False
 def stop(*_):
     global stopped
@@ -19,6 +22,8 @@ def stop(*_):
 offset=int(os.environ.get('BANK_BROWSER_PORT_OFFSET','0'))
 if offset not in (0,200):raise SystemExit('Supported isolated browser offsets are 0 and 200.')
 api,worker,provider,customer,staff=[x+offset for x in [4180,4181,4182,4300,4301]]
+# The gateway owns the public API port; bank-api listens behind it (ADR 0003, P2).
+api_internal=gateway.internal_port(api)
 # Add only the isolated loopback callback; retain every existing issuer client setting.
 if offset:
     sys.path.insert(0,str(ROOT/'scripts'))
@@ -31,7 +36,8 @@ if offset:
         if uri not in current.get('redirectUris',[]):
             current['redirectUris']=current.get('redirectUris',[])+[uri]
             call(token,realm+'/clients/'+client['id'],'PUT',current)
-for port in [api,worker,provider,customer,staff]:
+notification_port=notification.PORT+offset
+for port in [api,api_internal,worker,provider,customer,staff,notification_port]:
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         probe.bind(('127.0.0.1',port))
@@ -41,17 +47,23 @@ manifest=ROOT/'.local/customer-browser-fixture.json'
 try:
     # Functional suites share one loopback IP across multiple independent people.
     # Quota enforcement is tested separately by tests/integration/ingress.py.
-    env=dict(db.env,BANK_PUBLIC_BASE=f'http://127.0.0.1:{api}',BANK_API_PROXY_TARGET=f'http://127.0.0.1:{api}',BANK_CUSTOMER_WEB_PORT=str(customer),BANK_WORKFORCE_WEB_PORT=str(staff),BANK_RAIL_PROVIDER_BASE=f'http://127.0.0.1:{provider}',BANK_SIMULATOR_URL=f'http://127.0.0.1:{provider}',BANK_FINANCE_PROVIDER_BASE=f'http://127.0.0.1:{provider}',BANK_CUSTOMER_WEB_ORIGIN=f'http://127.0.0.1:{customer}',BANK_WORKFORCE_WEB_ORIGIN=f'http://127.0.0.1:{staff}',BANK_RATE_LIMIT=os.environ.get('BANK_BROWSER_RATE_LIMIT','5000'))
+    env=dict(db.env,BANK_PUBLIC_BASE=f'http://127.0.0.1:{api}',BANK_API_PROXY_TARGET=f'http://127.0.0.1:{api}',BANK_CUSTOMER_WEB_PORT=str(customer),BANK_WORKFORCE_WEB_PORT=str(staff),BANK_RAIL_PROVIDER_BASE=f'http://127.0.0.1:{provider}',BANK_SIMULATOR_URL=f'http://127.0.0.1:{provider}',BANK_FINANCE_PROVIDER_BASE=f'http://127.0.0.1:{provider}',BANK_CUSTOMER_WEB_ORIGIN=f'http://127.0.0.1:{customer}',BANK_WORKFORCE_WEB_ORIGIN=f'http://127.0.0.1:{staff}',BANK_RATE_LIMIT=os.environ.get('BANK_BROWSER_RATE_LIMIT','5000'),**notification.api_env(notification_port))
     subprocess.run(['python3',str(ROOT/'scripts/seed.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,check=True)
     manifest.parent.mkdir(exist_ok=True)
     manifest.write_text(json.dumps({'database':db.name}));manifest.chmod(0o600)
-    for name,port in [('bank-api',api),('bank-worker',worker),('provider-simulator',provider)]:
+    for name,port in [('bank-api',api_internal),('bank-worker',worker),('provider-simulator',provider)]:
         # BANK_FIXTURE_TARGET=release runs optimised binaries (load qualification); functional suites use debug.
         command=[str(ROOT/'target'/os.environ.get('BANK_FIXTURE_TARGET','debug')/name)]
         # Optional sensitive-data inspection (SEC-05): capture service logs to an explicit directory.
         log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
         sink=open(Path(log_dir)/f'{name}.log','w') if log_dir else subprocess.DEVNULL
         processes.append(subprocess.Popen(command,cwd=ROOT,env=dict(env,BANK_BIND=f'127.0.0.1:{port}'),start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
+    command,notification_env=notification.launch(provider,env,notification_port)
+    processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True,stdout=subprocess.DEVNULL))
+    command,gateway_env=gateway.launch(api,api_internal,env)
+    log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
+    sink=open(Path(log_dir)/'gateway-service.log','w') if log_dir else subprocess.DEVNULL
+    processes.append(subprocess.Popen(command,cwd=ROOT,env=gateway_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
     until=time.monotonic()+30
     while time.monotonic()<until:
         try:

@@ -12,6 +12,9 @@ import time
 import urllib.error
 import urllib.request
 
+import gateway
+import notification
+
 ROOT = Path(__file__).resolve().parents[1]
 # Podman is the only container runtime; scripts/podman-compose.sh runs the pinned, hash-verified podman-compose.
 # --env-file /dev/null keeps the repository's secrets file (.env) out of Compose interpolation.
@@ -51,7 +54,16 @@ def main() -> None:
         if args.action=="run":
             runtime_env.setdefault("BANK_CUSTOMER_WEB_ORIGIN","http://127.0.0.1:4300")
             runtime_env.setdefault("BANK_WORKFORCE_WEB_ORIGIN","http://127.0.0.1:4301")
-        processes=[subprocess.Popen([str(ROOT/f"target/debug/{name}")],cwd=ROOT,env=runtime_env,start_new_session=True) for name in ["bank-api","bank-worker","provider-simulator"]]
+        subprocess.run(["make", "platform-build"], check=True, cwd=ROOT)
+        # The gateway owns the public API port 4180; bank-api listens behind it on 4190 (ADR 0003, P2).
+        api_internal = gateway.internal_port(4180)
+        runtime_env.update(notification.api_env())
+        processes=[subprocess.Popen([str(ROOT/"target/debug/bank-api")],cwd=ROOT,env=dict(runtime_env,BANK_BIND=f"127.0.0.1:{api_internal}"),start_new_session=True)]
+        command, notification_env = notification.launch(4182, runtime_env)
+        processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True))
+        processes+=[subprocess.Popen([str(ROOT/f"target/debug/{name}")],cwd=ROOT,env=runtime_env,start_new_session=True) for name in ["bank-worker","provider-simulator"]]
+        command, gateway_env = gateway.launch(4180, api_internal, runtime_env)
+        processes.append(subprocess.Popen(command,cwd=ROOT,env=gateway_env,start_new_session=True))
         try:
             if args.action == "run":
                 def stop(*_):
@@ -69,7 +81,11 @@ def main() -> None:
                     ready = wait_url(f"http://127.0.0.1:{port}/health/ready", 15)
                     assert live["status"] == "alive"
                     assert ready["status"] == "ready" and all(ready["dependencies"].values())
-                print("API and worker liveness/readiness passed with real local dependencies.")
+                # The public port is the gateway (ADR 0003): its own health answers, and API responses carry its header.
+                wait_url("http://127.0.0.1:4180/gateway/health", 10)
+                with urllib.request.urlopen("http://127.0.0.1:4180/health/live", timeout=3) as response:
+                    assert response.headers.get("x-gateway-cache") == "MISS", "public port must be served by the gateway"
+                print("Gateway, API and worker liveness/readiness passed with real local dependencies.")
         except KeyboardInterrupt:
             pass
         finally:

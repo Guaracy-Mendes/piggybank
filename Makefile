@@ -163,6 +163,11 @@ test-revocation:
 	scripts/cargo.sh build --workspace --locked
 	python3 tests/acceptance/security/revocation_timing.py
 
+.PHONY: platform-build
+# library-tools platform services (submodule), built with their own pinned toolchain and lockfile.
+platform-build:
+	scripts/platform.sh build --locked -p gateway-service -p notification-service
+
 .PHONY: migrations-check migrations-lock test-deployment ci
 migrations-check:
 	python3 scripts/migrations.py check

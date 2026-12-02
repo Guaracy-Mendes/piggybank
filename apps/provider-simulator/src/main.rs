@@ -2,6 +2,7 @@
 mod credit_settlement;
 mod gl;
 mod liquidity;
+mod notifications;
 mod rail;
 mod settlement;
 mod settlement_set;
@@ -174,6 +175,7 @@ async fn main() -> anyhow::Result<()> {
     let settlement = settlement::router(app.pool.clone());
     let settlement_set = settlement_set::router(app.pool.clone());
     let credit_settlement = credit_settlement::router(app.pool.clone());
+    let notifications = notifications::router(app.pool.clone());
     let router = Router::new()
         .route(
             "/health/live",
@@ -189,6 +191,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(settlement)
         .merge(settlement_set)
         .merge(credit_settlement)
+        .merge(notifications)
         .layer(axum::extract::DefaultBodyLimit::max(65536));
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address=%config.bind,"starting synthetic provider simulator");

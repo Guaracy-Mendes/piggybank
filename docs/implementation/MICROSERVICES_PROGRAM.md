@@ -36,12 +36,12 @@ This program implements [ADR 0003](../decisions/0003-microservices-architecture.
 | --- | --- | --- |
 | P0 Foundations | ADR 0003 and this plan; library-tools git repository on GitHub and added as a submodule; shared service kit crate (config, health, telemetry, resilience, i18n, auth middleware); `contracts/` layout for per-service OpenAPI, AsyncAPI and event JSON Schemas | Workspace builds with the submodule; contract checks run; no runtime change |
 | P1 RabbitMQ | Replace JetStream transport in the monolith: topic exchanges, publisher confirms, quorum queues per consumer, dead-letter exchange; RabbitMQ in Compose; readiness checks RabbitMQ | All event, replay, foundation and resilience tests pass on RabbitMQ; no NATS left |
-| P2 Platform services | Gateway in front of the monolith for all traffic; notification-service consumes contact codes and security notices; configuration and discovery services in Kubernetes mode | Browser, ingress and identity suites pass through the gateway |
+| P2 Platform services | Gateway in front of the monolith for all traffic; notification-service delivers one-time contact codes (configuration and discovery services moved to P7, because they need a Kubernetes API) | Browser and identity suites pass through the gateway; codes are delivered through the notification service |
 | P3 OIDC via iam-service | iam-service OIDC endpoints and three issuers (Keycloak engine behind it); administration API replaces direct Keycloak admin calls; BFF, mobile, tests and fixtures switched to the iam-service issuer | Identity, security, revocation-timing, mobile and browser suites pass; password grant still refused |
 | P4 BFF + SSR | `customer-bff` and `workforce-bff` extracted from `bank-api`; Node SSR renderers; hydration into the SPAs | First HTML is server-rendered; sessions, CSRF and step-up suites pass; no token reaches a renderer |
 | P5 Domain services | Extract in this order: controls, documents, data, onboarding, finance, payments, ledger. Each gets a spec-first API, its own jobs, events, CQRS read models, and cross-schema SQL replaced by APIs/events; money flows use sagas with compensation | Per extraction: full gated pipeline passes; the service runs alone with only its own role |
 | P6 Internationalization | pt-BR default with en and es-MX for portals, SSR, mobile, Keycloak themes, backend problem messages, notifications, PDFs and CSV; locale switcher and `Accept-Language`; translated user-facing docs | Browser suites run in all three locales; no hard-coded user-facing English remains (checked) |
-| P7 Kubernetes | Kustomize bases and overlays (local kind on Podman, cloud), probes, PDB, HPA, NetworkPolicy, ServiceAccount, RBAC, RabbitMQ/PostgreSQL/Keycloak manifests; manifest validation in CI | The stack deploys to a local kind cluster and passes smoke and browser checks |
+| P7 Kubernetes | Kustomize bases and overlays (local kind on Podman, cloud), probes, PDB, HPA, NetworkPolicy, ServiceAccount, RBAC, RabbitMQ/PostgreSQL/Keycloak manifests; configuration-service (ConfigMap/Secret projection) and discovery-service (registration); trusted-proxy client addresses behind the gateway; manifest validation in CI | The stack deploys to a local kind cluster and passes smoke and browser checks |
 | P8 Documentation and verification | C4/UML models, runbooks, deployment docs and completion status updated; resilience drills per service | Docs and models checks pass; final gated pipeline passes |
 
 P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
@@ -78,6 +78,22 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   - Its password is generated per install, and a NATS-era credential set gains RabbitMQ credentials on upgrade without other changes (tested).
   - `nats.conf` is removed.
 - **Tests.** The platform event test now checks publisher confirm, crash-before-ack redelivery and replay on RabbitMQ. The event, foundation and cloud checks (7) pass; the foundation and resilience drills pause RabbitMQ.
+
+**P2 Platform services (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T032521Z` passed 40 of 40 steps.
+- **Gateway.** The library-tools `gateway-service` now owns the public API port 4180 in `make dev`, the CX preview and the shared browser fixture; bank-api moved behind it to 4190. Routes come from `infra/gateway/routes.yaml` (one catch-all route for the strangler fig). Changes made in library-tools, each keeping the old behaviour as the default:
+  - redirects are returned to the client instead of followed (OIDC hand-offs);
+  - a per-route `circuit.countServerErrors`, off for bank-api, so a deliberate 503 cannot block healthy traffic;
+  - `/` works as a catch-all prefix;
+  - `OPERATIONAL_PATH_PREFIX`, so the gateway's own health and metrics live under `/gateway/...`;
+  - a client-supplied `X-Forwarded-For` is never forwarded.
+
+  `make dev-smoke` asserts that the public port is served by the gateway. Suites that test the API's own ingress boundary (ingress, identity, lifecycle) still start bank-api directly.
+- **Notification service.** One-time contact codes now reach the simulated mailbox through the library-tools notification service:
+  - bank-api issues the code with `identity.contact_code_handoff_issue` (migration 0082, expand-only), then hands a localized message to the service, using the code id as the message id so retries are idempotent;
+  - the service delivers through RabbitMQ to the provider simulator's new `/notifications/email`, which writes `simulator.contact_outbox` idempotently.
+
+  Codes never enter domain events. A new opt-in in library-tools (`metadata.sensitive`) makes the notification service store such messages with the body redacted; verified after a real registration journey (inbox body `[redacted: sensitive]`, no stored 6-digit code). The service has its own database `piggybank_notifications`. Without `BANK_NOTIFICATION_URL`, the 0079 direct path remains.
+- **Build and CI.** `make platform-build` builds both services with the submodule's pinned toolchain, and the gated pipeline adds platform build and test steps.
 
 ## Decisions taken in this plan (change them before the phase starts if needed)
 

@@ -10,5 +10,7 @@
   "problem.internal": "Error interno",
   "problem.unavailable": "Servicio temporalmente no disponible",
   "problem.upstream-timeout": "Un servicio dependiente no respondió a tiempo",
-  "problem.circuit-open": "Un servicio dependiente está bloqueado temporalmente como protección"
+  "problem.circuit-open": "Un servicio dependiente está bloqueado temporalmente como protección",
+  "contact-code.subject": "Tu código de verificación de PiggyBank",
+  "contact-code.body": "Tu código sintético de verificación de PiggyBank es {code}. Vence en 10 minutos. Este es un mensaje local simulado."
 }
