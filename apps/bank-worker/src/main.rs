@@ -6,6 +6,7 @@ use bank_platform::{
     events::EventStore,
     health, init_tracing,
     operations::{Completion, Operations},
+    service::Service,
     shutdown_signal,
 };
 use futures_util::StreamExt;
@@ -132,6 +133,7 @@ async fn work(
     finance: std::sync::Arc<bank_finance::Finance>,
     broker: Broker,
     journeys: std::sync::Arc<bank_journeys::LocalJourneys>,
+    kinds: Option<Vec<String>>,
     mut stop: watch::Receiver<bool>,
 ) {
     let owner = Uuid::new_v4();
@@ -139,7 +141,7 @@ async fn work(
         if *stop.borrow() {
             return;
         }
-        match operations.claim(owner, 30).await {
+        match operations.claim_kinds(owner, 30, kinds.as_deref()).await {
             Ok(Some(lease)) => {
                 // Handlers must be registered explicitly. A diagnostic probe has no financial effects.
                 let result = if lease.kind == "platform.probe" {
@@ -519,10 +521,8 @@ async fn payment_work(
         tokio::select! {_=stop.changed()=>return,_=tokio::time::sleep(Duration::from_secs(1))=>{}}
     }
 }
-async fn finance_work(
-    finance: std::sync::Arc<bank_finance::Finance>,
-    mut stop: watch::Receiver<bool>,
-) {
+/// Ledger service: consumer automation (recurring savings, round-ups) and savings interest (P5 split from Finance).
+async fn ledger_work(mut stop: watch::Receiver<bool>) {
     loop {
         if *stop.borrow() {
             return;
@@ -548,6 +548,17 @@ async fn finance_work(
                 "savings interest processing awaits native recovery"
             );
         }
+        tokio::select! {_=stop.changed()=>return,_=tokio::time::sleep(Duration::from_secs(1))=>{}}
+    }
+}
+async fn finance_work(
+    finance: std::sync::Arc<bank_finance::Finance>,
+    mut stop: watch::Receiver<bool>,
+) {
+    loop {
+        if *stop.borrow() {
+            return;
+        }
         if finance.forecast_tick().await.is_err() {
             tracing::warn!(
                 code = "LIQUIDITY_FORECAST_PENDING",
@@ -565,13 +576,11 @@ async fn finance_work(
 }
 /// WP-26 operations loop: transaction monitoring and notifications every 5 s, data-quality scan every 30 s.
 /// WP-37: incremental warehouse ingestion every 30 s (rows younger than the 30 s safe lag wait for the next pass).
-async fn operations_work(
+/// Controls service: on-call paging and transaction monitoring every 5 s (P5 split from the data duties below).
+async fn monitoring_work(
     monitoring: bank_controls::monitoring::Monitoring,
-    alerts: bank_data::alerts::Alerts,
-    warehouse: bank_data::analytics::Warehouse,
     mut stop: watch::Receiver<bool>,
 ) {
-    let mut pass: u64 = 0;
     loop {
         if *stop.borrow() {
             return;
@@ -584,6 +593,20 @@ async fn operations_work(
                 code = "MONITORING_PENDING",
                 "transaction monitoring awaits recovery"
             );
+        }
+        tokio::select! {_=stop.changed()=>return,_=tokio::time::sleep(Duration::from_secs(5))=>{}}
+    }
+}
+/// Data service: notifications every 5 s, data-quality scan and warehouse ingestion every 30 s.
+async fn operations_work(
+    alerts: bank_data::alerts::Alerts,
+    warehouse: bank_data::analytics::Warehouse,
+    mut stop: watch::Receiver<bool>,
+) {
+    let mut pass: u64 = 0;
+    loop {
+        if *stop.borrow() {
+            return;
         }
         if alerts.derive(200).await.is_err() || alerts.deliver(200).await.is_err() {
             tracing::warn!(
@@ -664,8 +687,12 @@ async fn partner_callback_work(
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     init_tracing();
-    let config = Config::load(4181)?;
+    // P5 (ADR 0003): BANK_SERVICE selects one domain service's jobs, outboxes and consumers (default `all`).
+    let service = Service::from_env()?;
+    let config = Config::load(service.worker_port())?;
     let broker = Broker::connect(&config.broker_url).await?;
+    // Every worker declares the whole consumer topology before relaying, so an event published by one service's
+    // worker always has its queue even if the consuming service's worker has not started yet.
     broker.declare(&subscriptions()).await?;
     let modules = [
         Module::Platform,
@@ -700,33 +727,59 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let (stop, receiver) = watch::channel(false);
     let mut tasks = JoinSet::new();
-    tasks.spawn(onboarding_work(journeys.clone(), receiver.clone()));
-    tasks.spawn(payment_work(payments.clone(), receiver.clone()));
-    tasks.spawn(finance_work(finance.clone(), receiver.clone()));
-    tasks.spawn(control_work(checks, receiver.clone()));
-    tasks.spawn(statement_work(records, receiver.clone()));
-    tasks.spawn(partner_callback_work(
-        bank_identity::consents::Partners::new(Module::Identity.connect().await?),
-        receiver.clone(),
-    ));
-    tasks.spawn(operations_work(
-        monitoring,
-        alerts,
-        warehouse,
-        receiver.clone(),
-    ));
-    tasks.spawn(relay(stores, broker.clone(), receiver.clone()));
-    tasks.spawn(work(
-        Operations::new(platform),
-        payments.clone(),
-        finance,
-        broker.clone(),
-        journeys,
-        receiver.clone(),
-    ));
+    if service.runs(Service::Onboarding) {
+        tasks.spawn(onboarding_work(journeys.clone(), receiver.clone()));
+    }
+    if service.runs(Service::Payments) {
+        tasks.spawn(payment_work(payments.clone(), receiver.clone()));
+    }
+    if service.runs(Service::Finance) {
+        tasks.spawn(finance_work(finance.clone(), receiver.clone()));
+    }
+    if service.runs(Service::Ledger) {
+        tasks.spawn(ledger_work(receiver.clone()));
+    }
+    if service.runs(Service::Controls) {
+        tasks.spawn(control_work(checks, receiver.clone()));
+        tasks.spawn(partner_callback_work(
+            bank_identity::consents::Partners::new(Module::Identity.connect().await?),
+            receiver.clone(),
+        ));
+        tasks.spawn(monitoring_work(monitoring, receiver.clone()));
+    }
+    if service.runs(Service::Documents) {
+        tasks.spawn(statement_work(records, receiver.clone()));
+    }
+    if service.runs(Service::Data) {
+        tasks.spawn(operations_work(alerts, warehouse, receiver.clone()));
+    }
+    // Each worker relays only the outboxes of the modules its service owns.
+    let owned: Vec<&str> = service.modules().iter().map(|m| m.name()).collect();
+    let relayed: Vec<EventStore> = stores
+        .iter()
+        .filter(|s| owned.contains(&s.module.name()))
+        .cloned()
+        .collect();
+    tasks.spawn(relay(relayed, broker.clone(), receiver.clone()));
+    let kinds = service.job_kinds();
+    if kinds.as_ref().is_none_or(|k| !k.is_empty()) {
+        tasks.spawn(work(
+            Operations::new(platform),
+            payments.clone(),
+            finance,
+            broker.clone(),
+            journeys,
+            kinds,
+            receiver.clone(),
+        ));
+    }
+    let projections = service.runs(Service::Data);
     let core_broker = broker.clone();
     let core_stop = receiver.clone();
     tasks.spawn(async move {
+        if !projections {
+            return;
+        }
         loop {
             if project_core(core_data.clone(), core_broker.clone(), core_stop.clone())
                 .await
@@ -743,6 +796,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
     tasks.spawn(async move {
+        if !projections {
+            return;
+        }
         loop {
             if project(data.clone(), broker.clone(), receiver.clone())
                 .await
@@ -758,8 +814,13 @@ async fn main() -> anyhow::Result<()> {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     });
-    tracing::info!(address=%config.bind,service="bank-worker","starting synthetic local worker");
-    axum::serve(listener, health::router(config, "bank-worker"))
+    let name = if service == Service::All {
+        "bank-worker"
+    } else {
+        service.deployable()
+    };
+    tracing::info!(address=%config.bind, service=name, "starting synthetic local worker");
+    axum::serve(listener, health::router(config, name))
         .with_graceful_shutdown(async move {
             shutdown_signal().await;
             let _ = stop.send(true);

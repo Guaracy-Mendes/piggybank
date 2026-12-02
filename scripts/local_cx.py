@@ -15,7 +15,7 @@ import urllib.request
 ROOT=Path(__file__).resolve().parents[1]
 LOCAL=ROOT/'.local'
 STATE=LOCAL/'cx-runtime.json'
-PORTS=[4180,4181,4182,4183,4190,4191,4192,4300,4301,4310,4311]
+PORTS=[4180,4182,4183,4190,4191,4192,4300,4301,4310,4311,*range(4201,4208),*range(4211,4218)]
 
 def run(*args):
     subprocess.run(list(args),cwd=ROOT,check=True)

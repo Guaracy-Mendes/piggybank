@@ -1,0 +1,22 @@
+[package]
+name = "api-router"
+description = "Internal API router: sends each contract path to the domain service that owns it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+bank-platform.workspace = true
+bank-service-kit.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -15,6 +15,7 @@ import urllib.request
 
 import gateway
 import notification
+import services
 
 ROOT = Path(__file__).resolve().parents[1]
 # Podman is the only container runtime; scripts/podman-compose.sh runs the pinned, hash-verified podman-compose.
@@ -66,10 +67,11 @@ def main() -> None:
         # The gateway owns the public API port 4180; bank-api listens behind it on 4190 (ADR 0003, P2).
         api_internal = gateway.internal_port(4180)
         runtime_env.update(notification.api_env())
-        processes=[subprocess.Popen([str(ROOT/"target/debug/bank-api")],cwd=ROOT,env=dict(runtime_env,BANK_BIND=f"127.0.0.1:{api_internal}"),start_new_session=True)]
+        # P5 (ADR 0003): api-router owns the internal port; one process per domain service, each with its own worker.
+        processes=[subprocess.Popen(command,cwd=ROOT,env=env,start_new_session=True) for _,command,env in services.processes(api_internal,runtime_env)]
         command, notification_env = notification.launch(4182, runtime_env)
         processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True))
-        processes+=[subprocess.Popen([str(ROOT/f"target/debug/{name}")],cwd=ROOT,env=runtime_env,start_new_session=True) for name in ["bank-worker","provider-simulator"]]
+        processes.append(subprocess.Popen([str(ROOT/"target/debug/provider-simulator")],cwd=ROOT,env=runtime_env,start_new_session=True))
         for trust in ["customer", "workforce"]:
             command, renderer_env = gateway.renderer_command(trust, gateway.renderer_port(trust), runtime_env)
             processes.append(subprocess.Popen(command,cwd=ROOT,env=renderer_env,start_new_session=True))
@@ -90,7 +92,8 @@ def main() -> None:
                 while all(p.poll() is None for p in processes):
                     time.sleep(0.5)
             else:
-                for port in [4180, 4181]:
+                wait_url("http://127.0.0.1:4190/router/health/ready", 30)
+                for port in [4180, *services.ports()]:
                     live = wait_url(f"http://127.0.0.1:{port}/health/live", 10)
                     ready = wait_url(f"http://127.0.0.1:{port}/health/ready", 15)
                     assert live["status"] == "alive"
@@ -106,7 +109,16 @@ def main() -> None:
                         urllib.request.urlopen("http://127.0.0.1:4180" + path, timeout=3)
                     except urllib.error.HTTPError as error:
                         assert error.code == 401 and error.headers.get("x-bff") == channel, (path, error.code)
-                print("Gateway, BFFs, API and worker liveness/readiness passed with real local dependencies.")
+                # P5: the internal router sends each contract path to the domain service that owns it.
+                for path, owner in [("/api/v1/products", "onboarding-service"), ("/api/v1/consumer", "ledger-service"),
+                                    ("/api/v1/staff/finance/reports", "finance-service")]:
+                    try:
+                        response = urllib.request.urlopen("http://127.0.0.1:4190" + path, timeout=3)
+                        served = response.headers.get("x-served-by")
+                    except urllib.error.HTTPError as error:
+                        served = error.headers.get("x-served-by")
+                    assert served == owner, (path, served)
+                print("Gateway, BFFs, router, domain services and workers passed liveness/readiness with real local dependencies.")
         except KeyboardInterrupt:
             pass
         finally:

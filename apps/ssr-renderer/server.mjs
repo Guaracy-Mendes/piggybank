@@ -39,6 +39,10 @@ if (mode === "dev") {
     server: { middlewareMode: true, hmr: false },
     appType: "custom",
     logLevel: "error",
+    // Own cache and no client dependency discovery: server rendering needs neither, and sharing the portal dev
+    // server's optimizer cache could hand the browser outdated dependency chunks (a page stuck before hydration).
+    cacheDir: path.join(appRoot, "node_modules/.vite-ssr"),
+    optimizeDeps: { noDiscovery: true, include: [] },
   });
   load = async () => {
     const html = await readFile(path.join(appRoot, "index.html"), "utf8");

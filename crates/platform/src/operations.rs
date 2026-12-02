@@ -149,6 +149,16 @@ impl Operations {
         Ok(())
     }
     pub async fn claim(&self, owner: Uuid, lease_seconds: i64) -> Result<Option<Lease>> {
+        self.claim_kinds(owner, lease_seconds, None).await
+    }
+    /// Claims the next due job, limited to `kinds` when given (P5: each domain service's worker claims only its own
+    /// job kinds). Expired-attempt handling stays global, so an exhausted job of any kind still reaches review.
+    pub async fn claim_kinds(
+        &self,
+        owner: Uuid,
+        lease_seconds: i64,
+        kinds: Option<&[String]>,
+    ) -> Result<Option<Lease>> {
         ensure!(
             (1..=300).contains(&lease_seconds),
             "Invalid job lease interval"
@@ -162,8 +172,8 @@ impl Operations {
                 crate::events::operation_fact(&mut tx, &self.pool, id).await?;
             }
         }
-        let row=sqlx::query("WITH candidate AS (SELECT id FROM platform.jobs WHERE attempts<max_attempts AND ((state='READY' AND available_at<=now()) OR (state='RUNNING' AND lease_until<now())) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE platform.jobs j SET state='RUNNING',lease_owner=$1,lease_until=now()+make_interval(secs=>$2::double precision),fence=fence+1,attempts=attempts+1 FROM candidate WHERE j.id=candidate.id RETURNING j.*")
-            .bind(owner).bind(lease_seconds as f64).fetch_optional(&mut *tx).await?;
+        let row=sqlx::query("WITH candidate AS (SELECT id FROM platform.jobs WHERE attempts<max_attempts AND ((state='READY' AND available_at<=now()) OR (state='RUNNING' AND lease_until<now())) AND ($3::text[] IS NULL OR kind=ANY($3)) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE platform.jobs j SET state='RUNNING',lease_owner=$1,lease_until=now()+make_interval(secs=>$2::double precision),fence=fence+1,attempts=attempts+1 FROM candidate WHERE j.id=candidate.id RETURNING j.*")
+            .bind(owner).bind(lease_seconds as f64).bind(kinds.map(|k| k.to_vec())).fetch_optional(&mut *tx).await?;
         let lease = row.map(|row| Lease {
             id: row.get("id"),
             operation_id: row.get("operation_id"),

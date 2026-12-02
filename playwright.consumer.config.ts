@@ -17,7 +17,7 @@ export default defineConfig({
   },
   webServer: {
     command: "python3 tests/browser-customer/server.py",
-    url: `http://127.0.0.1:${4300 + offset}`,
+    url: `http://127.0.0.1:${4180 + offset}/health/ready`,
     reuseExistingServer: false,
     timeout: 120_000,
     gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },

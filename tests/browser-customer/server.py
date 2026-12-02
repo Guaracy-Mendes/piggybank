@@ -15,6 +15,7 @@ sys.path.insert(0,str(ROOT/'scripts'))
 from database_fixture import Database
 import gateway
 import notification
+import services
 stopped=False
 def stop(*_):
     global stopped
@@ -39,7 +40,7 @@ if offset:
             call(token,realm+'/clients/'+client['id'],'PUT',current)
 notification_port=notification.PORT+offset
 renderers={trust:gateway.renderer_port(trust,offset) for trust in ['customer','workforce']}
-for port in [api,api_internal,customer_bff,workforce_bff,worker,provider,customer,staff,notification_port,*renderers.values()]:
+for port in [api,api_internal,customer_bff,workforce_bff,provider,customer,staff,notification_port,*renderers.values(),*services.ports(offset)]:
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         probe.bind(('127.0.0.1',port))
@@ -53,13 +54,16 @@ try:
     subprocess.run(['python3',str(ROOT/'scripts/seed.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,check=True)
     manifest.parent.mkdir(exist_ok=True)
     manifest.write_text(json.dumps({'database':db.name}));manifest.chmod(0o600)
-    for name,port in [('bank-api',api_internal),('bank-worker',worker),('provider-simulator',provider)]:
-        # BANK_FIXTURE_TARGET=release runs optimised binaries (load qualification); functional suites use debug.
-        command=[str(ROOT/'target'/os.environ.get('BANK_FIXTURE_TARGET','debug')/name)]
-        # Optional sensitive-data inspection (SEC-05): capture service logs to an explicit directory.
-        log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
+    # Optional sensitive-data inspection (SEC-05): capture service logs to an explicit directory.
+    log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
+    # BANK_FIXTURE_TARGET=release runs optimised binaries (load qualification); functional suites use debug.
+    launches=[('provider-simulator',[services.binary('provider-simulator')],dict(env,BANK_BIND=f'127.0.0.1:{provider}'))]
+    # P5 (ADR 0003): api-router owns the internal API port and forwards to one process per domain service, each
+    # with its own worker.
+    launches+=services.processes(api_internal,env,offset)
+    for name,command,process_env in launches:
         sink=open(Path(log_dir)/f'{name}.log','w') if log_dir else subprocess.DEVNULL
-        processes.append(subprocess.Popen(command,cwd=ROOT,env=dict(env,BANK_BIND=f'127.0.0.1:{port}'),start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
+        processes.append(subprocess.Popen(command,cwd=ROOT,env=process_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
     command,notification_env=notification.launch(provider,env,notification_port)
     processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True,stdout=subprocess.DEVNULL))
     for trust,port in renderers.items():
@@ -69,19 +73,29 @@ try:
         command,bff_env=gateway.bff_command(trust,port,api_internal,env,renderers[trust])
         sink=open(Path(log_dir)/f'{trust}-bff.log','w') if log_dir else subprocess.DEVNULL
         processes.append(subprocess.Popen(command,cwd=ROOT,env=bff_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
-    command,gateway_env=gateway.launch(api,api_internal,env)
-    log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
-    sink=open(Path(log_dir)/'gateway-service.log','w') if log_dir else subprocess.DEVNULL
-    processes.append(subprocess.Popen(command,cwd=ROOT,env=gateway_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
-    until=time.monotonic()+30
-    while time.monotonic()<until:
-        try:
-            with urllib.request.urlopen(f'http://127.0.0.1:{api}/health/ready',timeout=2) as response:
-                if response.status==200:break
-        except OSError:time.sleep(.2)
-    else:raise RuntimeError('Bank API browser fixture readiness failed')
     processes.append(subprocess.Popen([str(ROOT/'scripts/npm.sh'),'run','dev','--workspace','@piggybank/customer-web'],cwd=ROOT,env=env,start_new_session=True,stdout=subprocess.DEVNULL))
     processes.append(subprocess.Popen([str(ROOT/'scripts/npm.sh'),'run','dev','--workspace','@piggybank/staff-web'],cwd=ROOT,env=env,start_new_session=True,stdout=subprocess.DEVNULL))
+    def answers(url):
+        try:
+            with urllib.request.urlopen(url,timeout=2) as response:return response.status==200
+        except OSError:return False
+    # Everything behind the public port answers first: suites treat a ready public API as a ready fixture, and the
+    # gateway that owns that port starts last.
+    behind=[f'http://127.0.0.1:{api_internal}/router/health/ready',f'http://127.0.0.1:{notification_port}/health/live',
+            f'http://127.0.0.1:{customer_bff}/bff/health/live',f'http://127.0.0.1:{workforce_bff}/bff/health/live',
+            f'http://127.0.0.1:{customer}',f'http://127.0.0.1:{staff}']
+    until=time.monotonic()+120
+    while not all(answers(url) for url in behind):
+        if time.monotonic()>until:raise RuntimeError('Browser fixture dependencies did not become ready: '+', '.join(u for u in behind if not answers(u)))
+        if any(process.poll() is not None for process in processes):raise RuntimeError('A browser fixture process exited')
+        time.sleep(.3)
+    command,gateway_env=gateway.launch(api,api_internal,env)
+    sink=open(Path(log_dir)/'gateway-service.log','w') if log_dir else subprocess.DEVNULL
+    processes.append(subprocess.Popen(command,cwd=ROOT,env=gateway_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
+    until=time.monotonic()+60
+    while not answers(f'http://127.0.0.1:{api}/health/ready'):
+        if time.monotonic()>until:raise RuntimeError('Bank API browser fixture readiness failed')
+        time.sleep(.2)
     while not stopped:
         if any(process.poll() is not None for process in processes):raise RuntimeError('A browser fixture process exited')
         time.sleep(.25)

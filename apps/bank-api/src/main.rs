@@ -1,4 +1,4 @@
-use bank_platform::{config::Config, health, init_tracing, shutdown_signal};
+use bank_platform::{config::Config, health, init_tracing, service::Service, shutdown_signal};
 mod administration;
 mod analytics;
 mod approvals;
@@ -28,10 +28,11 @@ mod servicing;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     init_tracing();
-    let config = Config::load(4180)?;
+    let service = Service::from_env()?;
+    let config = Config::load(service.api_port())?;
     validate_secret_files()?;
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
-    tracing::info!(address = %config.bind, service = "bank-api", "starting synthetic local runtime");
+    tracing::info!(address = %config.bind, service = service.deployable(), "starting synthetic local runtime");
     let identity = bank_identity::IdentityService::new().await?;
     let controls = bank_controls::entitlements::Entitlements::new(
         bank_platform::database::Module::Controls.connect().await?,
@@ -46,99 +47,125 @@ async fn main() -> anyhow::Result<()> {
     let journeys = bank_journeys::local().await?;
     let payments = bank_payments::local().await?;
     let finance = bank_finance::local().await?;
-    let app = health::router(config, "bank-api")
-        .merge(bank_identity::router(identity.clone()))
-        .merge(consumer::router(
-            identity.clone(),
-            journeys.core.clone(),
-            controls.clone(),
-        ))
-        .merge(documents::router(
+    // P5 (ADR 0003): BANK_SERVICE selects one domain service's routes (default `all`, the co-located deployment).
+    // Every service also serves health, metrics and the public contract.
+    let mut app = health::router(config, service.deployable()).merge(metrics::router(
+        bank_controls::monitoring::Monitoring::new(
+            bank_platform::database::Module::Controls.connect().await?,
+        ),
+    ));
+    if service.runs(Service::Controls) {
+        app = app
+            .merge(bank_identity::router(identity.clone()))
+            .merge(monitoring::router(
+                identity.clone(),
+                bank_controls::monitoring::Monitoring::new(
+                    bank_platform::database::Module::Controls.connect().await?,
+                ),
+                bank_data::alerts::Alerts::new(
+                    bank_platform::database::Module::Data.connect().await?,
+                ),
+                controls.clone(),
+            ))
+            .merge(security::router(
+                identity.clone(),
+                bank_controls::security::Security::new(
+                    bank_platform::database::Module::Controls.connect().await?,
+                ),
+                controls.clone(),
+            ))
+            .merge(assisted::router(
+                identity.clone(),
+                bank_controls::assisted::Assisted::new(
+                    bank_platform::database::Module::Controls.connect().await?,
+                ),
+                journeys.core.clone(),
+                controls.clone(),
+            ))
+            .merge(partners::router(
+                identity.clone(),
+                bank_identity::consents::Partners::new(
+                    bank_platform::database::Module::Identity.connect().await?,
+                ),
+                journeys.core.clone(),
+                controls.clone(),
+                payments.clone(),
+            ))
+            .merge(administration::router(
+                identity.clone(),
+                controls.clone(),
+                journeys.core.clone(),
+                journeys.terms.clone(),
+            ))
+            .merge(approvals::router(identity.clone(), controls.clone()))
+            .merge(cases::router(
+                identity.clone(),
+                bank_controls::cases::Cases::new(checks.pool.clone()),
+            )?)
+            .merge(providers::router(checks));
+    }
+    if service.runs(Service::Onboarding) {
+        app = app
+            .merge(journeys::router(identity.clone(), journeys.clone()))
+            .merge(servicing::router(identity.clone(), journeys.clone()))
+            .merge(operations::router(identity.clone(), operations));
+    }
+    if service.runs(Service::Ledger) {
+        app = app
+            .merge(consumer::router(
+                identity.clone(),
+                journeys.core.clone(),
+                controls.clone(),
+            ))
+            .merge(periodic_offers::router(
+                identity.clone(),
+                journeys.core.clone(),
+                journeys.terms.clone(),
+                controls.clone(),
+            ));
+    }
+    if service.runs(Service::Documents) {
+        app = app.merge(documents::router(
             identity.clone(),
             bank_documents::statements::Records::new(
                 bank_platform::database::Module::Documents.connect().await?,
             ),
             controls.clone(),
-        ))
-        .merge(monitoring::router(
-            identity.clone(),
-            bank_controls::monitoring::Monitoring::new(
-                bank_platform::database::Module::Controls.connect().await?,
-            ),
-            bank_data::alerts::Alerts::new(bank_platform::database::Module::Data.connect().await?),
-            controls.clone(),
-        ))
-        .merge(metrics::router(bank_controls::monitoring::Monitoring::new(
-            bank_platform::database::Module::Controls.connect().await?,
-        )))
-        .merge(security::router(
-            identity.clone(),
-            bank_controls::security::Security::new(
-                bank_platform::database::Module::Controls.connect().await?,
-            ),
-            controls.clone(),
-        ))
-        .merge(assisted::router(
-            identity.clone(),
-            bank_controls::assisted::Assisted::new(
-                bank_platform::database::Module::Controls.connect().await?,
-            ),
-            journeys.core.clone(),
-            controls.clone(),
-        ))
-        .merge(partners::router(
-            identity.clone(),
-            bank_identity::consents::Partners::new(
-                bank_platform::database::Module::Identity.connect().await?,
-            ),
-            journeys.core.clone(),
-            controls.clone(),
-            payments.clone(),
-        ))
-        .merge(analytics::router(
-            identity.clone(),
-            bank_data::analytics::Warehouse::new(
-                bank_platform::database::Module::Data.connect().await?,
-            ),
-            controls.clone(),
-        ))
-        .merge(audiences::router(
-            identity.clone(),
-            bank_data::audience::Audiences::new(
-                bank_platform::database::Module::Data.connect().await?,
-            ),
-            bank_data::insights::Insights::new(
-                bank_platform::database::Module::Data.connect().await?,
-            ),
-            controls.clone(),
-        ))
-        .merge(atm::router(identity.clone(), payments.clone()))
-        .merge(batch::router(identity.clone(), payments.clone()))
-        .merge(routing::router(identity.clone(), payments.clone()))
-        .merge(payments::router(identity.clone(), payments))
-        .merge(liquidity::router(identity.clone(), finance.clone()))
-        .merge(finance::router(identity.clone(), finance))
-        .merge(periodic_offers::router(
-            identity.clone(),
-            journeys.core.clone(),
-            journeys.terms.clone(),
-            controls.clone(),
-        ))
-        .merge(journeys::router(identity.clone(), journeys.clone()))
-        .merge(administration::router(
-            identity.clone(),
-            controls.clone(),
-            journeys.core.clone(),
-            journeys.terms.clone(),
-        ))
-        .merge(servicing::router(identity.clone(), journeys))
-        .merge(approvals::router(identity.clone(), controls))
-        .merge(cases::router(
-            identity.clone(),
-            bank_controls::cases::Cases::new(checks.pool.clone()),
-        )?)
-        .merge(operations::router(identity, operations))
-        .merge(providers::router(checks))
+        ));
+    }
+    if service.runs(Service::Data) {
+        app = app
+            .merge(analytics::router(
+                identity.clone(),
+                bank_data::analytics::Warehouse::new(
+                    bank_platform::database::Module::Data.connect().await?,
+                ),
+                controls.clone(),
+            ))
+            .merge(audiences::router(
+                identity.clone(),
+                bank_data::audience::Audiences::new(
+                    bank_platform::database::Module::Data.connect().await?,
+                ),
+                bank_data::insights::Insights::new(
+                    bank_platform::database::Module::Data.connect().await?,
+                ),
+                controls.clone(),
+            ));
+    }
+    if service.runs(Service::Payments) {
+        app = app
+            .merge(atm::router(identity.clone(), payments.clone()))
+            .merge(batch::router(identity.clone(), payments.clone()))
+            .merge(routing::router(identity.clone(), payments.clone()))
+            .merge(payments::router(identity.clone(), payments.clone()));
+    }
+    if service.runs(Service::Finance) {
+        app = app
+            .merge(liquidity::router(identity.clone(), finance.clone()))
+            .merge(finance::router(identity.clone(), finance.clone()));
+    }
+    let app = app
         .route(
             "/openapi.json",
             axum::routing::get(|| async {

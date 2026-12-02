@@ -141,6 +141,14 @@ def main():
         # Force a server-held expired/invalid access token to exercise real refresh, without leaking it.
         sql(f"UPDATE identity.sessions SET access_token='expired-test-token' WHERE subject='{alice_id}'")
         assert call(alice,"/auth/customer/me")[0]==200
+        # Concurrent requests after expiry: only one refreshes; the rest reuse its result or wait (503). None may
+        # replay the rotated refresh token, which would make the issuer revoke the whole session (401).
+        from concurrent.futures import ThreadPoolExecutor
+        sql(f"UPDATE identity.sessions SET access_token='expired-test-token' WHERE subject='{alice_id}'")
+        with ThreadPoolExecutor(8) as pool:
+            statuses=list(pool.map(lambda _: call(alice,"/auth/customer/me")[0],range(8)))
+        assert 401 not in statuses and 200 in statuses,("concurrent refresh signed the user out",statuses)
+        assert call(alice,"/auth/customer/me")[0]==200,"session must survive concurrent refresh"
         admin=fixtures.admin_token()
         fixtures.call(admin,"customers/users/"+alice_id,"PUT",{"enabled":False})
         fixtures.call(admin,"customers/users/"+alice_id+"/logout","POST")

@@ -1,11 +1,13 @@
 pub mod authenticity;
 pub mod broker;
 pub mod config;
+pub mod contract;
 pub mod database;
 pub mod domain;
 pub mod events;
 pub mod health;
 pub mod operations;
+pub mod service;
 pub mod states;
 #[cfg(feature = "test-support")]
 pub mod testing;

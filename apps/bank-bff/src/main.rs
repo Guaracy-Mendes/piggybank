@@ -22,68 +22,8 @@ use uuid::Uuid;
 /// Request bodies above this are refused here; bank-api applies its own, smaller limits.
 const MAX_BODY: usize = 1024 * 1024;
 
-/// API first (ADR 0003): the implemented OpenAPI contract, embedded at build time, decides which paths and methods
-/// exist before any session work, so an unknown route is 404 and an undeclared method is 405, exactly as bank-api's
-/// router answers them.
-const CONTRACT: &str = include_str!("../../../contracts/openapi/implemented.json");
-
-struct Contract {
-    routes: Vec<(Vec<String>, Vec<Method>)>,
-}
-
-impl Contract {
-    fn load() -> anyhow::Result<Self> {
-        let spec: serde_json::Value = serde_json::from_str(CONTRACT)?;
-        let paths = spec["paths"]
-            .as_object()
-            .ok_or_else(|| anyhow::anyhow!("contract has no paths"))?;
-        let routes = paths
-            .iter()
-            .map(|(template, operations)| {
-                let segments = template
-                    .trim_matches('/')
-                    .split('/')
-                    .map(str::to_owned)
-                    .collect();
-                let methods = operations
-                    .as_object()
-                    .map(|o| {
-                        o.keys()
-                            .filter_map(|m| m.to_ascii_uppercase().parse().ok())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (segments, methods)
-            })
-            .collect();
-        Ok(Contract { routes })
-    }
-
-    /// None: no such route. Some(false): the route exists but not with this method.
-    fn allows(&self, path: &str, method: &Method) -> Option<bool> {
-        // Exact like axum: only the leading slash is ignored, so a trailing slash is a different (unknown) path.
-        let parts: Vec<&str> = path.strip_prefix('/').unwrap_or(path).split('/').collect();
-        let mut found = None;
-        for (template, methods) in &self.routes {
-            let matches = template.len() == parts.len()
-                && template.iter().zip(&parts).all(|(t, p)| {
-                    (t.starts_with('{') && t.ends_with('}') && !p.is_empty()) || t == p
-                });
-            if matches {
-                let allowed = methods.contains(method)
-                    || (method == Method::HEAD && methods.contains(&Method::GET));
-                if allowed {
-                    return Some(true);
-                }
-                found = Some(false);
-            }
-        }
-        found
-    }
-}
-
 struct Bff {
-    contract: Contract,
+    contract: bank_platform::contract::Contract,
     identity: IdentityService,
     controls: bank_controls::entitlements::Entitlements,
     trust: Trust,
@@ -171,10 +111,13 @@ async fn forward(State(bff): State<Arc<Bff>>, request: Request) -> Response {
     if !owns(bff.trust, &path) {
         return error(StatusCode::NOT_FOUND);
     }
-    match bff.contract.allows(&path, &parts.method) {
-        None => return error(StatusCode::NOT_FOUND),
-        Some(false) => return error(StatusCode::METHOD_NOT_ALLOWED),
-        Some(true) => {}
+    // API first: the embedded contract decides routes and methods before any session work.
+    match bff.contract.resolve(&path, &parts.method) {
+        bank_platform::contract::Match::Unknown => return error(StatusCode::NOT_FOUND),
+        bank_platform::contract::Match::MethodNotAllowed => {
+            return error(StatusCode::METHOD_NOT_ALLOWED);
+        }
+        bank_platform::contract::Match::Allowed(_) => {}
     }
     let mutating = !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
     let (_, token) = match bff
@@ -332,7 +275,7 @@ async fn main() -> anyhow::Result<()> {
     let default_port = if trust == Trust::Customer { 4191 } else { 4192 };
     let config = bank_platform::config::Config::load(default_port)?;
     let bff = Arc::new(Bff {
-        contract: Contract::load()?,
+        contract: bank_platform::contract::Contract::load()?,
         identity: IdentityService::new().await?,
         controls: bank_controls::entitlements::Entitlements::new(
             bank_platform::database::Module::Controls.connect().await?,
@@ -431,33 +374,6 @@ mod tests {
         ] {
             assert!(forwardable(&HeaderName::from_static(name)), "{name}");
         }
-    }
-
-    #[test]
-    fn the_embedded_contract_decides_routes_and_methods() {
-        let contract = Contract::load().unwrap();
-        assert_eq!(
-            contract.allows("/api/v1/consumer", &Method::GET),
-            Some(true)
-        );
-        assert_eq!(
-            contract.allows("/api/v1/consumer", &Method::HEAD),
-            Some(true)
-        );
-        assert_eq!(
-            contract.allows("/api/v1/consumer", &Method::DELETE),
-            Some(false)
-        );
-        assert_eq!(
-            contract.allows("/api/v1/consumer/authorizations/0b7c", &Method::GET),
-            Some(true),
-            "path parameters match one segment"
-        );
-        assert_eq!(
-            contract.allows("/api/v1/consumer/authorizations/", &Method::GET),
-            None
-        );
-        assert_eq!(contract.allows("/api/v1/no-such-thing", &Method::GET), None);
     }
 
     #[test]

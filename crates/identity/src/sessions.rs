@@ -311,9 +311,38 @@ impl IdentityService {
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
         let ring = crate::seal::KeyRing::load().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        // Re-read the session under the lease. A concurrent request may have refreshed between this request's first
+        // read and its claim: then its new access token is used as is, and the old refresh token is never replayed
+        // (the issuer rotates refresh tokens with no reuse, so a replay would revoke the whole session).
+        let current = sqlx::query(
+            "SELECT access_token,refresh_token FROM identity.sessions WHERE id_hash=$1 AND refresh_lease=$2",
+        )
+        .bind(id_hash)
+        .bind(lease)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+        let release = || async {
+            let _ = sqlx::query("UPDATE identity.sessions SET refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2")
+                .bind(id_hash)
+                .bind(lease)
+                .execute(&self.pool)
+                .await;
+        };
+        if let Some(access) = ring.open(
+            &current.get::<String, _>("access_token"),
+            &format!("{id_hash}:access"),
+        ) && let Ok(identity) = self.verifier.verify(&access, trust).await
+            && identity.actor.issuer == row.get::<String, _>("issuer")
+            && identity.actor.subject == row.get::<String, _>("subject")
+        {
+            release().await;
+            return Ok((identity, access));
+        }
         let refresh = ring
             .open(
-                &row.get::<String, _>("refresh_token"),
+                &current.get::<String, _>("refresh_token"),
                 &format!("{id_hash}:refresh"),
             )
             .ok_or(StatusCode::UNAUTHORIZED)?;
