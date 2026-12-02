@@ -199,7 +199,7 @@ export function ApplicationView({
                             body: { version: app.version, profile },
                           })
                           .then(value),
-                      "Your details are saved.",
+                      t("Your details are saved."),
                     )
                   }
                 />
@@ -230,7 +230,7 @@ export function ApplicationView({
                             body: { content: evidence },
                           })
                           .then(value),
-                      "Your evidence is attached.",
+                      t("Your evidence is attached."),
                     );
                   }}
                 >
@@ -327,7 +327,9 @@ export function ApplicationView({
                                     body: { termsId: terms.id },
                                   })
                                   .then(value),
-                              "Your acceptance is saved with the exact terms version.",
+                              t(
+                                "Your acceptance is saved with the exact terms version.",
+                              ),
                             )
                           }
                         >
@@ -363,7 +365,7 @@ export function ApplicationView({
                         }),
                       );
                       doneKey(scope);
-                    }, "Your application was submitted. Check this page for its current status.")
+                    }, t("Your application was submitted. Check this page for its current status."))
                   }
                 >
                   {t("Submit application")} <Icon name="arrow" />

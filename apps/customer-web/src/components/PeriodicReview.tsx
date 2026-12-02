@@ -40,7 +40,9 @@ export function PeriodicReview({
         r.review.material.policy.id !== policyId ||
         r.review.kind !== "PREVIEW_REVIEW_ONLY"
       )
-        throw new Error("Saved review does not match this account and rule.");
+        throw new Error(
+          t("Saved review does not match this account and rule."),
+        );
       return r;
     },
     [accountId, policyId],
@@ -103,7 +105,7 @@ export function PeriodicReview({
         ),
       );
       if (r.review.materialDigest !== shown)
-        throw new Error("Saved material differs from the reviewed preview.");
+        throw new Error(t("Saved material differs from the reviewed preview."));
       if (request !== generation.current || scope.current !== currentScope)
         return;
       doneKey(keyScope);
@@ -144,7 +146,7 @@ export function PeriodicReview({
           <dl className="details">
             <dt>{t("Review reference")}</dt>
             <dd data-testid="periodic-review-id">{receipt.review.id}</dd>
-            <dt>Reviewed at (UTC)</dt>
+            <dt>{t("Reviewed at (UTC)")}</dt>
             <dd data-testid="periodic-reviewed-at">
               {receipt.review.reviewedAt}
             </dd>

@@ -10,6 +10,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceReports } from "./FinanceReports";
@@ -68,14 +69,15 @@ export function FinanceView({
       <div className="page-title">
         <div>
           <p className="eyebrow">CORE SOURCE & GENERAL LEDGER</p>
-          <h1>Account for every batch.</h1>
+          <h1>{t("Account for every batch.")}</h1>
           <p>
-            Exact TST control totals, approved mapping versions and
-            authenticated booking receipts.
+            {t(
+              "Exact TST control totals, approved mapping versions and authenticated booking receipts.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh Finance
+          {t("Refresh Finance")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -88,13 +90,14 @@ export function FinanceView({
       />
       <div className="queue-layout">
         <section className="panel">
-          <h2>GL exports</h2>
+          <h2>{t("GL exports")}</h2>
           <p>
-            Most recent 100 exports. Booking requires an authenticated GL
-            receipt.
+            {t(
+              "Most recent 100 exports. Booking requires an authenticated GL receipt.",
+            )}
           </p>
           {!items.length ? (
-            <p>No Core journal batches have been exported yet.</p>
+            <p>{t("No Core journal batches have been exported yet.")}</p>
           ) : (
             items.map((p) => (
               <a
@@ -114,7 +117,10 @@ export function FinanceView({
                   {total(p.batch.debitTotal)}
                 </p>
                 <small>
-                  {p.batch.businessDate} · Chart version {p.batch.chartVersion}
+                  {t("{date} · Chart version {version}", {
+                    date: p.batch.businessDate,
+                    version: p.batch.chartVersion,
+                  })}
                 </small>
               </a>
             ))
@@ -125,16 +131,21 @@ export function FinanceView({
             <Busy />
           ) : !detail ? (
             <div className="empty">
-              <h2>Trace the booking.</h2>
+              <h2>{t("Trace the booking.")}</h2>
               <p>
-                Select an export to inspect its source, sealed mapping and
-                acknowledgment.
+                {t(
+                  "Select an export to inspect its source, sealed mapping and acknowledgment.",
+                )}
               </p>
             </div>
           ) : (
             <>
               <div className="panel-title">
-                <h2>GL export {short(detail.export.id)}</h2>
+                <h2>
+                  {t("GL export {reference}", {
+                    reference: short(detail.export.id),
+                  })}
+                </h2>
                 <Badge
                   tone={detail.export.state === "BOOKED" ? "good" : "attention"}
                 >
@@ -142,52 +153,62 @@ export function FinanceView({
                 </Badge>
               </div>
               <dl className="evidence-details">
-                <dt>Core source batch</dt>
+                <dt>{t("Core source batch")}</dt>
                 <dd>{detail.export.sourceBatchId}</dd>
-                <dt>Core operation</dt>
+                <dt>{t("Core operation")}</dt>
                 <dd>{detail.export.batch.coreOperationId}</dd>
-                <dt>Linked original batch</dt>
+                <dt>{t("Linked original batch")}</dt>
                 <dd>
                   {detail.export.batch.originalSourceBatchId ??
-                    "Original posting"}
+                    t("Original posting")}
                 </dd>
-                <dt>Business date</dt>
+                <dt>{t("Business date")}</dt>
                 <dd>{detail.export.batch.businessDate} · UTC</dd>
-                <dt>Approved chart</dt>
+                <dt>{t("Approved chart")}</dt>
                 <dd>
-                  {detail.export.batch.chartId} · Version{" "}
-                  {detail.export.batch.chartVersion}
+                  {t("{chart} · Version {version}", {
+                    chart: detail.export.batch.chartId,
+                    version: detail.export.batch.chartVersion,
+                  })}
                 </dd>
-                <dt>Debit control total</dt>
+                <dt>{t("Debit control total")}</dt>
                 <dd>{total(detail.export.batch.debitTotal)}</dd>
-                <dt>Credit control total</dt>
+                <dt>{t("Credit control total")}</dt>
                 <dd>{total(detail.export.batch.creditTotal)}</dd>
-                <dt>Provider journal reference</dt>
+                <dt>{t("Provider journal reference")}</dt>
                 <dd>
                   {detail.export.receipt?.providerJournalReference ??
-                    "No authenticated booking receipt"}
+                    t("No authenticated booking receipt")}
                 </dd>
-                <dt>Booking evidence</dt>
-                <dd>{detail.export.receipt?.evidenceId ?? "Pending"}</dd>
-                <dt>Transport attempts</dt>
+                <dt>{t("Booking evidence")}</dt>
+                <dd>{detail.export.receipt?.evidenceId ?? t("Pending")}</dd>
+                <dt>{t("Transport attempts")}</dt>
                 <dd>
-                  {detail.export.attempts} of {detail.export.attemptLimit} ·
-                  Recovery generation {detail.export.retryGeneration}
+                  {t(
+                    "{attempts} of {limit} · Recovery generation {generation}",
+                    {
+                      attempts: detail.export.attempts,
+                      limit: detail.export.attemptLimit,
+                      generation: detail.export.retryGeneration,
+                    },
+                  )}
                 </dd>
-                <dt>Updated</dt>
+                <dt>{t("Updated")}</dt>
                 <dd>{time(detail.export.updatedAt)}</dd>
               </dl>
-              <h3>Mapped journal legs</h3>
+              <h3>{t("Mapped journal legs")}</h3>
               {detail.export.batch.entries.map((e) => (
                 <article className="case-row" key={e.coreAccountId}>
                   <div>
                     <strong>{e.glAccount}</strong>
                     <span>{money(e.delta)}</span>
                   </div>
-                  <small>Core account {e.coreAccountId}</small>
+                  <small>
+                    {t("Core account {account}", { account: e.coreAccountId })}
+                  </small>
                 </article>
               ))}
-              <h3>Transport history</h3>
+              <h3>{t("Transport history")}</h3>
               {detail.history.map((h, i) => (
                 <article className="case-row" key={i}>
                   <div>
@@ -195,7 +216,10 @@ export function FinanceView({
                     <Badge>{h.state.replaceAll("_", " ")}</Badge>
                   </div>
                   <small>
-                    Attempt {h.attempts} · {time(h.recordedAt)}
+                    {t("Attempt {n} · {time}", {
+                      n: h.attempts,
+                      time: time(h.recordedAt),
+                    })}
                   </small>
                 </article>
               ))}
@@ -209,16 +233,21 @@ export function FinanceView({
                 )}
               {!!detail.recoveryRequests.length && (
                 <>
-                  <h3>Audited recovery requests</h3>
+                  <h3>{t("Audited recovery requests")}</h3>
                   {detail.recoveryRequests.map((r) => (
                     <article className="case-row" key={r.id}>
                       <strong>
-                        Generation {r.generation} · {short(r.id)}
+                        {t("Generation {n} · {reference}", {
+                          n: r.generation,
+                          reference: short(r.id),
+                        })}
                       </strong>
                       <p>{r.reason}</p>
                       <small>
-                        Operation {r.operationId ?? "Scheduling pending"} ·{" "}
-                        {time(r.createdAt)}
+                        {t("Operation {operation} · {time}", {
+                          operation: r.operationId ?? t("Scheduling pending"),
+                          time: time(r.createdAt),
+                        })}
                       </small>
                     </article>
                   ))}
@@ -229,10 +258,14 @@ export function FinanceView({
         </section>
       </div>
       <section className="panel">
-        <h2>Finance exceptions</h2>
-        <p>Matching evidence retains the case and audit history for review.</p>
+        <h2>{t("Finance exceptions")}</h2>
+        <p>
+          {t(
+            "Matching evidence retains the case and audit history for review.",
+          )}
+        </p>
         {!breaks.length ? (
-          <p>No Finance breaks recorded.</p>
+          <p>{t("No Finance breaks recorded.")}</p>
         ) : (
           breaks.map((b) => (
             <article className="case-row" key={b.id}>
@@ -242,15 +275,19 @@ export function FinanceView({
                   {b.state}
                 </Badge>
               </div>
-              <p>Core source {b.sourceBatchId}</p>
+              <p>{t("Core source {batch}", { batch: b.sourceBatchId })}</p>
               {b.caseId ? (
                 <a href={"#/cases/" + b.caseId}>
-                  Review Finance case {short(b.caseId)}
+                  {t("Review Finance case {reference}", {
+                    reference: short(b.caseId),
+                  })}
                 </a>
               ) : (
-                <span>Case assignment pending</span>
+                <span>{t("Case assignment pending")}</span>
               )}
-              <small> · Observed {time(b.lastSeenAt)}</small>
+              <small>
+                {" · " + t("Observed {time}", { time: time(b.lastSeenAt) })}
+              </small>
             </article>
           ))
         )}
@@ -293,7 +330,9 @@ function Recovery({
         .then(value);
       sessionStorage.removeItem(scope);
       setNotice(
-        "Original batch recovery accepted. Await the authenticated booking receipt.",
+        t(
+          "Original batch recovery accepted. Await the authenticated booking receipt.",
+        ),
       );
       await onChanged();
     } catch (e) {
@@ -304,16 +343,18 @@ function Recovery({
   }
   return (
     <section className="configuration-form">
-      <h3>Recover original GL batch</h3>
+      <h3>{t("Recover original GL batch")}</h3>
       <p>
-        Inquire first, then replay the same sealed batch only if the provider
-        authenticates that it is missing. Each request permits eight transport
-        attempts.
+        {t(
+          "Inquire first, then replay the same sealed batch only if the provider authenticates that it is missing. Each request permits eight transport attempts.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && <p role="status">{notice}</p>}
       <div className="recovery-field">
-        <label htmlFor={"gl-recovery-" + id}>Finance recovery reason</label>
+        <label htmlFor={"gl-recovery-" + id}>
+          {t("Finance recovery reason")}
+        </label>
         <textarea
           id={"gl-recovery-" + id}
           value={reason}
@@ -326,7 +367,7 @@ function Recovery({
         disabled={pending || reason.trim().length < 4}
         onClick={() => void act()}
       >
-        Recover original GL batch
+        {t("Recover original GL batch")}
       </button>
     </section>
   );

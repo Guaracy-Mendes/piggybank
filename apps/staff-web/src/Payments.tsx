@@ -10,6 +10,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import { CreditInquiry, QuarantineInquiry } from "./Credits";
 import { RecoveryPanel, ReconciliationPanel } from "./Recovery";
@@ -51,23 +52,25 @@ export function PaymentsView({
       <div className="page-title">
         <div>
           <p className="eyebrow">INSTRUCTION & BOOKING</p>
-          <h1>Follow the original payment.</h1>
+          <h1>{t("Follow the original payment.")}</h1>
           <p>
-            Current payment authority and the payments queue are required for
-            every inquiry.
+            {t(
+              "Current payment authority and the payments queue are required for every inquiry.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh payment inquiry
+          {t("Refresh payment inquiry")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
       <div className="queue-layout">
         <section className="panel">
-          <h2>Recent payment instructions</h2>
+          <h2>{t("Recent payment instructions")}</h2>
           <p>
-            Most recent 100 records. Only Core booking evidence establishes
-            settlement.
+            {t(
+              "Most recent 100 records. Only Core booking evidence establishes settlement.",
+            )}
           </p>
           {items.length ? (
             items.map((p) => (
@@ -85,7 +88,7 @@ export function PaymentsView({
               </a>
             ))
           ) : (
-            <p>No payment instructions have been saved.</p>
+            <p>{t("No payment instructions have been saved.")}</p>
           )}
         </section>
         <section className="panel">
@@ -93,75 +96,85 @@ export function PaymentsView({
             <Busy />
           ) : !detail ? (
             <div className="empty">
-              <h2>Evidence before disposition.</h2>
+              <h2>{t("Evidence before disposition.")}</h2>
               <p>
-                Select a payment to inspect its original details and booking
-                reference.
+                {t(
+                  "Select a payment to inspect its original details and booking reference.",
+                )}
               </p>
             </div>
           ) : (
             <>
               <div className="panel-title">
-                <h2>Payment {short(detail.id)}</h2>
+                <h2>
+                  {t("Payment {reference}", { reference: short(detail.id) })}
+                </h2>
                 <Badge tone={detail.state === "SETTLED" ? "good" : "attention"}>
                   {detail.state.replaceAll("_", " ")}
                 </Badge>
               </div>
               <dl className="facts">
                 <div>
-                  <dt>Recipient label</dt>
+                  <dt>{t("Recipient label")}</dt>
                   <dd>{detail.beneficiaryLabel}</dd>
                 </div>
                 <div>
-                  <dt>Source account</dt>
+                  <dt>{t("Source account")}</dt>
                   <dd>{detail.details.payerAccountId}</dd>
                 </div>
                 <div>
-                  <dt>Principal</dt>
+                  <dt>{t("Principal")}</dt>
                   <dd>{money(detail.details.amount)}</dd>
                 </div>
                 <div>
-                  <dt>Fee</dt>
+                  <dt>{t("Fee")}</dt>
                   <dd>{money(detail.details.fee)}</dd>
                 </div>
                 <div>
-                  <dt>Total debit</dt>
+                  <dt>{t("Total debit")}</dt>
                   <dd>{money(detail.total)}</dd>
                 </div>
                 <div>
-                  <dt>Execution date / rail</dt>
+                  <dt>{t("Execution date / rail")}</dt>
                   <dd>
                     {detail.details.requestedDate} · {detail.details.rail}
                   </dd>
                 </div>
                 <div>
-                  <dt>Current reason</dt>
+                  <dt>{t("Current reason")}</dt>
                   <dd>{detail.reasonCode.replaceAll("_", " ")}</dd>
                 </div>
                 <div>
-                  <dt>Workflow operation</dt>
-                  <dd>{detail.operationId ?? "Not confirmed"}</dd>
+                  <dt>{t("Workflow operation")}</dt>
+                  <dd>{detail.operationId ?? t("Not confirmed")}</dd>
                 </div>
                 <div>
-                  <dt>Core journal receipt</dt>
-                  <dd>{detail.batchId ?? "No booked payment evidence"}</dd>
+                  <dt>{t("Core journal receipt")}</dt>
+                  <dd>{detail.batchId ?? t("No booked payment evidence")}</dd>
                 </div>
                 <div>
-                  <dt>Return status</dt>
+                  <dt>{t("Return status")}</dt>
                   <dd>
-                    {detail.returns.status.replaceAll("_", " ")} · Provider
-                    received {money(detail.returns.received)} · Customer
-                    credited {money(detail.returns.credited)}
+                    {t(
+                      "{status} · Provider received {received} · Customer credited {credited}",
+                      {
+                        status: detail.returns.status.replaceAll("_", " "),
+                        received: money(detail.returns.received),
+                        credited: money(detail.returns.credited),
+                      },
+                    )}
                   </dd>
                 </div>
                 <div>
-                  <dt>Immutable quote</dt>
+                  <dt>{t("Immutable quote")}</dt>
                   <dd>{detail.quoteId}</dd>
                 </div>
               </dl>
               <p>
-                Updated {time(detail.updatedAt)}. Inquiry does not provide
-                journal edit or finality override authority.
+                {t(
+                  "Updated {time}. Inquiry does not provide journal edit or finality override authority.",
+                  { time: time(detail.updatedAt) },
+                )}
               </p>
             </>
           )}

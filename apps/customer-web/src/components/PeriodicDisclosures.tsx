@@ -60,7 +60,9 @@ export function PeriodicDisclosures({
           (item.material.accountId !== accountId ||
             item.material.policy.id !== selected))
       )
-        throw new Error("Disclosure account or rule does not match this page.");
+        throw new Error(
+          t("Disclosure account or rule does not match this page."),
+        );
       setPage(list);
       setDetail(item);
       setError(
@@ -174,7 +176,7 @@ export function PeriodicDisclosures({
                 <dd data-testid="periodic-disclosure-digest">
                   {detail.digest}
                 </dd>
-                <dt>Observed at (UTC)</dt>
+                <dt>{t("Observed at (UTC)")}</dt>
                 <dd>{detail.observedAt}</dd>
               </dl>
             </details>

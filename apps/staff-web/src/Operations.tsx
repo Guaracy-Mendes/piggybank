@@ -6,6 +6,7 @@ import {
   short,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-26 operations monitor. Counts, alerts and repairs are native records; this page never writes balances. */
@@ -190,21 +191,22 @@ export function OperationsView({ access }: { access: Access }) {
           .GET("/api/v1/staff/operations-report")
           .then(value)) as unknown as Snapshot,
       );
-      return "Operations snapshot recorded.";
+      return t("Operations snapshot recorded.");
     });
   return (
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">OPERATIONS</p>
-          <h1>Monitor backlogs, alerts and data quality.</h1>
+          <p className="eyebrow">{t("OPERATIONS")}</p>
+          <h1>{t("Monitor backlogs, alerts and data quality.")}</h1>
           <p>
-            Native counts at one snapshot, owned alerts with next actions, and
-            safe customer messages.
+            {t(
+              "Native counts at one snapshot, owned alerts with next actions, and safe customer messages.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void record()}>
-          Record operations snapshot
+          {t("Record operations snapshot")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -214,20 +216,27 @@ export function OperationsView({ access }: { access: Access }) {
         </p>
       )}
       {paging && (
-        <section className="panel" aria-label="On-call pages">
-          <h2>On-call pages</h2>
+        <section className="panel" aria-label={t("On-call pages")}>
+          <h2>{t("On-call pages")}</h2>
           <p>
-            On call:{" "}
-            {paging.roster
-              .map(
-                (r) =>
-                  `${r.tier.toLowerCase()} ${short(r.personId)}${r.you ? " (you)" : ""}`,
-              )
-              .join(" · ") || "nobody"}
-            . Unacknowledged pages escalate to the secondary after{" "}
-            {Math.round(paging.ackSeconds / 60)} minutes.
+            {t(
+              "On call: {roster}. Unacknowledged pages escalate to the secondary after {minutes} minutes.",
+              {
+                roster:
+                  paging.roster
+                    .map(
+                      (r) =>
+                        r.tier.toLowerCase() +
+                        " " +
+                        short(r.personId) +
+                        (r.you ? " " + t("(you)") : ""),
+                    )
+                    .join(" · ") || t("nobody"),
+                minutes: Math.round(paging.ackSeconds / 60),
+              },
+            )}
           </p>
-          {!paging.pages.length && <p>No pages.</p>}
+          {!paging.pages.length && <p>{t("No pages.")}</p>}
           {paging.pages.map((p) => (
             <article className="case-row" key={p.id}>
               <div>
@@ -242,21 +251,24 @@ export function OperationsView({ access }: { access: Access }) {
                   }
                 >
                   {p.acknowledgedAt
-                    ? "Acknowledged"
+                    ? t("Acknowledged")
                     : p.escalatedAt
-                      ? "Escalated"
+                      ? t("Escalated")
                       : words(p.severity)}
                 </Badge>
               </div>
               <p>
-                {words(p.sourceKind)} · delivered{" "}
+                {words(p.sourceKind)} ·{" "}
                 {p.deliverySeconds === null
-                  ? "not yet"
-                  : `${p.deliverySeconds}s after detection`}
+                  ? t("delivered not yet")
+                  : t("delivered {seconds}s after detection", {
+                      seconds: p.deliverySeconds,
+                    })}
                 {p.caseId ? (
                   <>
                     {" "}
-                    · case <a href={"#/cases/" + p.caseId}>{short(p.caseId)}</a>
+                    · {t("case")}{" "}
+                    <a href={"#/cases/" + p.caseId}>{short(p.caseId)}</a>
                   </>
                 ) : null}
               </p>
@@ -270,11 +282,11 @@ export function OperationsView({ access }: { access: Access }) {
                           params: { path: { id: p.id } },
                         })
                         .then(value);
-                      return "Page acknowledged.";
+                      return t("Page acknowledged.");
                     })
                   }
                 >
-                  Acknowledge page
+                  {t("Acknowledge page")}
                 </button>
               )}
             </article>
@@ -282,31 +294,38 @@ export function OperationsView({ access }: { access: Access }) {
         </section>
       )}
       {snapshot && (
-        <section className="panel" aria-label="Operations snapshot">
-          <h2>Snapshot {snapshot.asOf.slice(0, 19).replace("T", " ")} UTC</h2>
+        <section className="panel" aria-label={t("Operations snapshot")}>
+          <h2>
+            {t("Snapshot {time} UTC", {
+              time: snapshot.asOf.slice(0, 19).replace("T", " "),
+            })}
+          </h2>
           <dl className="evidence-details">
-            <dt>Payments awaiting controls or provider</dt>
+            <dt>{t("Payments awaiting controls or provider")}</dt>
             <dd>
-              {sum(snapshot.counts.payments.intentsByState)} intents ·{" "}
-              {snapshot.counts.payments.submissionsAwaitingOutcome} submissions
+              {t("{intents} intents · {submissions} submissions", {
+                intents: sum(snapshot.counts.payments.intentsByState),
+                submissions:
+                  snapshot.counts.payments.submissionsAwaitingOutcome,
+              })}
             </dd>
-            <dt>Reconciliation breaks / recovery requests</dt>
+            <dt>{t("Reconciliation breaks / recovery requests")}</dt>
             <dd>
               {snapshot.counts.payments.openReconciliationBreaks} /{" "}
               {snapshot.counts.payments.openRecoveryRequests}
             </dd>
-            <dt>Pending / overdue control checks</dt>
+            <dt>{t("Pending / overdue control checks")}</dt>
             <dd>
               {snapshot.counts.controls.pendingChecks} /{" "}
               {snapshot.counts.controls.overdueChecks}
             </dd>
-            <dt>Open cases (overdue · escalated)</dt>
+            <dt>{t("Open cases (overdue · escalated)")}</dt>
             <dd>
               {sum(snapshot.counts.cases.openByQueue)} (
               {snapshot.counts.cases.overdue} ·{" "}
               {snapshot.counts.cases.escalated})
             </dd>
-            <dt>Undelivered events / quarantined events</dt>
+            <dt>{t("Undelivered events / quarantined events")}</dt>
             <dd>
               {Object.values(snapshot.counts.integrations.outbox).reduce(
                 (a, b) => a + b.undelivered,
@@ -314,17 +333,17 @@ export function OperationsView({ access }: { access: Access }) {
               )}{" "}
               / {sum(snapshot.counts.integrations.deadLetters)}
             </dd>
-            <dt>Open monitoring / data-quality alerts</dt>
+            <dt>{t("Open monitoring / data-quality alerts")}</dt>
             <dd>
               {snapshot.counts.monitoring.openAlerts} /{" "}
               {snapshot.counts.dataQuality.openAlerts}
             </dd>
-            <dt>Snapshot digest</dt>
+            <dt>{t("Snapshot digest")}</dt>
             <dd className="mono">{snapshot.digest}</dd>
           </dl>
           {snapshot.overdueCases.length > 0 && (
             <>
-              <h3>Overdue cases</h3>
+              <h3>{t("Overdue cases")}</h3>
               {snapshot.overdueCases.map((c) => (
                 <a className="case-row" key={c.id} href={"#/cases/" + c.id}>
                   <div>
@@ -333,7 +352,9 @@ export function OperationsView({ access }: { access: Access }) {
                     </strong>
                     <Badge tone="attention">{words(c.nextAction)}</Badge>
                   </div>
-                  <small>Due {c.deadline.slice(0, 16)}</small>
+                  <small>
+                    {t("Due {time}", { time: c.deadline.slice(0, 16) })}
+                  </small>
                 </a>
               ))}
             </>
@@ -341,8 +362,8 @@ export function OperationsView({ access }: { access: Access }) {
         </section>
       )}
       {quality && (
-        <section className="panel" aria-label="Data quality">
-          <h2>Data quality</h2>
+        <section className="panel" aria-label={t("Data quality")}>
+          <h2>{t("Data quality")}</h2>
           <p>
             Transaction projection:{" "}
             <Badge
@@ -350,26 +371,33 @@ export function OperationsView({ access }: { access: Access }) {
             >
               {words(quality.freshness.status)}
             </Badge>{" "}
-            lag {quality.freshness.lagSeconds} s (objective{" "}
-            {quality.freshness.objectiveSeconds} s). Spending decisions always
-            use Core, never this projection.
+            {t(
+              "lag {lag} s (objective {objective} s). Spending decisions always use Core, never this projection.",
+              {
+                lag: quality.freshness.lagSeconds,
+                objective: quality.freshness.objectiveSeconds,
+              },
+            )}
           </p>
-          {!quality.alerts.length && <p>No data-quality alerts.</p>}
+          {!quality.alerts.length && <p>{t("No data-quality alerts.")}</p>}
           {quality.alerts.map((a) => (
             <article className="case-row" key={a.id}>
               <div>
                 <strong>{words(a.checkCode)}</strong>
                 <Badge tone={a.state === "OPEN" ? "attention" : "neutral"}>
                   {a.state === "OPEN"
-                    ? "Open"
+                    ? t("Open")
                     : a.acknowledgedAt
-                      ? "Closed"
-                      : "Cleared"}
+                      ? t("Closed")
+                      : t("Cleared")}
                 </Badge>
               </div>
               <p>
-                {a.subject.length > 40 ? short(a.subject) : a.subject} · next:{" "}
-                {words(a.nextAction)} · case{" "}
+                {t("{subject} · next: {action}", {
+                  subject: a.subject.length > 40 ? short(a.subject) : a.subject,
+                  action: words(a.nextAction),
+                })}{" "}
+                · {t("case")}{" "}
                 <a href={"#/cases/" + a.caseId}>{short(a.caseId)}</a> (
                 {a.caseState.toLowerCase()})
               </p>
@@ -390,11 +418,14 @@ export function OperationsView({ access }: { access: Access }) {
                             .then(value)) as unknown as {
                             rowsInserted: number;
                           };
-                          return `Projection repaired: ${r.rowsInserted} read-model rows. No balance was written.`;
+                          return t(
+                            "Projection repaired: {rows} read-model rows. No balance was written.",
+                            { rows: r.rowsInserted },
+                          );
                         })
                       }
                     >
-                      Repair projection
+                      {t("Repair projection")}
                     </button>
                   )}
                 {a.state === "CLEARED" &&
@@ -417,12 +448,12 @@ export function OperationsView({ access }: { access: Access }) {
                               },
                             )
                             .then(value);
-                          return "Alert acknowledged and case closed.";
+                          return t("Alert acknowledged and case closed.");
                         });
                       }}
                     >
                       <label>
-                        Resolution note
+                        {t("Resolution note")}
                         <input
                           name="note"
                           required
@@ -431,7 +462,7 @@ export function OperationsView({ access }: { access: Access }) {
                         />
                       </label>
                       <button className="secondary" disabled={busy}>
-                        Acknowledge
+                        {t("Acknowledge")}
                       </button>
                     </form>
                   )}
@@ -441,8 +472,8 @@ export function OperationsView({ access }: { access: Access }) {
         </section>
       )}
       {alerts && (
-        <section className="panel" aria-label="Transaction monitoring">
-          <h2>Transaction monitoring</h2>
+        <section className="panel" aria-label={t("Transaction monitoring")}>
+          <h2>{t("Transaction monitoring")}</h2>
           {can("case.review") && (
             <form
               className="inline-form"
@@ -461,24 +492,31 @@ export function OperationsView({ access }: { access: Access }) {
                     created: number;
                     existing: number;
                   };
-                  return `Retrospective scan evaluated ${r.evaluated} facts: ${r.created} new and ${r.existing} existing alerts.`;
+                  return t(
+                    "Retrospective scan evaluated {evaluated} facts: {created} new and {existing} existing alerts.",
+                    {
+                      evaluated: r.evaluated,
+                      created: r.created,
+                      existing: r.existing,
+                    },
+                  );
                 });
               }}
             >
               <label>
-                Scan from
+                {t("Scan from")}
                 <input name="from" type="datetime-local" required />
               </label>
               <label>
-                Scan to
+                {t("Scan to")}
                 <input name="to" type="datetime-local" required />
               </label>
               <button className="secondary" disabled={busy}>
-                Run retrospective scan
+                {t("Run retrospective scan")}
               </button>
             </form>
           )}
-          {!alerts.length && <p>No monitoring alerts.</p>}
+          {!alerts.length && <p>{t("No monitoring alerts.")}</p>}
           {alerts.map((a) => (
             <article className="case-row" key={a.id}>
               <div>
@@ -489,16 +527,30 @@ export function OperationsView({ access }: { access: Access }) {
                   {a.caseState === "CLOSED"
                     ? words(a.disposition?.disposition ?? "closed")
                     : a.disposition
-                      ? "Awaiting approval"
-                      : "Open"}
+                      ? t("Awaiting approval")
+                      : t("Open")}
                 </Badge>
               </div>
               <p>
-                {a.description} Account {short(a.accountId)} ·{" "}
-                {a.evidence.count} facts · {tst(a.evidence.totalMinor)} ·{" "}
-                {a.windowStart.slice(0, 16)} → {a.windowEnd.slice(0, 16)}
+                {a.description}{" "}
+                {t(
+                  "Account {reference} · {count} facts · {total} · {from} → {to}",
+                  {
+                    reference: short(a.accountId),
+                    count: a.evidence.count,
+                    total: tst(a.evidence.totalMinor),
+                    from: a.windowStart.slice(0, 16),
+                    to: a.windowEnd.slice(0, 16),
+                  },
+                )}
               </p>
-              {a.disposition && <p>Rationale: {a.disposition.rationale}</p>}
+              {a.disposition && (
+                <p>
+                  {t("Rationale: {rationale}", {
+                    rationale: a.disposition.rationale,
+                  })}
+                </p>
+              )}
               {!a.disposition && can("case.review") && (
                 <form
                   className="inline-form"
@@ -519,23 +571,25 @@ export function OperationsView({ access }: { access: Access }) {
                           },
                         )
                         .then(value);
-                      return "Disposition proposed for independent approval.";
+                      return t(
+                        "Disposition proposed for independent approval.",
+                      );
                     });
                   }}
                 >
                   <label>
-                    Disposition
+                    {t("Disposition")}
                     <select name="disposition">
                       <option value="NO_FURTHER_ACTION">
-                        No further action
+                        {t("No further action")}
                       </option>
                       <option value="REFER_FINANCIAL_CRIME">
-                        Refer to financial crime
+                        {t("Refer to financial crime")}
                       </option>
                     </select>
                   </label>
                   <label>
-                    Rationale
+                    {t("Rationale")}
                     <input
                       name="rationale"
                       required
@@ -543,7 +597,7 @@ export function OperationsView({ access }: { access: Access }) {
                       maxLength={1000}
                     />
                   </label>
-                  <button disabled={busy}>Propose disposition</button>
+                  <button disabled={busy}>{t("Propose disposition")}</button>
                 </form>
               )}
               {a.disposition &&
@@ -561,11 +615,11 @@ export function OperationsView({ access }: { access: Access }) {
                             },
                           )
                           .then(value);
-                        return "Disposition approved; case closed.";
+                        return t("Disposition approved; case closed.");
                       })
                     }
                   >
-                    Approve disposition
+                    {t("Approve disposition")}
                   </button>
                 )}
             </article>
@@ -573,13 +627,18 @@ export function OperationsView({ access }: { access: Access }) {
         </section>
       )}
       {notes && (
-        <section className="panel" aria-label="Customer messages">
-          <h2>Customer messages</h2>
+        <section className="panel" aria-label={t("Customer messages")}>
+          <h2>{t("Customer messages")}</h2>
           <p>
-            Synthetic capture only. Delivered {notes.counts.DELIVERED ?? 0} ·
-            pending {notes.counts.PENDING ?? 0} · failed{" "}
-            {notes.counts.FAILED ?? 0} · suppressed by preference{" "}
-            {notes.counts.SUPPRESSED ?? 0}.
+            {t(
+              "Synthetic capture only. Delivered {delivered} · pending {pending} · failed {failed} · suppressed by preference {suppressed}.",
+              {
+                delivered: notes.counts.DELIVERED ?? 0,
+                pending: notes.counts.PENDING ?? 0,
+                failed: notes.counts.FAILED ?? 0,
+                suppressed: notes.counts.SUPPRESSED ?? 0,
+              },
+            )}
           </p>
           {notes.channels.map((c) => (
             <form
@@ -600,20 +659,26 @@ export function OperationsView({ access }: { access: Access }) {
                       },
                     })
                     .then(value);
-                  return `${words(c.channel)} marked ${c.available ? "unavailable" : "available"}.`;
+                  return c.available
+                    ? t("{channel} marked unavailable.", {
+                        channel: words(c.channel),
+                      })
+                    : t("{channel} marked available.", {
+                        channel: words(c.channel),
+                      });
                 });
               }}
             >
               <span>
                 <strong>{words(c.channel)}</strong>{" "}
                 <Badge tone={c.available ? "good" : "danger"}>
-                  {c.available ? "Available" : "Unavailable"}
+                  {c.available ? t("Available") : t("Unavailable")}
                 </Badge>
               </span>
               {can("events.replay") && (
                 <>
                   <label>
-                    Reason for {words(c.channel)}
+                    {t("Reason for {channel}", { channel: words(c.channel) })}
                     <input
                       name="reason"
                       required
@@ -622,7 +687,7 @@ export function OperationsView({ access }: { access: Access }) {
                     />
                   </label>
                   <button className="secondary" disabled={busy}>
-                    {c.available ? "Mark unavailable" : "Mark available"}
+                    {c.available ? t("Mark unavailable") : t("Mark available")}
                   </button>
                 </>
               )}
@@ -631,14 +696,14 @@ export function OperationsView({ access }: { access: Access }) {
           <div className="table-scroll">
             <table className="data-table">
               <caption className="visually-hidden">
-                Recent customer messages
+                {t("Recent customer messages")}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Template</th>
-                  <th scope="col">Channel</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Attempts</th>
+                  <th scope="col">{t("Template")}</th>
+                  <th scope="col">{t("Channel")}</th>
+                  <th scope="col">{t("State")}</th>
+                  <th scope="col">{t("Attempts")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -660,8 +725,8 @@ export function OperationsView({ access }: { access: Access }) {
           </div>
         </section>
       )}
-      <section className="panel" aria-label="Operation trace">
-        <h2>Trace an operation</h2>
+      <section className="panel" aria-label={t("Operation trace")}>
+        <h2>{t("Trace an operation")}</h2>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -670,7 +735,7 @@ export function OperationsView({ access }: { access: Access }) {
               .trim()
               .toLowerCase();
             if (!/^[a-f0-9-]{36}$/.test(id)) {
-              setError("Enter a full identifier.");
+              setError(t("Enter a full identifier."));
               return;
             }
             void act(async () => {
@@ -685,13 +750,13 @@ export function OperationsView({ access }: { access: Access }) {
           }}
         >
           <label>
-            Operation, batch, payment, account or case identifier
+            {t("Operation, batch, payment, account or case identifier")}
             <input name="id" required pattern="[a-fA-F0-9-]{36}" />
           </label>
-          <button disabled={busy}>Trace</button>
+          <button disabled={busy}>{t("Trace")}</button>
         </form>
         {trace && (
-          <ul className="plain-list" aria-label="Trace result">
+          <ul className="plain-list" aria-label={t("Trace result")}>
             {(
               [
                 "journal",
@@ -702,9 +767,12 @@ export function OperationsView({ access }: { access: Access }) {
               ] as const
             ).map((k) => (
               <li key={k}>
-                {k}:{" "}
-                {Array.isArray(trace[k]) ? (trace[k] as unknown[]).length : 0}{" "}
-                linked records
+                {t("{kind}: {count} linked records", {
+                  kind: k,
+                  count: Array.isArray(trace[k])
+                    ? (trace[k] as unknown[]).length
+                    : 0,
+                })}
               </li>
             ))}
             <li>

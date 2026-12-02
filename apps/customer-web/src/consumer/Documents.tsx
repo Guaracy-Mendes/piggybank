@@ -444,7 +444,7 @@ export function DocumentsPage() {
               </select>
             </label>
             <label>
-              Details (optional)
+              {t("Details (optional)")}
               <textarea name="detail" maxLength={500} rows={2} />
             </label>
             <button disabled={!!busy}>{t("Submit request")}</button>

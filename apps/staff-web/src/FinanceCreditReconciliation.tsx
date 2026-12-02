@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t as tr,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const amount = (minor: string) =>
@@ -48,7 +49,7 @@ export function FinanceCreditReconciliation({
           .then(value);
         if (next.reconciliation.reportId !== reportId)
           throw new Error(
-            "The credit reconciliation belongs to another snapshot.",
+            tr("The credit reconciliation belongs to another snapshot."),
           );
         setDetail(next);
       } else setDetail(undefined);
@@ -104,11 +105,14 @@ export function FinanceCreditReconciliation({
     }
   }
   return (
-    <section className="panel" aria-label="Incoming and return reconciliation">
+    <section
+      className="panel"
+      aria-label={tr("Incoming and return reconciliation")}
+    >
       <div className="panel-title">
-        <h2>Reconcile incoming and returned payments</h2>
+        <h2>{tr("Reconcile incoming and returned payments")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh credit reconciliations
+          {tr("Refresh credit reconciliations")}
         </button>
       </div>
       <p>
@@ -122,7 +126,7 @@ export function FinanceCreditReconciliation({
       {canCreate && (
         <form onSubmit={(e) => void create(e)}>
           <label htmlFor="credit-reconciliation-file">
-            Published credit settlement file ID
+            {tr("Published credit settlement file ID")}
           </label>
           <input
             id="credit-reconciliation-file"
@@ -133,15 +137,17 @@ export function FinanceCreditReconciliation({
           />
           <button disabled={busy || !/^[a-f0-9-]{36}$/i.test(fileId)}>
             {busy
-              ? "Capturing credit reconciliation…"
-              : "Capture credit reconciliation"}
+              ? tr("Capturing credit reconciliation…")
+              : tr("Capture credit reconciliation")}
           </button>
         </form>
       )}
       {!runs.length ? (
-        <p>No credit reconciliation has been captured for this snapshot.</p>
+        <p>
+          {tr("No credit reconciliation has been captured for this snapshot.")}
+        </p>
       ) : (
-        <nav aria-label="Saved credit reconciliations">
+        <nav aria-label={tr("Saved credit reconciliations")}>
           {runs.map((run) => (
             <a
               className="case-row"
@@ -156,15 +162,26 @@ export function FinanceCreditReconciliation({
                 {run.completeness}
               </Badge>
               <p>
-                {run.matchedCount} matched · {run.exceptionCount} exceptions ·{" "}
-                {run.timingCount} timing · {run.pendingCount} pending
+                {tr(
+                  "{matched} matched · {exceptions} exceptions · {timing} timing · {pending} pending",
+                  {
+                    matched: run.matchedCount,
+                    exceptions: run.exceptionCount,
+                    timing: run.timingCount,
+                    pending: run.pendingCount,
+                  },
+                )}
               </p>
               <p>
-                Principal still in suspense:{" "}
-                {amount(run.coreSuspensePrincipalTotal)}
+                {tr("Principal still in suspense: {amount}", {
+                  amount: amount(run.coreSuspensePrincipalTotal),
+                })}
               </p>
               <small>
-                Credit file {short(run.fileId)} · {time(run.createdAt)}
+                {tr("Credit file {reference} · {time}", {
+                  reference: short(run.fileId),
+                  time: time(run.createdAt),
+                })}
               </small>
             </a>
           ))}
@@ -172,126 +189,163 @@ export function FinanceCreditReconciliation({
       )}
       {detail && (
         <>
-          <h3>Saved credit reconciliation {short(detail.reconciliation.id)}</h3>
+          <h3>
+            {tr("Saved credit reconciliation {reference}", {
+              reference: short(detail.reconciliation.id),
+            })}
+          </h3>
           <dl className="evidence-details">
-            <dt>Credit artifact digest</dt>
+            <dt>{tr("Credit artifact digest")}</dt>
             <dd>{detail.digest}</dd>
-            <dt>Credit scope</dt>
+            <dt>{tr("Credit scope")}</dt>
             <dd>{detail.reconciliation.scope}</dd>
-            <dt>Parent report as of</dt>
+            <dt>{tr("Parent report as of")}</dt>
             <dd>{time(detail.reconciliation.reportAsOf)}</dd>
-            <dt>Core credit as of</dt>
+            <dt>{tr("Core credit as of")}</dt>
             <dd>{time(detail.reconciliation.coreAsOf)}</dd>
-            <dt>Credit workflow as of</dt>
+            <dt>{tr("Credit workflow as of")}</dt>
             <dd>{time(detail.reconciliation.paymentsAsOf)}</dd>
-            <dt>Credit file cutoff</dt>
+            <dt>{tr("Credit file cutoff")}</dt>
             <dd>{time(detail.reconciliation.fileGeneratedAt)}</dd>
-            <dt>Core received principal</dt>
+            <dt>{tr("Core received principal")}</dt>
             <dd>{amount(detail.reconciliation.corePrincipalTotal)}</dd>
-            <dt>Core allocated principal</dt>
+            <dt>{tr("Core allocated principal")}</dt>
             <dd>{amount(detail.reconciliation.coreAllocatedPrincipalTotal)}</dd>
-            <dt>Core principal still in suspense</dt>
+            <dt>{tr("Core principal still in suspense")}</dt>
             <dd>{amount(detail.reconciliation.coreSuspensePrincipalTotal)}</dd>
-            <dt>Matched credit principal</dt>
+            <dt>{tr("Matched credit principal")}</dt>
             <dd>{amount(detail.reconciliation.matchedPrincipalTotal)}</dd>
           </dl>
-          <h3>Credit file controls by currency</h3>
+          <h3>{tr("Credit file controls by currency")}</h3>
           {!detail.reconciliation.providerTotals.length ? (
-            <p>The credit file contains no rows.</p>
+            <p>{tr("The credit file contains no rows.")}</p>
           ) : (
             detail.reconciliation.providerTotals.map((t) => (
               <p key={`${t.currencyCode}:${t.currencyScale}`}>
-                {t.currencyCode} (scale {t.currencyScale}): principal{" "}
-                {t.principal} minor units; provider fees {t.providerFee} minor
-                units. Duplicates remain in these controls.
-              </p>
-            ))
-          )}
-          <h3>Owned credit differences</h3>
-          {!detail.issues.length ? (
-            <p>
-              No owned credit differences were recorded. Timing work can remain
-              inside its acknowledgment window.
-            </p>
-          ) : (
-            detail.issues.map((i) => (
-              <p key={i.id}>
-                Row {i.ordinal}: {i.code.replaceAll("_", " ")} ·{" "}
-                {i.caseId ? (
-                  <a href={`#/cases/${i.caseId}`}>
-                    Open credit reconciliation case {short(i.caseId)}
-                  </a>
-                ) : (
-                  "Case assignment pending"
+                {tr(
+                  "{currency} (scale {scale}): principal {principal} minor units; provider fees {fees} minor units. Duplicates remain in these controls.",
+                  {
+                    currency: t.currencyCode,
+                    scale: t.currencyScale,
+                    principal: t.principal,
+                    fees: t.providerFee,
+                  },
                 )}
               </p>
             ))
           )}
-          <h3>Frozen credit lineage</h3>
+          <h3>{tr("Owned credit differences")}</h3>
+          {!detail.issues.length ? (
+            <p>
+              {tr(
+                "No owned credit differences were recorded. Timing work can remain inside its acknowledgment window.",
+              )}
+            </p>
+          ) : (
+            detail.issues.map((i) => (
+              <p key={i.id}>
+                {tr("Row {n}: {code}", {
+                  n: i.ordinal,
+                  code: i.code.replaceAll("_", " "),
+                })}{" "}
+                ·{" "}
+                {i.caseId ? (
+                  <a href={`#/cases/${i.caseId}`}>
+                    {tr("Open credit reconciliation case {reference}", {
+                      reference: short(i.caseId),
+                    })}
+                  </a>
+                ) : (
+                  tr("Case assignment pending")
+                )}
+              </p>
+            ))
+          )}
+          <h3>{tr("Frozen credit lineage")}</h3>
           {page?.items.map((item) => (
             <article className="lineage-item" key={item.movementId}>
-              <h4>Movement {short(item.movementId)}</h4>
+              <h4>
+                {tr("Movement {reference}", {
+                  reference: short(item.movementId),
+                })}
+              </h4>
               <Badge
                 tone={item.classification === "MATCHED" ? "good" : "attention"}
               >
                 {item.classification}
               </Badge>
               <p>
-                {item.kind ?? "Unknown movement kind"} · Workflow:{" "}
-                {item.paymentState ?? "Missing"} · Principal:{" "}
-                {item.principal ? money(item.principal) : "Unavailable"}
+                {item.kind ?? tr("Unknown movement kind")} · Workflow:{" "}
+                {item.paymentState ?? tr("Missing")} · Principal:{" "}
+                {item.principal ? money(item.principal) : tr("Unavailable")}
               </p>
               {item.originalPaymentId && (
                 <p>
-                  Original payment{" "}
+                  {tr("Original payment")}{" "}
                   <a href={`#/payments/${item.originalPaymentId}`}>
                     {short(item.originalPaymentId)}
                   </a>{" "}
-                  · Total returned principal across all periods:{" "}
-                  {item.returnedPrincipalTotal == null
-                    ? "Unavailable"
-                    : amount(item.returnedPrincipalTotal)}
+                  ·{" "}
+                  {tr("Total returned principal across all periods: {amount}", {
+                    amount:
+                      item.returnedPrincipalTotal == null
+                        ? tr("Unavailable")
+                        : amount(item.returnedPrincipalTotal),
+                  })}
                 </p>
               )}
               <p>
                 Customer destination:{" "}
-                {item.targetAccountId ?? "Unmatched receiver"} · Reference:{" "}
+                {item.targetAccountId ?? tr("Unmatched receiver")} · Reference:{" "}
                 {item.receivingReference ??
                   (item.originalPaymentId
-                    ? "Return to original payer"
-                    : "Unavailable")}
+                    ? tr("Return to original payer")
+                    : tr("Unavailable"))}
               </p>
               <p>
-                Signed evidence: {item.evidenceId ?? "Unavailable"} · Digest:{" "}
-                {item.evidenceDigest ?? "Unavailable"}
+                Signed evidence: {item.evidenceId ?? tr("Unavailable")} ·
+                Digest: {item.evidenceDigest ?? tr("Unavailable")}
               </p>
               <p>
-                Receipt into suspense: {item.suspenseBatchId ?? "Missing"} ·
-                Booked date: {item.suspenseBusinessDate ?? "Unavailable"}
+                Receipt into suspense: {item.suspenseBatchId ?? tr("Missing")} ·
+                Booked date: {item.suspenseBusinessDate ?? tr("Unavailable")}
               </p>
               <p>
                 Customer allocation:{" "}
-                {item.allocationBatchId ?? "Funds remain in suspense"} · Booked
-                date: {item.allocationBusinessDate ?? "Unavailable"}
+                {item.allocationBatchId ?? tr("Funds remain in suspense")} ·
+                Booked date: {item.allocationBusinessDate ?? tr("Unavailable")}
               </p>
               {item.originalBatchId && (
                 <p>Original settled journal: {item.originalBatchId}</p>
               )}
               <p>
                 Captured journal batches:{" "}
-                {item.journalBatchIds.join(", ") || "None in this snapshot"}
+                {item.journalBatchIds.join(", ") || tr("None in this snapshot")}
               </p>
               {item.glExportIds.map((id) => (
                 <p key={id}>
-                  <a href={`#/finance/${id}`}>Credit GL export {short(id)}</a>
+                  <a href={`#/finance/${id}`}>
+                    {tr("Credit GL export {reference}", {
+                      reference: short(id),
+                    })}
+                  </a>
                 </p>
               ))}
               {item.providerRows.map((r, n) => (
                 <p key={`${r.lineId}:${n}`}>
-                  Credit clearing line {short(r.lineId)}: {r.principalMinor}{" "}
-                  {r.currencyCode} minor units (scale {r.currencyScale});
-                  provider fee {r.providerFeeMinor}; {r.businessDate}. Evidence{" "}
-                  {short(r.evidenceId)} version {r.providerVersion}.
+                  {tr(
+                    "Credit clearing line {line}: {principal} {currency} minor units (scale {scale}); provider fee {fee}; {date}. Evidence {evidence} version {version}.",
+                    {
+                      line: short(r.lineId),
+                      principal: r.principalMinor,
+                      currency: r.currencyCode,
+                      scale: r.currencyScale,
+                      fee: r.providerFeeMinor,
+                      date: r.businessDate,
+                      evidence: short(r.evidenceId),
+                      version: r.providerVersion,
+                    },
+                  )}
                 </p>
               ))}
               {!!item.issueCodes.length && (
@@ -309,14 +363,14 @@ export function FinanceCreditReconciliation({
               disabled={!page?.items.length || page.items[0]?.ordinal === 1}
               onClick={() => void loadPage(0)}
             >
-              First credit lineage page
+              {tr("First credit lineage page")}
             </button>
             <button
               className="secondary"
               disabled={page?.nextAfter == null}
               onClick={() => void loadPage(page?.nextAfter ?? 0)}
             >
-              Next credit lineage page
+              {tr("Next credit lineage page")}
             </button>
           </div>
         </>

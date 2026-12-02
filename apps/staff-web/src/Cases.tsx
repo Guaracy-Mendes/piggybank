@@ -10,6 +10,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Case = Schema["CaseRecord"];
@@ -88,8 +89,8 @@ export function CasesView({
       <div className="page-title">
         <div>
           <p className="eyebrow">REVIEW & RESOLVE</p>
-          <h1>A clear view of what needs you.</h1>
-          <p>Current queues, evidence and the next permitted action.</p>
+          <h1>{t("A clear view of what needs you.")}</h1>
+          <p>{t("Current queues, evidence and the next permitted action.")}</p>
         </div>
         <button
           className="secondary"
@@ -98,7 +99,7 @@ export function CasesView({
             void load();
           }}
         >
-          Refresh queues
+          {t("Refresh queues")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -108,13 +109,13 @@ export function CasesView({
         </p>
       )}
       <div className="queue-layout">
-        <section className="panel queue-list" aria-label="Case queue">
+        <section className="panel queue-list" aria-label={t("Case queue")}>
           <div className="panel-title">
-            <h2>Your queues</h2>
-            <Badge>{items.length} shown</Badge>
+            <h2>{t("Your queues")}</h2>
+            <Badge>{t("{count} shown", { count: items.length })}</Badge>
           </div>
           {items.length === 0 ? (
-            <p>No open cases in your current queues.</p>
+            <p>{t("No open cases in your current queues.")}</p>
           ) : (
             items.map((item) => (
               <a
@@ -127,9 +128,9 @@ export function CasesView({
                 <div>
                   <strong>
                     {item.kind === "CONTROL"
-                      ? "Control review"
+                      ? t("Control review")
                       : item.kind === "SUPPORT"
-                        ? "Customer support"
+                        ? t("Customer support")
                         : item.kind.toLowerCase() + " handling"}
                   </strong>
                   <Badge
@@ -141,47 +142,50 @@ export function CasesView({
                 <p>
                   {short(item.id)} · {item.queue}
                 </p>
-                <small>Due {time(item.deadline)}</small>
+                <small>{t("Due {time}", { time: time(item.deadline) })}</small>
               </a>
             ))
           )}
         </section>
-        <section className="panel case-detail" aria-label="Case detail">
+        <section className="panel case-detail" aria-label={t("Case detail")}>
           {selected && !context ? (
             <Busy />
           ) : !c ? (
             <div className="empty">
-              <h2>Make the next step clear.</h2>
+              <h2>{t("Make the next step clear.")}</h2>
               <p>
-                Select a case to review its source, evidence and disposition
-                history.
+                {t(
+                  "Select a case to review its source, evidence and disposition history.",
+                )}
               </p>
             </div>
           ) : (
             <>
               <div className="panel-title">
-                <h2>Case {short(c.id)}</h2>
+                <h2>{t("Case {reference}", { reference: short(c.id) })}</h2>
                 <Badge tone={c.state === "CLOSED" ? "good" : "attention"}>
                   {c.state}
                 </Badge>
               </div>
               <dl className="facts">
                 <div>
-                  <dt>Resource</dt>
+                  <dt>{t("Resource")}</dt>
                   <dd>
                     <code>{c.resourceId}</code>
                   </dd>
                 </div>
                 <div>
-                  <dt>Next action</dt>
+                  <dt>{t("Next action")}</dt>
                   <dd>{c.nextAction.replaceAll("_", " ")}</dd>
                 </div>
                 <div>
-                  <dt>Assigned person</dt>
-                  <dd>{c.ownerPerson ? short(c.ownerPerson) : "Unassigned"}</dd>
+                  <dt>{t("Assigned person")}</dt>
+                  <dd>
+                    {c.ownerPerson ? short(c.ownerPerson) : t("Unassigned")}
+                  </dd>
                 </div>
                 <div>
-                  <dt>Deadline</dt>
+                  <dt>{t("Deadline")}</dt>
                   <dd>{time(c.deadline)}</dd>
                 </div>
               </dl>
@@ -196,66 +200,82 @@ export function CasesView({
                             params: { path: { id: c.id } },
                           })
                           .then(value),
-                      "Case assigned to you.",
+                      t("Case assigned to you."),
                     )
                   }
                 >
-                  Claim case
+                  {t("Claim case")}
                 </button>
               )}
               {context?.checks.map((check) => (
                 <article className="control" key={check.id}>
                   <h3>
-                    {check.kind} · Original decision:{" "}
-                    {check.originalOutcome ?? "Pending"}
+                    {t("{kind} · Original decision: {outcome}", {
+                      kind: check.kind,
+                      outcome: check.originalOutcome ?? t("Pending"),
+                    })}
                   </h3>
                   <p>
-                    Current state: <strong>{check.state}</strong> · Policy{" "}
-                    {check.policyVersion}
+                    {t("Current state:")} <strong>{check.state}</strong> ·{" "}
+                    {t("Policy {version}", { version: check.policyVersion })}
                   </p>
                   <p>
-                    Reason: {check.reasonCode ?? "Awaiting evidence"} ·{" "}
+                    {t("Reason: {reason}", {
+                      reason: check.reasonCode ?? t("Awaiting evidence"),
+                    })}{" "}
+                    ·{" "}
                     {check.expiresAt
-                      ? "Expires " + time(check.expiresAt)
-                      : "No valid result"}
+                      ? t("Expires {time}", { time: time(check.expiresAt) })
+                      : t("No valid result")}
                   </p>
                   <small>
-                    Provider evidence {check.providerEvidenceId ?? "pending"} ·
-                    Input {check.inputDigest}
+                    {t("Provider evidence {evidence} · Input {digest}", {
+                      evidence: check.providerEvidenceId ?? t("pending"),
+                      digest: check.inputDigest,
+                    })}
                   </small>
                 </article>
               ))}
-              <h3>Evidence objects</h3>
+              <h3>{t("Evidence objects")}</h3>
               {context?.objects.length ? (
                 context.objects.map((o) => (
                   <div className="evidence" key={o.id}>
                     <span>
-                      <strong>{short(o.id)}</strong> · {o.size} bytes
-                      <small>SHA256 {o.digest}</small>
+                      <strong>{short(o.id)}</strong> ·{" "}
+                      {t("{size} bytes", { size: o.size })}
+                      <small>
+                        {t("SHA256 {digest}", { digest: o.digest })}
+                      </small>
                     </span>
                     {o.state === "READY" && (
                       <a
                         href={`/api/v1/staff/cases/${c.id}/evidence/${o.id}`}
                         download
                       >
-                        Download evidence
+                        {t("Download evidence")}
                       </a>
                     )}
                   </div>
                 ))
               ) : (
-                <p>No downloadable objects are attached to this case.</p>
+                <p>{t("No downloadable objects are attached to this case.")}</p>
               )}
               {c.kind === "SUPPORT" && owner && c.state !== "CLOSED" && (
                 <article className="control">
-                  <h3>Account context</h3>
+                  <h3>{t("Account context")}</h3>
                   {account ? (
                     <>
-                      <p>Account {short(account.accountId)}</p>
                       <p>
-                        Available{" "}
-                        <strong>{money(account.balance.available)}</strong> ·
-                        Held {money(account.balance.held)}
+                        {t("Account {reference}", {
+                          reference: short(account.accountId),
+                        })}
+                      </p>
+                      <p>
+                        {t("Available")}{" "}
+                        <strong>{money(account.balance.available)}</strong> ·{" "}
+                        {t("Held {amount}", {
+                          amount: money(account.balance.held),
+                        })}
                       </p>
                       <small>
                         {account.balance.source} · {time(account.balance.asOf)}
@@ -275,18 +295,18 @@ export function CasesView({
                                 })
                                 .then(value),
                             ),
-                          "Current account context loaded.",
+                          t("Current account context loaded."),
                         )
                       }
                     >
-                      Read account context
+                      {t("Read account context")}
                     </button>
                   )}
                 </article>
               )}
               {owner && review && c.state === "OPEN" && (
                 <section className="actions">
-                  <h3>Review actions</h3>
+                  <h3>{t("Review actions")}</h3>
                   <button
                     className="secondary"
                     disabled={pending}
@@ -301,11 +321,11 @@ export function CasesView({
                               },
                             })
                             .then(value),
-                        "Customer information requested.",
+                        t("Customer information requested."),
                       )
                     }
                   >
-                    Request information
+                    {t("Request information")}
                   </button>
                   <form
                     onSubmit={(e) => {
@@ -318,12 +338,12 @@ export function CasesView({
                               body: { disposition },
                             })
                             .then(value),
-                        "Disposition saved for independent approval.",
+                        t("Disposition saved for independent approval."),
                       );
                     }}
                   >
                     <label>
-                      Disposition
+                      {t("Disposition")}
                       <select
                         value={disposition}
                         onChange={(e) =>
@@ -331,38 +351,43 @@ export function CasesView({
                         }
                       >
                         <option value="ESCALATE">
-                          Escalate for further review
+                          {t("Escalate for further review")}
                         </option>
                         {c.kind === "SUPPORT" && (
                           <option value="RESOLVE_SERVICE">
-                            Resolve support request
+                            {t("Resolve support request")}
                           </option>
                         )}
                         {c.kind === "CONTROL" && reviewable && (
                           <>
                             <option value="CLEAR_CONTROL">
-                              Clear current review
+                              {t("Clear current review")}
                             </option>
                             <option value="DECLINE">
-                              Decline current review
+                              {t("Decline current review")}
                             </option>
                           </>
                         )}
                       </select>
                     </label>
-                    <button disabled={pending}>Propose disposition</button>
+                    <button disabled={pending}>
+                      {t("Propose disposition")}
+                    </button>
                   </form>
                 </section>
               )}
               {context?.proposals.length !== 0 && (
                 <section className="actions">
-                  <h3>Disposition history</h3>
+                  <h3>{t("Disposition history")}</h3>
                   {context?.proposals.map((p) => (
                     <article className="proposal" key={p.id}>
                       <strong>{p.disposition.replaceAll("_", " ")}</strong>
                       <p>
-                        {p.state} · Maker {short(p.makerPerson)} · Expires{" "}
-                        {time(p.expiresAt)}
+                        {t("{state} · Maker {maker} · Expires {time}", {
+                          state: p.state,
+                          maker: short(p.makerPerson),
+                          time: time(p.expiresAt),
+                        })}
                       </p>
                       {p.state === "PENDING" &&
                         approve &&
@@ -378,11 +403,13 @@ export function CasesView({
                                       body: { proposalId: p.id },
                                     })
                                     .then(value),
-                                "Independent disposition approved. The owning workflow will resume if its current gates allow it.",
+                                t(
+                                  "Independent disposition approved. The owning workflow will resume if its current gates allow it.",
+                                ),
                               )
                             }
                           >
-                            Approve disposition
+                            {t("Approve disposition")}
                           </button>
                         )}
                     </article>
@@ -399,11 +426,13 @@ export function CasesView({
                                 params: { path: { id: c.id } },
                               })
                               .then(value),
-                          "Proposal withdrawn. Review the current case before proposing again.",
+                          t(
+                            "Proposal withdrawn. Review the current case before proposing again.",
+                          ),
                         )
                       }
                     >
-                      Withdraw pending proposal
+                      {t("Withdraw pending proposal")}
                     </button>
                   )}
                 </section>

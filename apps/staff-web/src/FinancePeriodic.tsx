@@ -6,6 +6,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Offer = Schema["PeriodicOfferRequest"];
@@ -169,7 +170,7 @@ export function FinancePeriodic({
           .then(value);
         await key(access.personId + ":run", body, true);
       }
-    }, "Request retained. Refresh to inspect its current native receipt.");
+    }, t("Request retained. Refresh to inspect its current native receipt."));
   }
   async function offerAction(action: "approval" | "publication") {
     if (!offer) return;
@@ -192,7 +193,9 @@ export function FinancePeriodic({
                 options,
               )
               .then(value),
-      "Financial terms " + action + " recorded.",
+      action === "approval"
+        ? t("Financial terms approval recorded.")
+        : t("Financial terms publication recorded."),
     );
   }
   async function activationAction(action: "approval" | "execution") {
@@ -216,7 +219,9 @@ export function FinancePeriodic({
                 options,
               )
               .then(value),
-      "Activation " + action + " recorded.",
+      action === "approval"
+        ? t("Activation approval recorded.")
+        : t("Activation execution recorded."),
     );
   }
   const maker = access.capabilities.includes("finance.recover"),
@@ -225,11 +230,12 @@ export function FinancePeriodic({
     <div className="periodic-finance">
       <div className="page-title">
         <div>
-          <p className="eyebrow">PERIODIC FINANCE</p>
-          <h1>Enroll, activate, post.</h1>
+          <p className="eyebrow">{t("PERIODIC FINANCE")}</p>
+          <h1>{t("Enroll, activate, post.")}</h1>
           <p>
-            Explicit financial terms and independent activation for synthetic
-            TST accounts.
+            {t(
+              "Explicit financial terms and independent activation for synthetic TST accounts.",
+            )}
           </p>
         </div>
         <button
@@ -237,7 +243,7 @@ export function FinancePeriodic({
           disabled={busy}
           onClick={() => void load()}
         >
-          Refresh periodic finance
+          {t("Refresh periodic finance")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -248,9 +254,13 @@ export function FinancePeriodic({
       )}
       <div className="queue-layout">
         <section className="panel">
-          <h2>Financial offers</h2>
+          <h2>{t("Financial offers")}</h2>
           {!offers.length && (
-            <p>No financial offers yet. Publish a calculation policy first.</p>
+            <p>
+              {t(
+                "No financial offers yet. Publish a calculation policy first.",
+              )}
+            </p>
           )}
           {offers.map((o) => (
             <a
@@ -263,8 +273,8 @@ export function FinancePeriodic({
           ))}
         </section>
         <section className="panel">
-          <h2>Account activations</h2>
-          {!activations.length && <p>No activation requests.</p>}
+          <h2>{t("Account activations")}</h2>
+          {!activations.length && <p>{t("No activation requests.")}</p>}
           {activations.map((a) => (
             <a
               className="case-row"
@@ -277,25 +287,25 @@ export function FinancePeriodic({
         </section>
       </div>
       {offer && (
-        <section className="panel" aria-label="Financial offer review">
-          <h2>Review financial terms</h2>
+        <section className="panel" aria-label={t("Financial offer review")}>
+          <h2>{t("Review financial terms")}</h2>
           <Badge>{offer.state}</Badge>
           <h3>{offer.material.title}</h3>
           <p className="disclosure-text">{offer.material.text}</p>
           <dl className="evidence-details">
-            <dt>Offer reference</dt>
+            <dt>{t("Offer reference")}</dt>
             <dd>{offer.id}</dd>
-            <dt>Terms digest</dt>
+            <dt>{t("Terms digest")}</dt>
             <dd>{offer.digest}</dd>
-            <dt>Maker</dt>
+            <dt>{t("Maker")}</dt>
             <dd>{offer.makerPerson}</dd>
-            <dt>Checker</dt>
-            <dd>{offer.checkerPerson ?? "Pending"}</dd>
-            <dt>Reason</dt>
+            <dt>{t("Checker")}</dt>
+            <dd>{offer.checkerPerson ?? t("Pending")}</dd>
+            <dt>{t("Reason")}</dt>
             <dd>{offer.reason}</dd>
           </dl>
           <details>
-            <summary>Exact financial rule and calendar</summary>
+            <summary>{t("Exact financial rule and calendar")}</summary>
             <pre>{JSON.stringify(offer.material, null, 2)}</pre>
           </details>
           {checker &&
@@ -310,13 +320,15 @@ export function FinancePeriodic({
                       setReviewed(e.target.checked ? offer.digest : "")
                     }
                   />
-                  I reviewed these financial terms, policy, calendar and digest.
+                  {t(
+                    "I reviewed these financial terms, policy, calendar and digest.",
+                  )}
                 </label>
                 <button
                   disabled={busy || reviewed !== offer.digest}
                   onClick={() => void offerAction("approval")}
                 >
-                  Approve financial terms
+                  {t("Approve financial terms")}
                 </button>
               </>
             )}
@@ -327,16 +339,16 @@ export function FinancePeriodic({
                 disabled={busy}
                 onClick={() => void offerAction("publication")}
               >
-                Publish financial offer
+                {t("Publish financial offer")}
               </button>
             )}
         </section>
       )}
       {activation && (
-        <section className="panel" aria-label="Periodic activation review">
-          <h2>Review account activation</h2>
+        <section className="panel" aria-label={t("Periodic activation review")}>
+          <h2>{t("Review account activation")}</h2>
           <details open>
-            <summary>Accepted financial terms and account</summary>
+            <summary>{t("Accepted financial terms and account")}</summary>
             <p>Account: {activation.enrollment.consent.accountId}</p>
             <p>{activation.enrollment.consent.offer.material.text}</p>
             <p>{activation.enrollment.consent.statement}</p>
@@ -344,18 +356,18 @@ export function FinancePeriodic({
           </details>
           <Badge>{activation.state}</Badge>
           <dl className="evidence-details">
-            <dt>Consent reference</dt>
+            <dt>{t("Consent reference")}</dt>
             <dd>{activation.details.consentId}</dd>
-            <dt>Consent digest</dt>
+            <dt>{t("Consent digest")}</dt>
             <dd>{activation.details.consentDigest}</dd>
-            <dt>Counter account</dt>
+            <dt>{t("Counter account")}</dt>
             <dd>{activation.details.counterAccountId}</dd>
-            <dt>Activation digest</dt>
+            <dt>{t("Activation digest")}</dt>
             <dd>{activation.digest}</dd>
-            <dt>First whole period</dt>
+            <dt>{t("First whole period")}</dt>
             <dd>
               {activation.receipt?.activation.firstPeriodStart ??
-                "Determined at execution"}
+                t("Determined at execution")}
             </dd>
           </dl>
           {checker &&
@@ -370,14 +382,15 @@ export function FinancePeriodic({
                       setReviewed(e.target.checked ? activation.digest : "")
                     }
                   />
-                  I reviewed the consent digest, counter account and activation
-                  digest.
+                  {t(
+                    "I reviewed the consent digest, counter account and activation digest.",
+                  )}
                 </label>
                 <button
                   disabled={busy || reviewed !== activation.digest}
                   onClick={() => void activationAction("approval")}
                 >
-                  Approve account activation
+                  {t("Approve account activation")}
                 </button>
               </>
             )}
@@ -388,7 +401,7 @@ export function FinancePeriodic({
                 disabled={busy}
                 onClick={() => void activationAction("execution")}
               >
-                Activate periodic finance
+                {t("Activate periodic finance")}
               </button>
             )}
           {maker && activation.state === "ACTIVE" && (
@@ -409,33 +422,34 @@ export function FinancePeriodic({
                         },
                       )
                       .then(value),
-                  "Future periodic effects stopped.",
+                  t("Future periodic effects stopped."),
                 );
               }}
             >
               <label>
-                Reason to stop future effects
+                {t("Reason to stop future effects")}
                 <input name="reason" minLength={4} maxLength={240} required />
               </label>
               <button className="secondary" disabled={busy}>
-                Stop periodic finance
+                {t("Stop periodic finance")}
               </button>
               <p>
-                A stopped activation cannot resume. Original evidence and
-                corrections are retained.
+                {t(
+                  "A stopped activation cannot resume. Original evidence and corrections are retained.",
+                )}
               </p>
             </form>
           )}
         </section>
       )}
       <section className="panel">
-        <h2>Period runs</h2>
+        <h2>{t("Period runs")}</h2>
         <p>
-          Only a posted Core receipt proves completion. Zero accruals have a
-          completed receipt without a journal. Failed attempts retain an owned
-          Finance case.
+          {t(
+            "Only a posted Core receipt proves completion. Zero accruals have a completed receipt without a journal. Failed attempts retain an owned Finance case.",
+          )}
         </p>
-        {!runs.length && <p>No due periods have been queued.</p>}
+        {!runs.length && <p>{t("No due periods have been queued.")}</p>}
         {runs.map((r) => (
           <article className="case-row" key={r.id}>
             <strong>
@@ -450,16 +464,16 @@ export function FinancePeriodic({
             </Badge>
             <p>
               Amount minor units:{" "}
-              {r.receipt?.amountMinor ?? "Awaiting native calculation"} · Batch:{" "}
-              {r.receipt?.batchId ?? "None"} · {r.lastError}
+              {r.receipt?.amountMinor ?? t("Awaiting native calculation")} ·
+              Batch: {r.receipt?.batchId ?? t("None")} · {r.lastError}
             </p>
             <details>
-              <summary>Period evidence {r.id}</summary>
+              <summary>{t("Period evidence {id}", { id: r.id })}</summary>
               <pre>{JSON.stringify(r.receipt, null, 2)}</pre>
             </details>
             {r.receipt?.batchId && (
               <a href="#/finance/corrections">
-                Request an independently approved correction
+                {t("Request an independently approved correction")}
               </a>
             )}
           </article>
@@ -467,7 +481,7 @@ export function FinancePeriodic({
       </section>
       {maker && (
         <section className="panel">
-          <h2>Prepare financial enrollment</h2>
+          <h2>{t("Prepare financial enrollment")}</h2>
           <form
             className="configuration-form"
             onSubmit={(e) => {
@@ -475,14 +489,14 @@ export function FinancePeriodic({
               void stage(e.currentTarget, "offer");
             }}
           >
-            <label htmlFor="offer-policy">Published policy ID</label>
+            <label htmlFor="offer-policy">{t("Published policy ID")}</label>
             <input
               id="offer-policy"
               name="policy"
               required
               pattern="[a-f0-9-]{36}"
             />
-            <label htmlFor="offer-reason">Financial terms reason</label>
+            <label htmlFor="offer-reason">{t("Financial terms reason")}</label>
             <input
               id="offer-reason"
               name="reason"
@@ -490,9 +504,9 @@ export function FinancePeriodic({
               minLength={4}
               maxLength={240}
             />
-            <button disabled={busy}>Stage financial terms</button>
+            <button disabled={busy}>{t("Stage financial terms")}</button>
           </form>
-          <h2>Prepare account activation</h2>
+          <h2>{t("Prepare account activation")}</h2>
           <form
             className="configuration-form"
             onSubmit={(e) => {
@@ -500,7 +514,9 @@ export function FinancePeriodic({
               void stage(e.currentTarget, "activation");
             }}
           >
-            <label htmlFor="activation-consent">Customer consent ID</label>
+            <label htmlFor="activation-consent">
+              {t("Customer consent ID")}
+            </label>
             <input
               id="activation-consent"
               name="consent"
@@ -508,7 +524,7 @@ export function FinancePeriodic({
               pattern="[a-f0-9-]{36}"
             />
             <label htmlFor="activation-counter">
-              Explicit counter account ID
+              {t("Explicit counter account ID")}
             </label>
             <input
               id="activation-counter"
@@ -516,17 +532,18 @@ export function FinancePeriodic({
               required
               pattern="[a-f0-9-]{36}"
             />
-            <button disabled={busy}>Stage account activation</button>
+            <button disabled={busy}>{t("Stage account activation")}</button>
           </form>
           <p>
-            The current approved chart must classify the explicit counter as fee
-            revenue or interest expense.
+            {t(
+              "The current approved chart must classify the explicit counter as fee revenue or interest expense.",
+            )}
           </p>
-          <h2>Queue a closed period</h2>
+          <h2>{t("Queue a closed period")}</h2>
           <p>
-            Due periods are discovered automatically while the original maker
-            retains current authority. This command also resumes a retained
-            closed period after resolving its exception.
+            {t(
+              "Due periods are discovered automatically while the original maker retains current authority. This command also resumes a retained closed period after resolving its exception.",
+            )}
           </p>
           <form
             className="configuration-form"
@@ -535,16 +552,16 @@ export function FinancePeriodic({
               void stage(e.currentTarget, "run");
             }}
           >
-            <label htmlFor="run-activation">Activation ID</label>
+            <label htmlFor="run-activation">{t("Activation ID")}</label>
             <input
               id="run-activation"
               name="activation"
               required
               pattern="[a-f0-9-]{36}"
             />
-            <label htmlFor="run-period">Closed period start</label>
+            <label htmlFor="run-period">{t("Closed period start")}</label>
             <input id="run-period" name="period" required type="date" />
-            <button disabled={busy}>Queue due period</button>
+            <button disabled={busy}>{t("Queue due period")}</button>
           </form>
         </section>
       )}

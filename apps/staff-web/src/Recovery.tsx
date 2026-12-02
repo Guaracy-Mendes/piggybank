@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 export function RecoveryPanel({
   paymentId,
@@ -70,7 +71,9 @@ export function RecoveryPanel({
         .then(value);
       sessionStorage.removeItem(scope);
       setNotice(
-        "Recovery accepted using the original instruction. Financial outcome is still determined by provider evidence and Core receipts.",
+        t(
+          "Recovery accepted using the original instruction. Financial outcome is still determined by provider evidence and Core receipts.",
+        ),
       );
       await load();
       await onChanged();
@@ -83,9 +86,9 @@ export function RecoveryPanel({
   return (
     <section className="panel">
       <div className="panel-title">
-        <h2>Controlled payment recovery</h2>
+        <h2>{t("Controlled payment recovery")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh recovery history
+          {t("Refresh recovery history")}
         </button>
       </div>
       <p>
@@ -103,7 +106,7 @@ export function RecoveryPanel({
         <div className="configuration-form">
           <div className="recovery-field">
             <label htmlFor={"recovery-reason-" + paymentId}>
-              Recovery reason
+              {t("Recovery reason")}
             </label>
             <textarea
               id={"recovery-reason-" + paymentId}
@@ -119,28 +122,28 @@ export function RecoveryPanel({
               disabled={pending || reason.trim().length < 4}
               onClick={() => void act("INQUIRE")}
             >
-              Inquire using original instruction
+              {t("Inquire using original instruction")}
             </button>
             <button
               className="secondary"
               disabled={pending || reason.trim().length < 4}
               onClick={() => void act("CANCEL")}
             >
-              Request provider cancellation
+              {t("Request provider cancellation")}
             </button>
           </div>
         </div>
       )}
       {!items.length ? (
-        <p>No recovery commands recorded.</p>
+        <p>{t("No recovery commands recorded.")}</p>
       ) : (
         items.map((r) => (
           <article className="case-row" key={r.id}>
             <div>
               <strong>
                 {r.action === "CANCEL"
-                  ? "Cancellation request"
-                  : "Original instruction inquiry"}{" "}
+                  ? t("Cancellation request")
+                  : t("Original instruction inquiry")}{" "}
                 · {short(r.id)}
               </strong>
               <Badge tone={r.state === "COMPLETED" ? "good" : "attention"}>
@@ -149,8 +152,10 @@ export function RecoveryPanel({
             </div>
             <p>{r.reasonCode.replaceAll("_", " ")}</p>
             <small>
-              Requested {time(r.createdAt)} · Operation{" "}
-              {r.operationId ?? "Scheduling pending"}
+              {t("Requested {time} · Operation {operation}", {
+                time: time(r.createdAt),
+                operation: r.operationId ?? t("Scheduling pending"),
+              })}
             </small>
           </article>
         ))
@@ -178,9 +183,9 @@ export function ReconciliationPanel() {
   return (
     <section className="panel">
       <div className="panel-title">
-        <h2>Payment reconciliation</h2>
+        <h2>{t("Payment reconciliation")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh reconciliation
+          {t("Refresh reconciliation")}
         </button>
       </div>
       <p>
@@ -191,7 +196,7 @@ export function ReconciliationPanel() {
       </p>
       {error && <Alert>{error}</Alert>}
       {!items.length ? (
-        <p>No observed reconciliation breaks.</p>
+        <p>{t("No observed reconciliation breaks.")}</p>
       ) : (
         items.map((b) => (
           <article className="case-row" key={b.id}>
@@ -203,45 +208,53 @@ export function ReconciliationPanel() {
             </div>
             <p>
               <a href={"#/payments/" + b.paymentId}>
-                Payment {short(b.paymentId)}
+                {t("Payment {reference}", { reference: short(b.paymentId) })}
               </a>
               {b.caseId && (
                 <>
                   {" "}
                   ·{" "}
                   <a href={"#/cases/" + b.caseId}>
-                    Owned case {short(b.caseId)}
+                    {t("Owned case {reference}", {
+                      reference: short(b.caseId),
+                    })}
                   </a>
                 </>
               )}
             </p>
             <dl className="facts">
               <div>
-                <dt>Core commitment / hold</dt>
+                <dt>{t("Core commitment / hold")}</dt>
                 <dd>
                   {money(b.observation.core.total)} ·{" "}
                   {b.observation.core.holdState}
                 </dd>
               </div>
               <div>
-                <dt>Financial result / workflow</dt>
+                <dt>{t("Financial result / workflow")}</dt>
                 <dd>
-                  {b.observation.core.finalOutcome ?? "Outcome unknown"} ·{" "}
-                  {b.observation.workflow?.state ?? "Missing workflow"}
+                  {b.observation.core.finalOutcome ?? t("Outcome unknown")} ·{" "}
+                  {b.observation.workflow?.state ?? t("Missing workflow")}
                 </dd>
               </div>
               <div>
-                <dt>Core booking</dt>
-                <dd>{b.observation.core.batchId ?? "No booking receipt"}</dd>
+                <dt>{t("Core booking")}</dt>
+                <dd>{b.observation.core.batchId ?? t("No booking receipt")}</dd>
               </div>
               <div>
-                <dt>Daily principal usage</dt>
+                <dt>{t("Daily principal usage")}</dt>
                 <dd>{b.observation.core.dailyUsageState}</dd>
               </div>
             </dl>
             <small>
-              First observed {time(b.firstSeenAt)} · Last observed{" "}
-              {time(b.lastSeenAt)} · Version {b.version}
+              {t(
+                "First observed {first} · Last observed {last} · Version {version}",
+                {
+                  first: time(b.firstSeenAt),
+                  last: time(b.lastSeenAt),
+                  version: b.version,
+                },
+              )}
             </small>
           </article>
         ))

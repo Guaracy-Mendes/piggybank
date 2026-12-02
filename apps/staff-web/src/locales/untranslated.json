@@ -1,5 +1,9 @@
 {
   "Português (Brasil)": "Language names are written in their own language, so every reader can find theirs.",
   "English": "Language names are written in their own language, so every reader can find theirs.",
-  "Español (México)": "Language names are written in their own language, so every reader can find theirs."
+  "Español (México)": "Language names are written in their own language, so every reader can find theirs.",
+  "· UTC": "Time zone code, the same in every language.",
+  "TST": "Synthetic currency code, the same in every language.",
+  "piggybank": "Brand name, the same in every language.",
+  "http://127.0.0.1:4390/hooks": "Example loopback URL shown as a placeholder."
 }

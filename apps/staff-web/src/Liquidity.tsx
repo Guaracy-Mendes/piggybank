@@ -8,6 +8,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-40 liquidity forecasting and controlled finance automation. Forecasts use only fresh signed liquidity evidence as
@@ -141,11 +142,11 @@ export function LiquidityView() {
   const active = view?.policies.find((p) => p.version === view.activeVersion);
   return (
     <section aria-labelledby="liquidity-heading">
-      <h1 id="liquidity-heading">Liquidity forecast</h1>
+      <h1 id="liquidity-heading">{t("Liquidity forecast")}</h1>
       <p className="muted">
-        Confirmed funds come only from fresh signed liquidity evidence. History
-        is the governed warehouse at a recorded cut, so every forecast can be
-        reproduced. Real treasury feeds and limits need DEC-03/06/07/12.
+        {t(
+          "Confirmed funds come only from fresh signed liquidity evidence. History is the governed warehouse at a recorded cut, so every forecast can be reproduced. Real treasury feeds and limits need DEC-03/06/07/12.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -157,105 +158,140 @@ export function LiquidityView() {
         onClick={() =>
           void act(
             () => client.POST("/api/v1/staff/liquidity/forecasts").then(value),
-            "Forecast recorded.",
+            t("Forecast recorded."),
           )
         }
       >
-        Run forecast now
+        {t("Run forecast now")}
       </button>
       {view && (
         <>
           {view.restricted ? (
             <p className="notice" role="status" data-testid="restriction">
-              <Badge tone="attention">Restricted</Badge> New external payment
-              submissions are paused by a liquidity breach.
+              <Badge tone="attention">{t("Restricted")}</Badge>{" "}
+              {t(
+                "New external payment submissions are paused by a liquidity breach.",
+              )}
             </p>
           ) : (
             <p data-testid="restriction">
-              <Badge tone="good">Open</Badge> External payment submissions are
-              not restricted.
+              <Badge tone="good">{t("Open")}</Badge>{" "}
+              {t("External payment submissions are not restricted.")}
             </p>
           )}
           {latest && (
             <article className="card" data-testid="latest-forecast">
-              <h2>Latest forecast</h2>
+              <h2>{t("Latest forecast")}</h2>
               <p>
                 <Badge tone={tone(latest.outcome)}>
                   {words(latest.outcome)}
                 </Badge>{" "}
-                <Badge>{words(latest.status)}</Badge> · policy v
-                {latest.policyVersion} ·{" "}
-                {latest.automatic ? "scheduled" : `by ${latest.requestedBy}`} ·{" "}
-                {time(latest.createdAt)}
+                <Badge>{words(latest.status)}</Badge> ·{" "}
+                {t("policy v{version} · {trigger} · {time}", {
+                  version: latest.policyVersion,
+                  trigger: latest.automatic
+                    ? t("scheduled")
+                    : t("by {person}", { person: latest.requestedBy }),
+                  time: time(latest.createdAt),
+                })}
               </p>
               <dl className="facts">
-                <dt>Confirmed available</dt>
+                <dt>{t("Confirmed available")}</dt>
                 <dd data-testid="confirmed-available">
                   {tst(latest.output.confirmedAvailableMinor)}
                 </dd>
-                <dt>Expected outflow (high band)</dt>
+                <dt>{t("Expected outflow (high band)")}</dt>
                 <dd>
                   {tst(latest.output.expectedOutflowMinor)} (
                   {tst(latest.output.highOutflowMinor)})
                 </dd>
-                <dt>Projected low against buffer</dt>
+                <dt>{t("Projected low against buffer")}</dt>
                 <dd data-testid="projected-low">
-                  {tst(latest.output.projectedLowMinor)} against{" "}
-                  {tst(latest.output.minBufferMinor)}
+                  {t("{low} against {buffer}", {
+                    low: tst(latest.output.projectedLowMinor),
+                    buffer: tst(latest.output.minBufferMinor),
+                  })}
                 </dd>
-                <dt>History</dt>
-                <dd>{latest.output.daysWithData} days with data</dd>
+                <dt>{t("History")}</dt>
+                <dd>
+                  {t("{days} days with data", {
+                    days: latest.output.daysWithData,
+                  })}
+                </dd>
                 {latest.output.backtest && (
                   <>
-                    <dt>Backtest against actual outflow</dt>
+                    <dt>{t("Backtest against actual outflow")}</dt>
                     <dd>
-                      {latest.output.backtest.days} days (
-                      {latest.output.backtest.observedDays} observed): model
-                      error {latest.output.backtest.modelMaeMinor}, previous-day
-                      baseline {latest.output.backtest.naiveMaeMinor} minor
-                      units; band coverage{" "}
-                      {Math.round(
-                        Number(latest.output.backtest.bandCoverage) * 100,
+                      {t(
+                        "{days} days ({observed} observed): model error {model}, previous-day baseline {naive} minor units; band coverage {coverage}%. Local synthetic history only.",
+                        {
+                          days: latest.output.backtest.days,
+                          observed: latest.output.backtest.observedDays,
+                          model: latest.output.backtest.modelMaeMinor,
+                          naive: latest.output.backtest.naiveMaeMinor,
+                          coverage: Math.round(
+                            Number(latest.output.backtest.bandCoverage) * 100,
+                          ),
+                        },
                       )}
-                      %. Local synthetic history only.
                     </dd>
                   </>
                 )}
               </dl>
               {latest.output.flags.length > 0 && (
                 <p data-testid="forecast-flags">
-                  Flags: {latest.output.flags.map(words).join(", ")}
+                  {t("Flags: {flags}", {
+                    flags: latest.output.flags.map(words).join(", "),
+                  })}
                 </p>
               )}
               {latest.escalation && (
                 <p>
-                  Escalated as {words(latest.escalation.kind)} to Finance case{" "}
-                  {short(latest.escalation.caseId)}
-                  {latest.escalation.reused ? " (open case reused)" : ""}.
+                  {latest.escalation.reused
+                    ? t(
+                        "Escalated as {kind} to Finance case {reference} (open case reused).",
+                        {
+                          kind: words(latest.escalation.kind),
+                          reference: short(latest.escalation.caseId),
+                        },
+                      )
+                    : t("Escalated as {kind} to Finance case {reference}.", {
+                        kind: words(latest.escalation.kind),
+                        reference: short(latest.escalation.caseId),
+                      })}
                 </p>
               )}
             </article>
           )}
-          <h2>Restrictions</h2>
+          <h2>{t("Restrictions")}</h2>
           {view.restrictions.length === 0 ? (
-            <p className="muted">No restrictions.</p>
+            <p className="muted">{t("No restrictions.")}</p>
           ) : (
             <ul>
               {view.restrictions.map((r) => (
                 <li key={r.id}>
-                  {r.actions.map(words).join(", ")} · case {short(r.caseId)} ·{" "}
-                  {time(r.createdAt)} ·{" "}
+                  {t("{actions} · case {reference} · {time}", {
+                    actions: r.actions.map(words).join(", "),
+                    reference: short(r.caseId),
+                    time: time(r.createdAt),
+                  })}{" "}
+                  ·{" "}
                   {r.active ? (
-                    <Badge tone="attention">active</Badge>
+                    <Badge tone="attention">{t("active")}</Badge>
                   ) : (
-                    <Badge tone="good">lifted</Badge>
+                    <Badge tone="good">{t("lifted")}</Badge>
                   )}
                   {r.lifts.map((l) => (
                     <span key={l.id}>
                       {" "}
-                      · lift proposed by {l.proposedBy}
+                      ·{" "}
+                      {t("lift proposed by {person}", { person: l.proposedBy })}
                       {l.outcome ? (
-                        `, ${words(l.outcome)} by ${l.decidedBy ?? ""}`
+                        ", " +
+                        t("{outcome} by {person}", {
+                          outcome: words(l.outcome),
+                          person: l.decidedBy ?? "",
+                        })
                       ) : (
                         <>
                           {" "}
@@ -269,11 +305,13 @@ export function LiquidityView() {
                                       { ...id(l.id), body: { approve: true } },
                                     )
                                     .then(value),
-                                "Restriction lifted.",
+                                t("Restriction lifted."),
                               )
                             }
                           >
-                            Approve lift {short(l.id)}
+                            {t("Approve lift {reference}", {
+                              reference: short(l.id),
+                            })}
                           </button>{" "}
                           <button
                             className="secondary"
@@ -286,11 +324,13 @@ export function LiquidityView() {
                                       { ...id(l.id), body: { approve: false } },
                                     )
                                     .then(value),
-                                "Lift rejected.",
+                                t("Lift rejected."),
                               )
                             }
                           >
-                            Reject lift {short(l.id)}
+                            {t("Reject lift {reference}", {
+                              reference: short(l.id),
+                            })}
                           </button>
                         </>
                       )}
@@ -310,11 +350,13 @@ export function LiquidityView() {
                                   id(r.id),
                                 )
                                 .then(value),
-                            "Lift proposed. A different approver must decide on a current within-limits forecast.",
+                            t(
+                              "Lift proposed. A different approver must decide on a current within-limits forecast.",
+                            ),
                           )
                         }
                       >
-                        Propose lift
+                        {t("Propose lift")}
                       </button>
                     </>
                   )}
@@ -322,17 +364,30 @@ export function LiquidityView() {
               ))}
             </ul>
           )}
-          <h2>Automated actions</h2>
+          <h2>{t("Automated actions")}</h2>
           {view.actions.length === 0 ? (
-            <p className="muted">No automated actions proposed.</p>
+            <p className="muted">{t("No automated actions proposed.")}</p>
           ) : (
             <ul>
               {view.actions.map((a) => (
                 <li key={a.id} data-testid={`action-${a.state.toLowerCase()}`}>
-                  Settlement prefunding {tst(a.amountMinor)} · {words(a.state)}
-                  {a.confirmedBy ? ` · confirmed by ${a.confirmedBy}` : ""}
-                  {a.decidedBy ? ` · decided by ${a.decidedBy}` : ""}
-                  {a.batchId ? ` · Core batch ${short(a.batchId)}` : ""}{" "}
+                  {t("Settlement prefunding {amount} · {state}", {
+                    amount: tst(a.amountMinor),
+                    state: words(a.state),
+                  })}
+                  {a.confirmedBy
+                    ? " · " +
+                      t("confirmed by {person}", { person: a.confirmedBy })
+                    : ""}
+                  {a.decidedBy
+                    ? " · " + t("decided by {person}", { person: a.decidedBy })
+                    : ""}
+                  {a.batchId
+                    ? " · " +
+                      t("Core batch {reference}", {
+                        reference: short(a.batchId),
+                      })
+                    : ""}{" "}
                   {a.state === "PROPOSED" && (
                     <button
                       onClick={() =>
@@ -344,11 +399,15 @@ export function LiquidityView() {
                                 id(a.id),
                               )
                               .then(value),
-                          "Action confirmed. A different approver must decide.",
+                          t(
+                            "Action confirmed. A different approver must decide.",
+                          ),
                         )
                       }
                     >
-                      Confirm action {short(a.id)}
+                      {t("Confirm action {reference}", {
+                        reference: short(a.id),
+                      })}
                     </button>
                   )}
                   {a.state === "CONFIRMED" && (
@@ -363,11 +422,13 @@ export function LiquidityView() {
                                   { ...id(a.id), body: { approve: true } },
                                 )
                                 .then(value),
-                            "Action approved and booked by Core.",
+                            t("Action approved and booked by Core."),
                           )
                         }
                       >
-                        Approve action {short(a.id)}
+                        {t("Approve action {reference}", {
+                          reference: short(a.id),
+                        })}
                       </button>{" "}
                       <button
                         className="secondary"
@@ -380,11 +441,13 @@ export function LiquidityView() {
                                   { ...id(a.id), body: { approve: false } },
                                 )
                                 .then(value),
-                            "Action rejected.",
+                            t("Action rejected."),
                           )
                         }
                       >
-                        Reject action {short(a.id)}
+                        {t("Reject action {reference}", {
+                          reference: short(a.id),
+                        })}
                       </button>
                     </>
                   )}
@@ -399,37 +462,50 @@ export function LiquidityView() {
                                 id(a.id),
                               )
                               .then(value),
-                          "Booking completed.",
+                          t("Booking completed."),
                         )
                       }
                     >
-                      Retry booking {short(a.id)}
+                      {t("Retry booking {reference}", {
+                        reference: short(a.id),
+                      })}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
           )}
-          <h2>Policy versions</h2>
+          <h2>{t("Policy versions")}</h2>
           <ul className="card-list">
             {view.policies.map((p) => (
               <li className="card" key={p.version}>
-                <strong>v{p.version}</strong> · buffer{" "}
-                {tst(p.document.limits.minBufferMinor)} · per action up to{" "}
-                {tst(p.document.limits.maxActionMinor)} · daily up to{" "}
-                {tst(p.document.limits.maxDailyActionMinor)} ·{" "}
-                {p.document.automation.scheduleMinutes
-                  ? `scheduled every ${p.document.automation.scheduleMinutes} min`
-                  : "on request only"}{" "}
+                <strong>v{p.version}</strong> ·{" "}
+                {t(
+                  "buffer {buffer} · per action up to {perAction} · daily up to {daily} · {schedule}",
+                  {
+                    buffer: tst(p.document.limits.minBufferMinor),
+                    perAction: tst(p.document.limits.maxActionMinor),
+                    daily: tst(p.document.limits.maxDailyActionMinor),
+                    schedule: p.document.automation.scheduleMinutes
+                      ? t("scheduled every {minutes} min", {
+                          minutes: p.document.automation.scheduleMinutes,
+                        })
+                      : t("on request only"),
+                  },
+                )}{" "}
                 {p.version === view.activeVersion && (
-                  <Badge tone="good">active</Badge>
+                  <Badge tone="good">{t("active")}</Badge>
                 )}
                 {p.proposedBy && (
                   <span>
                     {" "}
-                    · proposed by {p.proposedBy}
+                    · {t("proposed by {person}", { person: p.proposedBy })}
                     {p.outcome ? (
-                      `, ${words(p.outcome)} by ${p.decidedBy ?? ""}`
+                      ", " +
+                      t("{outcome} by {person}", {
+                        outcome: words(p.outcome),
+                        person: p.decidedBy ?? "",
+                      })
                     ) : (
                       <>
                         {" "}
@@ -446,11 +522,15 @@ export function LiquidityView() {
                                     },
                                   )
                                   .then(value),
-                              `Policy v${p.version} applied.`,
+                              t("Policy v{version} applied.", {
+                                version: p.version,
+                              }),
                             )
                           }
                         >
-                          Approve policy v{p.version}
+                          {t("Approve policy v{version}", {
+                            version: p.version,
+                          })}
                         </button>{" "}
                         <button
                           className="secondary"
@@ -466,11 +546,15 @@ export function LiquidityView() {
                                     },
                                   )
                                   .then(value),
-                              `Policy v${p.version} rejected.`,
+                              t("Policy v{version} rejected.", {
+                                version: p.version,
+                              }),
                             )
                           }
                         >
-                          Reject policy v{p.version}
+                          {t("Reject policy v{version}", {
+                            version: p.version,
+                          })}
                         </button>
                       </>
                     )}
@@ -485,7 +569,7 @@ export function LiquidityView() {
                 e.preventDefault();
                 const minor = Math.round(Number(buffer) * 100);
                 if (!Number.isFinite(minor) || minor < 0) {
-                  setError("Enter a buffer in TST.");
+                  setError(t("Enter a buffer in TST."));
                   return;
                 }
                 const document = structuredClone(active.document);
@@ -499,31 +583,35 @@ export function LiquidityView() {
                         body: { document },
                       })
                       .then(value),
-                  "Policy version proposed. A different approver must apply it.",
+                  t(
+                    "Policy version proposed. A different approver must apply it.",
+                  ),
                 );
               }}
             >
               <label>
-                New minimum buffer (TST)
+                {t("New minimum buffer (TST)")}
                 <input
                   inputMode="decimal"
                   value={buffer}
                   onChange={(e) => setBuffer(e.target.value)}
                 />
               </label>
-              <button className="secondary">Propose policy version</button>
+              <button className="secondary">
+                {t("Propose policy version")}
+              </button>
             </form>
           )}
-          <h2>Recent forecasts</h2>
+          <h2>{t("Recent forecasts")}</h2>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Recorded</th>
-                  <th>Outcome</th>
-                  <th>Status</th>
-                  <th>Projected low</th>
-                  <th>Reproduction</th>
+                  <th>{t("Recorded")}</th>
+                  <th>{t("Outcome")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Projected low")}</th>
+                  <th>{t("Reproduction")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -549,11 +637,11 @@ export function LiquidityView() {
                                   id(f.id),
                                 )
                                 .then(value),
-                            "Reproduction recorded.",
+                            t("Reproduction recorded."),
                           )
                         }
                       >
-                        Reproduce {short(f.id)}
+                        {t("Reproduce {reference}", { reference: short(f.id) })}
                       </button>
                     </td>
                   </tr>
@@ -561,10 +649,10 @@ export function LiquidityView() {
               </tbody>
             </table>
           </div>
-          <h2>Forecasts against actual outflow</h2>
+          <h2>{t("Forecasts against actual outflow")}</h2>
           {view.outcomes.length === 0 ? (
             <p className="muted">
-              No completed business days since the first forecast yet.
+              {t("No completed business days since the first forecast yet.")}
             </p>
           ) : (
             <ul>

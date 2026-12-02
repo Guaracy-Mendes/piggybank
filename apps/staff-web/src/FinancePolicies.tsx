@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceBases } from "./FinanceBases";
@@ -154,7 +155,9 @@ export function FinancePolicies({
         .then(value);
       location.hash = "/finance/policies/" + result.id;
       setNotice(
-        "Policy request saved. Independent approval and publication are required for previews.",
+        t(
+          "Policy request saved. Independent approval and publication are required for previews.",
+        ),
       );
       if (selection.current === result.id) await load();
     } catch (e) {
@@ -190,8 +193,8 @@ export function FinancePolicies({
       if (selection.current === result.id) setDetail(result);
       setNotice(
         action === "approval"
-          ? "Independent policy approval recorded."
-          : "Preview policy published. Customer charges remain disabled.",
+          ? t("Independent policy approval recorded.")
+          : t("Preview policy published. Customer charges remain disabled."),
       );
       await load();
     } catch (e) {
@@ -233,21 +236,22 @@ export function FinancePolicies({
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">PERIODIC ACCOUNTING</p>
-          <h1>Review the rule before a charge.</h1>
+          <p className="eyebrow">{t("PERIODIC ACCOUNTING")}</p>
+          <h1>{t("Review the rule before a charge.")}</h1>
           <p>
-            Versioned synthetic policies, explicit business calendars and exact
-            calculation previews.
+            {t(
+              "Versioned synthetic policies, explicit business calendars and exact calculation previews.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh policies
+          {t("Refresh policies")}
         </button>
       </div>
       <p className="notice">
-        Preview only. These policies do not enroll accounts or post fees or
-        interest. Manual previews use operator supplied balances. Native bases
-        capture Core journal evidence.
+        {t(
+          "Preview only. These policies do not enroll accounts or post fees or interest. Manual previews use operator supplied balances. Native bases capture Core journal evidence.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -257,12 +261,15 @@ export function FinancePolicies({
       )}
       <div className="queue-layout">
         <section className="panel">
-          <h2>Policy register</h2>
+          <h2>{t("Policy register")}</h2>
           <p>
-            Most recent 100 requests. Each publication preserves its original
-            calendar and calculation.
+            {t(
+              "Most recent 100 requests. Each publication preserves its original calendar and calculation.",
+            )}
           </p>
-          {!items.length && <p>No periodic policies have been requested.</p>}
+          {!items.length && (
+            <p>{t("No periodic policies have been requested.")}</p>
+          )}
           {items.map((r) => (
             <a
               className="case-row"
@@ -272,15 +279,22 @@ export function FinancePolicies({
             >
               <div>
                 <strong>
-                  {r.policy.code} · Version {r.policy.version}
+                  {t("{code} · Version {version}", {
+                    code: r.policy.code,
+                    version: r.policy.version,
+                  })}
                 </strong>
                 <Badge>{r.state}</Badge>
               </div>
               <p>
                 {r.policy.calculation.kind === "MONTHLY_FIXED_FEE"
-                  ? "Monthly fixed fee"
-                  : "Daily credit accrual"}{" "}
-                · {r.policy.effectiveFrom} to {r.policy.effectiveUntil}
+                  ? t("Monthly fixed fee")
+                  : t("Daily credit accrual")}{" "}
+                ·{" "}
+                {t("{from} to {until}", {
+                  from: r.policy.effectiveFrom,
+                  until: r.policy.effectiveUntil,
+                })}
               </p>
               <small>
                 {short(r.id)} · {time(r.createdAt)}
@@ -289,66 +303,84 @@ export function FinancePolicies({
           ))}
         </section>
         {detail && detail.id === selected && (
-          <section className="panel" aria-label="Selected periodic policy">
-            <h2>Review periodic policy</h2>
+          <section className="panel" aria-label={t("Selected periodic policy")}>
+            <h2>{t("Review periodic policy")}</h2>
             <Badge>{detail.state}</Badge>
             <p>{detail.reason}</p>
             <dl className="evidence-details">
-              <dt>Rule</dt>
+              <dt>{t("Rule")}</dt>
               <dd>
-                {detail.policy.code} · Version {detail.policy.version} ·{" "}
-                {detail.policy.activation}
+                {t("{code} · Version {version} · {activation}", {
+                  code: detail.policy.code,
+                  version: detail.policy.version,
+                  activation: detail.policy.activation,
+                })}
               </dd>
-              <dt>Product version</dt>
+              <dt>{t("Product version")}</dt>
               <dd className="mono">{detail.policy.productVersionId}</dd>
-              <dt>Effective period</dt>
+              <dt>{t("Effective period")}</dt>
               <dd>
-                {detail.policy.effectiveFrom} inclusive to{" "}
-                {detail.policy.effectiveUntil} exclusive
+                {t("{from} inclusive to {until} exclusive", {
+                  from: detail.policy.effectiveFrom,
+                  until: detail.policy.effectiveUntil,
+                })}
               </dd>
-              <dt>Calculation</dt>
+              <dt>{t("Calculation")}</dt>
               <dd>
                 {detail.policy.calculation.kind === "MONTHLY_FIXED_FEE"
-                  ? `${money(detail.policy.calculation.amount)} per complete calendar month`
-                  : `${detail.policy.calculation.annualBasisPoints} annual basis points · ACT/365 fixed · nonnegative closing booked balance · half up each day`}
+                  ? t("{amount} per complete calendar month", {
+                      amount: money(detail.policy.calculation.amount),
+                    })
+                  : t(
+                      "{bps} annual basis points · ACT/365 fixed · nonnegative closing booked balance · half up each day",
+                      { bps: detail.policy.calculation.annualBasisPoints },
+                    )}
               </dd>
-              <dt>Calendar snapshot</dt>
+              <dt>{t("Calendar snapshot")}</dt>
               <dd>
-                {detail.policy.calendar.code} · Version{" "}
-                {detail.policy.calendar.version} · {detail.policy.calendar.id}
+                {t("{code} · Version {version} · {id}", {
+                  code: detail.policy.calendar.code,
+                  version: detail.policy.calendar.version,
+                  id: detail.policy.calendar.id,
+                })}
               </dd>
-              <dt>Calendar coverage</dt>
+              <dt>{t("Calendar coverage")}</dt>
               <dd>
-                {detail.policy.calendar.coverageFrom} inclusive to{" "}
-                {detail.policy.calendar.coverageUntil} exclusive
+                {t("{from} inclusive to {until} exclusive", {
+                  from: detail.policy.calendar.coverageFrom,
+                  until: detail.policy.calendar.coverageUntil,
+                })}
               </dd>
-              <dt>Business weekdays</dt>
+              <dt>{t("Business weekdays")}</dt>
               <dd>
                 {detail.policy.calendar.businessWeekdays.join(", ")} · ISO
                 Monday = 1
               </dd>
-              <dt>Holidays</dt>
+              <dt>{t("Holidays")}</dt>
               <dd>
-                {detail.policy.calendar.holidays.join(", ") || "None declared"}
+                {detail.policy.calendar.holidays.join(", ") ||
+                  t("None declared")}
               </dd>
-              <dt>Due rule</dt>
+              <dt>{t("Due rule")}</dt>
               <dd>
-                {detail.policy.calendar.cutoff} UTC on the first business day on
-                or after period end, within 14 days. Equality at cutoff is due.
+                {t(
+                  "{cutoff} UTC on the first business day on or after period end, within 14 days. Equality at cutoff is due.",
+                  { cutoff: detail.policy.calendar.cutoff },
+                )}
               </dd>
-              <dt>Policy digest</dt>
+              <dt>{t("Policy digest")}</dt>
               <dd className="mono">{detail.policyDigest}</dd>
-              <dt>Canonical maker</dt>
+              <dt>{t("Canonical maker")}</dt>
               <dd className="mono">{detail.makerPerson}</dd>
-              <dt>Canonical checker</dt>
-              <dd className="mono">{detail.checkerPerson ?? "Pending"}</dd>
-              <dt>Approval expires</dt>
+              <dt>{t("Canonical checker")}</dt>
+              <dd className="mono">{detail.checkerPerson ?? t("Pending")}</dd>
+              <dt>{t("Approval expires")}</dt>
               <dd>{time(detail.expiresAt)}</dd>
-              <dt>Registration</dt>
+              <dt>{t("Registration")}</dt>
               <dd>{detail.registrationReason}</dd>
               {detail.publication && (
                 <>
-                  <dt>Published</dt>
+                  <dt>{t("Published")}</dt>
                   <dd>{time(detail.publication.publishedAt)}</dd>
                 </>
               )}
@@ -367,13 +399,13 @@ export function FinancePolicies({
                         )
                       }
                     />
-                    I reviewed this policy, calendar and digest.
+                    {t("I reviewed this policy, calendar and digest.")}
                   </label>
                   <button
                     disabled={busy || reviewed !== detail.policyDigest}
                     onClick={() => void act("approval")}
                   >
-                    Approve preview policy
+                    {t("Approve preview policy")}
                   </button>
                 </>
               )}
@@ -381,7 +413,7 @@ export function FinancePolicies({
               detail.makerPerson === access.personId &&
               detail.state === "APPROVED" && (
                 <button disabled={busy} onClick={() => void act("publication")}>
-                  Publish preview policy
+                  {t("Publish preview policy")}
                 </button>
               )}
             {detail.publication && (
@@ -393,8 +425,8 @@ export function FinancePolicies({
                 }}
                 key={detail.id}
               >
-                <h3 className="wide">Calculate an exact preview</h3>
-                <label htmlFor="preview-period">Period start</label>
+                <h3 className="wide">{t("Calculate an exact preview")}</h3>
+                <label htmlFor="preview-period">{t("Period start")}</label>
                 <input
                   id="preview-period"
                   name="period"
@@ -405,7 +437,7 @@ export function FinancePolicies({
                 {detail.policy.calculation.kind === "DAILY_CREDIT_ACCRUAL" && (
                   <>
                     <label htmlFor="preview-basis">
-                      Closing booked minor units
+                      {t("Closing booked minor units")}
                     </label>
                     <input
                       id="preview-basis"
@@ -422,7 +454,7 @@ export function FinancePolicies({
                     </p>
                   </>
                 )}
-                <label htmlFor="preview-clock">Evaluate at UTC</label>
+                <label htmlFor="preview-clock">{t("Evaluate at UTC")}</label>
                 <input
                   id="preview-clock"
                   name="clock"
@@ -430,35 +462,37 @@ export function FinancePolicies({
                   defaultValue={new Date().toISOString()}
                   required
                 />
-                <button disabled={busy}>Calculate preview</button>
+                <button disabled={busy}>{t("Calculate preview")}</button>
               </form>
             )}
             {preview && preview.policyId === detail.policy.id && (
               <div role="status" className="notice">
-                <h3>Calculation preview</h3>
+                <h3>{t("Calculation preview")}</h3>
                 <dl className="evidence-details">
-                  <dt>Amount</dt>
+                  <dt>{t("Amount")}</dt>
                   <dd>{money(preview.amount)}</dd>
-                  <dt>Exact minor units</dt>
+                  <dt>{t("Exact minor units")}</dt>
                   <dd>{preview.amount.minorUnits}</dd>
-                  <dt>Period</dt>
+                  <dt>{t("Period")}</dt>
                   <dd>
-                    {preview.periodStart} inclusive to {preview.periodEnd}{" "}
-                    exclusive
+                    {t("{from} inclusive to {until} exclusive", {
+                      from: preview.periodStart,
+                      until: preview.periodEnd,
+                    })}
                   </dd>
-                  <dt>Due at (UTC)</dt>
+                  <dt>{t("Due at (UTC)")}</dt>
                   <dd>{preview.dueAt}</dd>
-                  <dt>Evaluated at (UTC)</dt>
+                  <dt>{t("Evaluated at (UTC)")}</dt>
                   <dd>{preview.evaluatedAt}</dd>
-                  <dt>Due at evaluated time</dt>
-                  <dd>{preview.isDue ? "Yes" : "No"}</dd>
-                  <dt>Exact fraction</dt>
+                  <dt>{t("Due at evaluated time")}</dt>
+                  <dd>{preview.isDue ? t("Yes") : t("No")}</dd>
+                  <dt>{t("Exact fraction")}</dt>
                   <dd>
                     {preview.exactNumerator} / {preview.exactDenominator}
                   </dd>
-                  <dt>Basis source</dt>
-                  <dd>Operator supplied preview only</dd>
-                  <dt>Policy digest</dt>
+                  <dt>{t("Basis source")}</dt>
+                  <dd>{t("Operator supplied preview only")}</dd>
+                  <dt>{t("Policy digest")}</dt>
                   <dd className="mono">{preview.policyDigest}</dd>
                 </dl>
               </div>
@@ -476,11 +510,11 @@ export function FinancePolicies({
       )}
       {access.capabilities.includes("finance.recover") && (
         <section className="panel">
-          <h2>Propose a preview policy</h2>
+          <h2>{t("Propose a preview policy")}</h2>
           <p>
-            Versions use disjoint effective periods. A later version starts in
-            the future and cannot rewrite an earlier period. Calendars are
-            frozen within each policy.
+            {t(
+              "Versions use disjoint effective periods. A later version starts in the future and cannot rewrite an earlier period. Calendars are frozen within each policy.",
+            )}
           </p>
           <form
             className="configuration-form"
@@ -489,14 +523,14 @@ export function FinancePolicies({
               void propose(e.currentTarget);
             }}
           >
-            <label htmlFor="policy-product">Product version ID</label>
+            <label htmlFor="policy-product">{t("Product version ID")}</label>
             <input
               id="policy-product"
               name="product"
               pattern="[a-f0-9-]{36}"
               required
             />
-            <label htmlFor="policy-code">Rule code</label>
+            <label htmlFor="policy-code">{t("Rule code")}</label>
             <input
               id="policy-code"
               name="code"
@@ -504,7 +538,7 @@ export function FinancePolicies({
               maxLength={32}
               required
             />
-            <label htmlFor="policy-version">Policy version</label>
+            <label htmlFor="policy-version">{t("Policy version")}</label>
             <input
               id="policy-version"
               name="version"
@@ -514,22 +548,30 @@ export function FinancePolicies({
               defaultValue="1"
               required
             />
-            <label htmlFor="policy-from">Effective from</label>
+            <label htmlFor="policy-from">{t("Effective from")}</label>
             <input id="policy-from" name="from" type="date" required />
-            <label htmlFor="policy-until">Effective until, exclusive</label>
+            <label htmlFor="policy-until">
+              {t("Effective until, exclusive")}
+            </label>
             <input id="policy-until" name="until" type="date" required />
-            <label htmlFor="policy-kind">Calculation kind</label>
+            <label htmlFor="policy-kind">{t("Calculation kind")}</label>
             <select
               id="policy-kind"
               value={kind}
               onChange={(e) => setKind(e.target.value as typeof kind)}
             >
-              <option value="MONTHLY_FIXED_FEE">Monthly fixed fee</option>
-              <option value="DAILY_CREDIT_ACCRUAL">Daily credit accrual</option>
+              <option value="MONTHLY_FIXED_FEE">
+                {t("Monthly fixed fee")}
+              </option>
+              <option value="DAILY_CREDIT_ACCRUAL">
+                {t("Daily credit accrual")}
+              </option>
             </select>
             {kind === "MONTHLY_FIXED_FEE" ? (
               <>
-                <label htmlFor="policy-amount">Monthly fee minor units</label>
+                <label htmlFor="policy-amount">
+                  {t("Monthly fee minor units")}
+                </label>
                 <input
                   id="policy-amount"
                   name="amount"
@@ -544,7 +586,7 @@ export function FinancePolicies({
               </>
             ) : (
               <>
-                <label htmlFor="policy-rate">Annual basis points</label>
+                <label htmlFor="policy-rate">{t("Annual basis points")}</label>
                 <input
                   id="policy-rate"
                   name="rate"
@@ -554,12 +596,13 @@ export function FinancePolicies({
                   required
                 />
                 <p className="wide">
-                  Actual days / fixed 365, nonnegative closing booked basis,
-                  half up in minor units each day.
+                  {t(
+                    "Actual days / fixed 365, nonnegative closing booked basis, half up in minor units each day.",
+                  )}
                 </p>
               </>
             )}
-            <label htmlFor="policy-calendar">Calendar code</label>
+            <label htmlFor="policy-calendar">{t("Calendar code")}</label>
             <input
               id="policy-calendar"
               name="calendar"
@@ -568,7 +611,7 @@ export function FinancePolicies({
               required
             />
             <label htmlFor="policy-weekdays">
-              Business weekdays, comma separated
+              {t("Business weekdays, comma separated")}
             </label>
             <input
               id="policy-weekdays"
@@ -579,7 +622,7 @@ export function FinancePolicies({
             />
             <p className="wide">ISO Monday = 1; ascending and unique.</p>
             <label htmlFor="policy-holidays">
-              Holidays, one YYYY-MM-DD per line
+              {t("Holidays, one YYYY-MM-DD per line")}
             </label>
             <textarea
               id="policy-holidays"
@@ -587,7 +630,7 @@ export function FinancePolicies({
               rows={3}
               maxLength={4026}
             />
-            <label htmlFor="policy-cutoff">Cutoff in UTC</label>
+            <label htmlFor="policy-cutoff">{t("Cutoff in UTC")}</label>
             <input
               id="policy-cutoff"
               name="cutoff"
@@ -597,11 +640,11 @@ export function FinancePolicies({
               required
             />
             <p className="wide">
-              Calendar coverage begins at effective from and ends 15 days after
-              effective until. Period end rolls forward to the first declared
-              business day within 14 days.
+              {t(
+                "Calendar coverage begins at effective from and ends 15 days after effective until. Period end rolls forward to the first declared business day within 14 days.",
+              )}
             </p>
-            <label htmlFor="policy-reason">Reason for policy</label>
+            <label htmlFor="policy-reason">{t("Reason for policy")}</label>
             <textarea
               id="policy-reason"
               name="reason"
@@ -610,7 +653,7 @@ export function FinancePolicies({
               required
               rows={3}
             />
-            <button disabled={busy}>Save preview policy request</button>
+            <button disabled={busy}>{t("Save preview policy request")}</button>
           </form>
         </section>
       )}

@@ -9,11 +9,12 @@ import {
   useSession,
   value,
   type Schema,
+  t as tr,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const amount = (minor: string | null | undefined) =>
   minor == null
-    ? "Unavailable"
+    ? tr("Unavailable")
     : money({ minorUnits: minor, currency: { code: "TST", scale: 2 } });
 export function FinanceGroups({
   access,
@@ -49,7 +50,7 @@ export function FinanceGroups({
           })
           .then(value);
         if (d.reconciliation.reportId !== reportId)
-          throw new Error("This group belongs to another report.");
+          throw new Error(tr("This group belongs to another report."));
         setDetail(d);
       } else setDetail(undefined);
       setError("");
@@ -104,18 +105,20 @@ export function FinanceGroups({
     }
   }
   return (
-    <section className="panel" aria-label="Grouped clearing reconciliation">
+    <section
+      className="panel"
+      aria-label={tr("Grouped clearing reconciliation")}
+    >
       <div className="panel-title">
-        <h2>Reconcile a clearing file group</h2>
+        <h2>{tr("Reconcile a clearing file group")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh clearing groups
+          {tr("Refresh clearing groups")}
         </button>
       </div>
       <p>
-        A signed provider manifest declares every member file, its digest and
-        row count, with one UTC period and cutoff. Match up to ten files and
-        1,000 provider rows in one frozen observation. Cross-file duplicates
-        remain visible. An unavailable or changed member prevents capture.
+        {tr(
+          "A signed provider manifest declares every member file, its digest and row count, with one UTC period and cutoff. Match up to ten files and 1,000 provider rows in one frozen observation. Cross-file duplicates remain visible. An unavailable or changed member prevents capture.",
+        )}
       </p>
       <p>
         The existing bank-source and journal snapshot bounds still apply. New
@@ -125,7 +128,9 @@ export function FinanceGroups({
       {error && <Alert>{error}</Alert>}
       {canCreate && (
         <form onSubmit={(e) => void create(e)}>
-          <label htmlFor="settlement-set">Published settlement set ID</label>
+          <label htmlFor="settlement-set">
+            {tr("Published settlement set ID")}
+          </label>
           <input
             id="settlement-set"
             value={setId}
@@ -134,14 +139,16 @@ export function FinanceGroups({
             pattern="[a-fA-F0-9-]{36}"
           />
           <button disabled={busy || !/^[a-f0-9-]{36}$/i.test(setId)}>
-            {busy ? "Capturing clearing group…" : "Capture clearing group"}
+            {busy
+              ? tr("Capturing clearing group…")
+              : tr("Capture clearing group")}
           </button>
         </form>
       )}
       {!runs.length ? (
-        <p>No clearing group has been captured for this snapshot.</p>
+        <p>{tr("No clearing group has been captured for this snapshot.")}</p>
       ) : (
-        <nav aria-label="Saved clearing groups">
+        <nav aria-label={tr("Saved clearing groups")}>
           {runs.map((r) => (
             <a
               className="case-row"
@@ -157,19 +164,31 @@ export function FinanceGroups({
               </Badge>
               <p>
                 {r.kind === "OUTGOING"
-                  ? "Outgoing payments"
-                  : "Incoming and returned payments"}{" "}
-                · {r.members.length} files · {r.providerRowCount} provider rows
+                  ? tr("Outgoing payments")
+                  : tr("Incoming and returned payments")}{" "}
+                ·{" "}
+                {tr("{files} files · {rows} provider rows", {
+                  files: r.members.length,
+                  rows: r.providerRowCount,
+                })}
               </p>
               <p>
-                {r.matchedCount} matched · {r.exceptionCount} exceptions ·{" "}
-                {r.timingCount} timing · {r.pendingCount} pending ·{" "}
-                {r.notPostedCount} without a financial effect
+                {tr(
+                  "{matched} matched · {exceptions} exceptions · {timing} timing · {pending} pending · {notPosted} without a financial effect",
+                  {
+                    matched: r.matchedCount,
+                    exceptions: r.exceptionCount,
+                    timing: r.timingCount,
+                    pending: r.pendingCount,
+                    notPosted: r.notPostedCount,
+                  },
+                )}
               </p>
               {r.coreSuspensePrincipalTotal != null && (
                 <p>
-                  Principal still in suspense:{" "}
-                  {amount(r.coreSuspensePrincipalTotal)}
+                  {tr("Principal still in suspense: {amount}", {
+                    amount: amount(r.coreSuspensePrincipalTotal),
+                  })}
                 </p>
               )}
               <small>{time(r.createdAt)}</small>
@@ -179,85 +198,107 @@ export function FinanceGroups({
       )}
       {detail && (
         <>
-          <h3>Saved clearing group {short(detail.reconciliation.id)}</h3>
+          <h3>
+            {tr("Saved clearing group {reference}", {
+              reference: short(detail.reconciliation.id),
+            })}
+          </h3>
           <dl className="evidence-details">
-            <dt>Group artifact digest</dt>
+            <dt>{tr("Group artifact digest")}</dt>
             <dd>{detail.digest}</dd>
-            <dt>Group scope</dt>
+            <dt>{tr("Group scope")}</dt>
             <dd>{detail.reconciliation.scope}</dd>
-            <dt>Provider set identity</dt>
+            <dt>{tr("Provider set identity")}</dt>
             <dd>{detail.reconciliation.setId}</dd>
-            <dt>Provider set digest</dt>
+            <dt>{tr("Provider set digest")}</dt>
             <dd>{detail.reconciliation.setDigest}</dd>
-            <dt>Period</dt>
+            <dt>{tr("Period")}</dt>
             <dd>
-              {detail.reconciliation.range.fromDate} through{" "}
-              {detail.reconciliation.range.toDate} (exclusive), UTC
+              {tr("{from} through {to} (exclusive), UTC", {
+                from: detail.reconciliation.range.fromDate,
+                to: detail.reconciliation.range.toDate,
+              })}
             </dd>
-            <dt>Common provider cutoff</dt>
+            <dt>{tr("Common provider cutoff")}</dt>
             <dd>{time(detail.reconciliation.providerCutoff)}</dd>
-            <dt>Parent report as of</dt>
+            <dt>{tr("Parent report as of")}</dt>
             <dd>{time(detail.reconciliation.reportAsOf)}</dd>
-            <dt>Native accounting as of</dt>
+            <dt>{tr("Native accounting as of")}</dt>
             <dd>{time(detail.reconciliation.coreAsOf)}</dd>
-            <dt>Workflow as of</dt>
+            <dt>{tr("Workflow as of")}</dt>
             <dd>{time(detail.reconciliation.paymentsAsOf)}</dd>
-            <dt>Native principal</dt>
+            <dt>{tr("Native principal")}</dt>
             <dd>{amount(detail.reconciliation.corePrincipalTotal)}</dd>
-            <dt>Matched principal</dt>
+            <dt>{tr("Matched principal")}</dt>
             <dd>{amount(detail.reconciliation.matchedPrincipalTotal)}</dd>
             {detail.reconciliation.kind === "OUTGOING" ? (
               <>
-                <dt>Original bank fees</dt>
+                <dt>{tr("Original bank fees")}</dt>
                 <dd>{amount(detail.reconciliation.coreBankFeeTotal)}</dd>
               </>
             ) : (
               <>
-                <dt>Allocated principal</dt>
+                <dt>{tr("Allocated principal")}</dt>
                 <dd>
                   {amount(detail.reconciliation.coreAllocatedPrincipalTotal)}
                 </dd>
-                <dt>Principal in suspense</dt>
+                <dt>{tr("Principal in suspense")}</dt>
                 <dd>
                   {amount(detail.reconciliation.coreSuspensePrincipalTotal)}
                 </dd>
               </>
             )}
           </dl>
-          <h3>Closed provider file membership</h3>
+          <h3>{tr("Closed provider file membership")}</h3>
           {detail.reconciliation.members.map((m) => (
             <article className="lineage-item" key={m.fileId}>
               <p>
-                Member file {m.fileId}: {m.rowCount} rows
+                {tr("Member file {file}: {rows} rows", {
+                  file: m.fileId,
+                  rows: m.rowCount,
+                })}
               </p>
-              <p>Sealed file digest: {m.digest}</p>
+              <p>{tr("Sealed file digest: {digest}", { digest: m.digest })}</p>
             </article>
           ))}
-          <h3>Grouped provider controls by currency</h3>
+          <h3>{tr("Grouped provider controls by currency")}</h3>
           {!detail.reconciliation.providerTotals.length ? (
-            <p>The declared files contain no provider rows.</p>
+            <p>{tr("The declared files contain no provider rows.")}</p>
           ) : (
             detail.reconciliation.providerTotals.map((t) => (
               <p key={`${t.currencyCode}:${t.currencyScale}`}>
-                {t.currencyCode} (scale {t.currencyScale}): principal{" "}
-                {t.principal} minor units; provider fee {t.providerFee} minor
-                units. Duplicate rows remain in these controls.
+                {tr(
+                  "{currency} (scale {scale}): principal {principal} minor units; provider fee {fee} minor units. Duplicate rows remain in these controls.",
+                  {
+                    currency: t.currencyCode,
+                    scale: t.currencyScale,
+                    principal: t.principal,
+                    fee: t.providerFee,
+                  },
+                )}
               </p>
             ))
           )}
-          <h3>Owned group differences</h3>
+          <h3>{tr("Owned group differences")}</h3>
           {!detail.issues.length ? (
             <p>
-              No owned group differences were recorded. Short timing grace may
-              still apply.
+              {tr(
+                "No owned group differences were recorded. Short timing grace may still apply.",
+              )}
             </p>
           ) : (
             detail.issues.map((i) => (
               <p key={i.id}>
-                Row {i.ordinal}: {i.code.replaceAll("_", " ")} ·{" "}
+                {tr("Row {n}: {code}", {
+                  n: i.ordinal,
+                  code: i.code.replaceAll("_", " "),
+                })}{" "}
+                ·{" "}
                 {i.caseId ? (
                   <a href={`#/cases/${i.caseId}`}>
-                    Open group reconciliation case {short(i.caseId)}
+                    {tr("Open group reconciliation case {reference}", {
+                      reference: short(i.caseId),
+                    })}
                   </a>
                 ) : (
                   "Case assignment pending"
@@ -265,11 +306,11 @@ export function FinanceGroups({
               </p>
             ))
           )}
-          <h3>Frozen group lineage</h3>
+          <h3>{tr("Frozen group lineage")}</h3>
           {page?.items.map((item) => (
             <article className="lineage-item" key={item.operationId}>
               <h4>
-                {item.outgoing ? "Payment" : "Credit movement"}{" "}
+                {item.outgoing ? tr("Payment") : tr("Credit movement")}{" "}
                 {item.outgoing ? (
                   <a href={`#/payments/${item.operationId}`}>
                     {short(item.operationId)}
@@ -294,21 +335,26 @@ export function FinanceGroups({
                     Principal:{" "}
                     {item.outgoing.corePrincipal
                       ? money(item.outgoing.corePrincipal)
-                      : "Unavailable"}{" "}
+                      : tr("Unavailable")}{" "}
                     · Bank fee:{" "}
                     {item.outgoing.coreBankFee
                       ? money(item.outgoing.coreBankFee)
-                      : "Unavailable"}
+                      : tr("Unavailable")}
                   </p>
                   <p>
-                    Workflow: {item.outgoing.paymentState ?? "Not captured"} ·
-                    Core outcome: {item.outgoing.coreOutcome ?? "Not captured"}
+                    Workflow: {item.outgoing.paymentState ?? tr("Not captured")}{" "}
+                    · Core outcome:{" "}
+                    {item.outgoing.coreOutcome ?? tr("Not captured")}
                   </p>
-                  <p>Journal: {item.outgoing.coreBatchId ?? "Not captured"}</p>
+                  <p>
+                    Journal: {item.outgoing.coreBatchId ?? tr("Not captured")}
+                  </p>
                   {item.outgoing.glExportIds.map((id) => (
                     <p key={id}>
                       <a href={`#/finance/${id}`}>
-                        Grouped GL export {short(id)}
+                        {tr("Grouped GL export {reference}", {
+                          reference: short(id),
+                        })}
                       </a>
                     </p>
                   ))}
@@ -317,23 +363,24 @@ export function FinanceGroups({
               {item.credit && (
                 <>
                   <p>
-                    {item.credit.kind ?? "Unverified credit kind"} · Principal:{" "}
+                    {item.credit.kind ?? tr("Unverified credit kind")} ·
+                    Principal:{" "}
                     {item.credit.principal
                       ? money(item.credit.principal)
-                      : "Unavailable"}{" "}
-                    · Workflow: {item.credit.paymentState ?? "Not captured"}
+                      : tr("Unavailable")}{" "}
+                    · Workflow: {item.credit.paymentState ?? tr("Not captured")}
                   </p>
                   <p>
                     Suspense journal:{" "}
-                    {item.credit.suspenseBatchId ?? "Not captured"}
+                    {item.credit.suspenseBatchId ?? tr("Not captured")}
                   </p>
                   <p>
                     Allocation journal:{" "}
-                    {item.credit.allocationBatchId ?? "Not captured"}
+                    {item.credit.allocationBatchId ?? tr("Not captured")}
                   </p>
                   {item.credit.originalPaymentId && (
                     <p>
-                      Original payment{" "}
+                      {tr("Original payment")}{" "}
                       <a href={`#/payments/${item.credit.originalPaymentId}`}>
                         {short(item.credit.originalPaymentId)}
                       </a>{" "}
@@ -344,14 +391,16 @@ export function FinanceGroups({
                   {item.credit.glExportIds.map((id) => (
                     <p key={id}>
                       <a href={`#/finance/${id}`}>
-                        Grouped credit GL export {short(id)}
+                        {tr("Grouped credit GL export {reference}", {
+                          reference: short(id),
+                        })}
                       </a>
                     </p>
                   ))}
                 </>
               )}
               {!item.sourceRows.length ? (
-                <p>No provider row was captured for this operation.</p>
+                <p>{tr("No provider row was captured for this operation.")}</p>
               ) : (
                 item.sourceRows.map((r, index) => {
                   const claim =
@@ -360,17 +409,30 @@ export function FinanceGroups({
                   return (
                     <div key={`${r.fileId}:${r.rowOrdinal}`}>
                       <p>
-                        Provider file {r.fileId}, row {r.rowOrdinal}, line{" "}
-                        {r.lineId}. Row digest {r.rowDigest}.
+                        {tr(
+                          "Provider file {file}, row {row}, line {line}. Row digest {digest}.",
+                          {
+                            file: r.fileId,
+                            row: r.rowOrdinal,
+                            line: r.lineId,
+                            digest: r.rowDigest,
+                          },
+                        )}
                       </p>
                       {claim && (
                         <p>
-                          Provider claim: {claim.principalMinor}{" "}
-                          {claim.currencyCode} minor units (scale{" "}
-                          {claim.currencyScale}); provider fee{" "}
-                          {claim.providerFeeMinor}; {claim.businessDate}.
-                          Evidence {claim.evidenceId} version{" "}
-                          {claim.providerVersion}.
+                          {tr(
+                            "Provider claim: {principal} {currency} minor units (scale {scale}); provider fee {fee}; {date}. Evidence {evidence} version {version}.",
+                            {
+                              principal: claim.principalMinor,
+                              currency: claim.currencyCode,
+                              scale: claim.currencyScale,
+                              fee: claim.providerFeeMinor,
+                              date: claim.businessDate,
+                              evidence: claim.evidenceId,
+                              version: claim.providerVersion,
+                            },
+                          )}
                         </p>
                       )}
                     </div>
@@ -392,14 +454,14 @@ export function FinanceGroups({
               disabled={!page?.items.length || page.items[0]?.ordinal === 1}
               onClick={() => void loadPage(0)}
             >
-              First group lineage page
+              {tr("First group lineage page")}
             </button>
             <button
               className="secondary"
               disabled={page?.nextAfter == null}
               onClick={() => void loadPage(page?.nextAfter ?? 0)}
             >
-              Next group lineage page
+              {tr("Next group lineage page")}
             </button>
           </div>
         </>

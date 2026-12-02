@@ -6,6 +6,8 @@ import {
   short,
   useSession,
   value,
+  t,
+  formattingTag,
 } from "@piggybank/web-core";
 
 /* WP-25 records workspace: statement versions, single-use retrieval, legal holds,
@@ -105,7 +107,7 @@ const tst = (minor?: string) => {
   );
 };
 const month = (day: string) =>
-  new Date(day + "T00:00:00Z").toLocaleDateString("en", {
+  new Date(day + "T00:00:00Z").toLocaleDateString(formattingTag(), {
     month: "short",
     year: "numeric",
     timeZone: "UTC",
@@ -177,8 +179,12 @@ export function RecordsView({
         readiness?: { reasons: string[] };
       };
       return r.state === "NOT_READY"
-        ? "Not ready: " + (r.readiness?.reasons ?? []).join(", ")
-        : "Statement version ready for " + month(periodStart) + ".";
+        ? t("Not ready: {reasons}", {
+            reasons: (r.readiness?.reasons ?? []).join(", "),
+          })
+        : t("Statement version ready for {month}.", {
+            month: month(periodStart),
+          });
     });
   const open = (id: string) =>
     act(async () => {
@@ -204,14 +210,19 @@ export function RecordsView({
         })
         .then(value)) as unknown as { status: string; retainUntil?: string };
       return r.status === "DISPOSED"
-        ? "Object disposed; disposal evidence retained."
-        : "Disposal restricted: " +
-            r.status
+        ? t("Object disposed; disposal evidence retained.")
+        : (() => {
+            const reason = r.status
               .replace("RESTRICTED_", "")
               .replaceAll("_", " ")
-              .toLowerCase() +
-            (r.retainUntil ? " until " + r.retainUntil : "") +
-            ".";
+              .toLowerCase();
+            return r.retainUntil
+              ? t("Disposal restricted: {reason} until {date}.", {
+                  reason,
+                  date: r.retainUntil,
+                })
+              : t("Disposal restricted: {reason}.", { reason });
+          })();
     });
   const hold = (f: FormData) =>
     act(async () => {
@@ -234,7 +245,9 @@ export function RecordsView({
               },
         })
         .then(value);
-      return "Legal hold placed. Disposal is blocked until an independent release.";
+      return t(
+        "Legal hold placed. Disposal is blocked until an independent release.",
+      );
     });
   const release = (id: string, reason: string) =>
     act(async () => {
@@ -244,7 +257,7 @@ export function RecordsView({
           body: { reason },
         })
         .then(value);
-      return "Legal hold released.";
+      return t("Legal hold released.");
     });
   const processRequest = (id: string) =>
     act(async () => {
@@ -253,25 +266,24 @@ export function RecordsView({
           params: { path: { id } },
         })
         .then(value)) as unknown as { outcome: string };
-      return (
-        "Request processed: " +
-        r.outcome.replaceAll("_", " ").toLowerCase() +
-        "."
-      );
+      return t("Request processed: {outcome}.", {
+        outcome: r.outcome.replaceAll("_", " ").toLowerCase(),
+      });
     });
   return (
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">RECORDS</p>
-          <h1>Statements, holds and retention.</h1>
+          <p className="eyebrow">{t("RECORDS")}</p>
+          <h1>{t("Statements, holds and retention.")}</h1>
           <p>
-            Immutable statement versions from native Core journals, single-use
-            retrieval and evidenced disposal.
+            {t(
+              "Immutable statement versions from native Core journals, single-use retrieval and evidenced disposal.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh records
+          {t("Refresh records")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -281,7 +293,7 @@ export function RecordsView({
         </p>
       )}
       <section className="panel">
-        <h2>Find an account</h2>
+        <h2>{t("Find an account")}</h2>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -292,11 +304,11 @@ export function RecordsView({
               .trim()
               .toLowerCase();
             if (/^[a-f0-9-]{36}$/.test(id)) location.hash = "/records/" + id;
-            else setError("Enter a full account identifier.");
+            else setError(t("Enter a full account identifier."));
           }}
         >
           <label>
-            Account identifier
+            {t("Account identifier")}
             <input
               name="account"
               defaultValue={accountId}
@@ -304,66 +316,74 @@ export function RecordsView({
               pattern="[a-fA-F0-9-]{36}"
             />
           </label>
-          <button>Open records</button>
+          <button>{t("Open records")}</button>
         </form>
       </section>
       {opened && (
-        <section className="panel" aria-label="Retrieved statement version">
+        <section
+          className="panel"
+          aria-label={t("Retrieved statement version")}
+        >
           <h2>
-            {month(opened.document.periodStart)} · version{" "}
-            {opened.document.version}
+            {t("{month} · version {version}", {
+              month: month(opened.document.periodStart),
+              version: opened.document.version,
+            })}
           </h2>
           <Badge tone={opened.supersededBy ? "attention" : "good"}>
-            {opened.supersededBy ? "Superseded" : "Current"}
+            {opened.supersededBy ? t("Superseded") : t("Current")}
           </Badge>
           <dl className="evidence-details">
-            <dt>Opening</dt>
+            <dt>{t("Opening")}</dt>
             <dd>{tst(opened.document.openingMinor)}</dd>
-            <dt>Credits / debits</dt>
+            <dt>{t("Credits / debits")}</dt>
             <dd>
               {tst(opened.document.totals.creditsMinor)} /{" "}
               {tst(opened.document.totals.debitsMinor)}
             </dd>
-            <dt>Closing</dt>
+            <dt>{t("Closing")}</dt>
             <dd>{tst(opened.document.closingMinor)}</dd>
-            <dt>Native facts / linked corrections</dt>
+            <dt>{t("Native facts / linked corrections")}</dt>
             <dd>
               {opened.document.totals.itemCount} /{" "}
               {opened.document.linkedCorrections.length}
             </dd>
-            <dt>Content digest</dt>
+            <dt>{t("Content digest")}</dt>
             <dd className="mono">{opened.contentDigest}</dd>
           </dl>
           <p>
-            This single-use workforce reference was consumed and recorded as
-            access evidence.
+            {t(
+              "This single-use workforce reference was consumed and recorded as access evidence.",
+            )}
           </p>
           <button className="secondary" onClick={() => setOpened(undefined)}>
-            Close version
+            {t("Close version")}
           </button>
         </section>
       )}
       {view && (
         <>
-          <section className="panel" aria-label="Statement periods">
-            <h2>Statement periods</h2>
+          <section className="panel" aria-label={t("Statement periods")}>
+            <h2>{t("Statement periods")}</h2>
             <p>
-              Account <span className="mono">{view.accountId}</span> · owners{" "}
-              {view.owners.map(short).join(", ") || "none"} · Core date{" "}
-              {view.asOfDate}
+              {t("Account")} <span className="mono">{view.accountId}</span> ·{" "}
+              {t("owners {owners} · Core date {date}", {
+                owners: view.owners.map(short).join(", ") || t("none"),
+                date: view.asOfDate,
+              })}
             </p>
             <div className="table-scroll">
               <table className="data-table">
                 <caption className="visually-hidden">
-                  Statement versions by month
+                  {t("Statement versions by month")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Month</th>
-                    <th scope="col">Version</th>
-                    <th scope="col">Closing</th>
-                    <th scope="col">Retention</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">{t("Month")}</th>
+                    <th scope="col">{t("Version")}</th>
+                    <th scope="col">{t("Closing")}</th>
+                    <th scope="col">{t("Retention")}</th>
+                    <th scope="col">{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -385,21 +405,24 @@ export function RecordsView({
                                 }
                               >
                                 {v.disposed
-                                  ? "Disposed"
+                                  ? t("Disposed")
                                   : v.supersededBy
-                                    ? "Superseded"
-                                    : "Current"}
+                                    ? t("Superseded")
+                                    : t("Current")}
                               </Badge>
                               {v.legalHold && (
-                                <Badge tone="attention">Legal hold</Badge>
+                                <Badge tone="attention">
+                                  {t("Legal hold")}
+                                </Badge>
                               )}
                             </td>
                             <td>{v.disposed ? "—" : tst(v.closingMinor)}</td>
                             <td>
                               {v.disposed
-                                ? "Disposed " +
-                                  (v.disposedAt ?? "").slice(0, 10)
-                                : "Until " + v.retainUntil}
+                                ? t("Disposed {date}", {
+                                    date: (v.disposedAt ?? "").slice(0, 10),
+                                  })
+                                : t("Until {date}", { date: v.retainUntil })}
                             </td>
                             <td>
                               {!v.disposed && (
@@ -407,14 +430,15 @@ export function RecordsView({
                                   className="secondary"
                                   disabled={busy}
                                   onClick={() => void open(v.id)}
-                                  aria-label={
-                                    "Retrieve " +
-                                    month(p.periodStart) +
-                                    " version " +
-                                    v.version
-                                  }
+                                  aria-label={t(
+                                    "Retrieve {month} version {version}",
+                                    {
+                                      month: month(p.periodStart),
+                                      version: v.version,
+                                    },
+                                  )}
                                 >
-                                  Retrieve
+                                  {t("Retrieve")}
                                 </button>
                               )}
                               {!v.disposed && can("records.manage") && (
@@ -433,7 +457,7 @@ export function RecordsView({
                                   }}
                                 >
                                   <label>
-                                    Disposal reason
+                                    {t("Disposal reason")}
                                     <input
                                       name="reason"
                                       required
@@ -442,7 +466,7 @@ export function RecordsView({
                                     />
                                   </label>
                                   <button className="secondary" disabled={busy}>
-                                    Request disposal
+                                    {t("Request disposal")}
                                   </button>
                                 </form>
                               )}
@@ -458,20 +482,21 @@ export function RecordsView({
                               <td>{month(p.periodStart)}</td>
                               <td colSpan={3}>
                                 {p.readiness.ready
-                                  ? "No version yet"
-                                  : "Not ready: " +
-                                    p.readiness.reasons.join(", ")}
+                                  ? t("No version yet")
+                                  : t("Not ready: {reasons}", {
+                                      reasons: p.readiness.reasons.join(", "),
+                                    })}
                               </td>
                               <td>
                                 {p.readiness.ready && (
                                   <button
                                     disabled={busy}
                                     onClick={() => void generate(p.periodStart)}
-                                    aria-label={
-                                      "Generate " + month(p.periodStart)
-                                    }
+                                    aria-label={t("Generate {month}", {
+                                      month: month(p.periodStart),
+                                    })}
                                   >
-                                    Generate
+                                    {t("Generate")}
                                   </button>
                                 )}
                               </td>
@@ -483,8 +508,8 @@ export function RecordsView({
             </div>
           </section>
           <div className="queue-layout">
-            <section className="panel" aria-label="Legal holds">
-              <h2>Legal holds</h2>
+            <section className="panel" aria-label={t("Legal holds")}>
+              <h2>{t("Legal holds")}</h2>
               {can("records.manage") && (
                 <form
                   className="stack-form"
@@ -495,18 +520,20 @@ export function RecordsView({
                   }}
                 >
                   <label>
-                    Scope
+                    {t("Scope")}
                     <select name="person" defaultValue="">
-                      <option value="">This account</option>
+                      <option value="">{t("This account")}</option>
                       {view.owners.map((o) => (
                         <option key={o} value={o}>
-                          Owner {short(o)} (all accounts)
+                          {t("Owner {person} (all accounts)", {
+                            person: short(o),
+                          })}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
-                    Reason
+                    {t("Reason")}
                     <input
                       name="reason"
                       required
@@ -515,14 +542,14 @@ export function RecordsView({
                     />
                   </label>
                   <label>
-                    Case or matter reference
+                    {t("Case or matter reference")}
                     <input name="reference" required maxLength={64} />
                   </label>
-                  <button disabled={busy}>Place legal hold</button>
+                  <button disabled={busy}>{t("Place legal hold")}</button>
                 </form>
               )}
               {!view.legalHolds.length && (
-                <p>No legal holds for this account or its owners.</p>
+                <p>{t("No legal holds for this account or its owners.")}</p>
               )}
               {view.legalHolds.map((h) => (
                 <article className="case-row" key={h.id}>
@@ -530,21 +557,27 @@ export function RecordsView({
                     <strong>
                       {h.reference} ·{" "}
                       {h.scope === "ACCOUNT"
-                        ? "Account"
-                        : "Owner " + short(h.personId ?? "")}
+                        ? t("Account")
+                        : t("Owner {person}", {
+                            person: short(h.personId ?? ""),
+                          })}
                     </strong>
                     <Badge tone={h.active ? "attention" : "neutral"}>
-                      {h.active ? "Active" : "Released"}
+                      {h.active ? t("Active") : t("Released")}
                     </Badge>
                   </div>
                   <p>{h.reason}</p>
                   <small>
-                    Placed {h.placedAt.slice(0, 16)} by {short(h.placedBy)}
+                    {t("Placed {time} by {person}", {
+                      time: h.placedAt.slice(0, 16),
+                      person: short(h.placedBy),
+                    })}
                     {h.releasedAt
-                      ? " · released " +
-                        h.releasedAt.slice(0, 16) +
-                        ": " +
-                        h.releaseReason
+                      ? " · " +
+                        t("released {time}: {reason}", {
+                          time: h.releasedAt.slice(0, 16),
+                          reason: h.releaseReason,
+                        })
                       : ""}
                   </small>
                   {h.active && can("records.approve") && (
@@ -559,7 +592,7 @@ export function RecordsView({
                       }}
                     >
                       <label>
-                        Release reason
+                        {t("Release reason")}
                         <input
                           name="reason"
                           required
@@ -568,27 +601,27 @@ export function RecordsView({
                         />
                       </label>
                       <button className="secondary" disabled={busy}>
-                        Release hold
+                        {t("Release hold")}
                       </button>
                     </form>
                   )}
                 </article>
               ))}
-              <p>The person who placed a hold cannot release it.</p>
+              <p>{t("The person who placed a hold cannot release it.")}</p>
             </section>
-            <section className="panel" aria-label="Access evidence">
-              <h2>Access evidence</h2>
+            <section className="panel" aria-label={t("Access evidence")}>
+              <h2>{t("Access evidence")}</h2>
               <div className="table-scroll">
                 <table className="data-table">
                   <caption className="visually-hidden">
-                    Latest 50 document access records
+                    {t("Latest 50 document access records")}
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">When (UTC)</th>
-                      <th scope="col">Action</th>
-                      <th scope="col">Outcome</th>
-                      <th scope="col">Reason</th>
+                      <th scope="col">{t("When (UTC)")}</th>
+                      <th scope="col">{t("Action")}</th>
+                      <th scope="col">{t("Outcome")}</th>
+                      <th scope="col">{t("Reason")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -610,18 +643,22 @@ export function RecordsView({
         </>
       )}
       {queue && (
-        <section className="panel" aria-label="Data requests">
-          <h2>Data-subject requests</h2>
+        <section className="panel" aria-label={t("Data requests")}>
+          <h2>{t("Data-subject requests")}</h2>
           <p>
-            Outcomes are evaluated per record under the assigned retention
-            policy and current legal holds.
+            {t(
+              "Outcomes are evaluated per record under the assigned retention policy and current legal holds.",
+            )}
           </p>
-          {!queue.length && <p>No data requests.</p>}
+          {!queue.length && <p>{t("No data requests.")}</p>}
           {queue.map((r) => (
             <article className="case-row" key={r.id}>
               <div>
                 <strong>
-                  {r.kind} · person {short(r.personId)}
+                  {t("{kind} · person {person}", {
+                    kind: r.kind,
+                    person: short(r.personId),
+                  })}
                 </strong>
                 <Badge tone={r.state === "COMPLETED" ? "good" : "attention"}>
                   {r.state === "COMPLETED"
@@ -629,10 +666,10 @@ export function RecordsView({
                     : "SUBMITTED"}
                 </Badge>
                 {r.personLegalHold && (
-                  <Badge tone="attention">Legal hold</Badge>
+                  <Badge tone="attention">{t("Legal hold")}</Badge>
                 )}
               </div>
-              <p>{r.detail || "No details provided."}</p>
+              <p>{r.detail || t("No details provided.")}</p>
               {r.items && (
                 <ul className="plain-list">
                   {r.items.map((i, n) => (
@@ -645,13 +682,15 @@ export function RecordsView({
                   ))}
                 </ul>
               )}
-              <small>Submitted {r.submittedAt.slice(0, 16)}</small>
+              <small>
+                {t("Submitted {time}", { time: r.submittedAt.slice(0, 16) })}
+              </small>
               {r.state === "SUBMITTED" && can("records.manage") && (
                 <button
                   disabled={busy}
                   onClick={() => void processRequest(r.id)}
                 >
-                  Process request
+                  {t("Process request")}
                 </button>
               )}
             </article>

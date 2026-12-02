@@ -614,7 +614,7 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
       </label>
       <div className="ui-two">
         <label>
-          Target amount (TST)
+          {tr("Target amount (TST)")}
           <input
             name="target"
             inputMode="decimal"
@@ -663,7 +663,7 @@ function VaultPhoto({ vault: v }: { vault: Vault }) {
   return (
     <div className="ui-form">
       <label>
-        Goal photo (PNG or JPEG, up to 32 KiB)
+        {tr("Goal photo (PNG or JPEG, up to 32 KiB)")}
         <input
           type="file"
           accept="image/png,image/jpeg"
@@ -743,7 +743,7 @@ function VaultTransfer({ vault: v }: { vault: Vault }) {
       </label>
       <AccountSelect />
       <label>
-        Amount (TST)
+        {tr("Amount (TST)")}
         <input name="amount" inputMode="decimal" required />
       </label>
       {v.locked && direction !== "VAULT_DEPOSIT" && (
@@ -877,7 +877,7 @@ function Roundups() {
           </select>
         </label>
         <label>
-          Weekly cap (TST)
+          {tr("Weekly cap (TST)")}
           <input
             name="cap"
             inputMode="decimal"
@@ -1013,11 +1013,11 @@ function SaveRules() {
             </select>
           </label>
           <label>
-            Save per purchase (TST)
+            {tr("Save per purchase (TST)")}
             <input name="amount" inputMode="decimal" required />
           </label>
           <label>
-            Weekly cap (TST)
+            {tr("Weekly cap (TST)")}
             <input name="cap" inputMode="decimal" required />
           </label>
         </div>
@@ -1077,7 +1077,7 @@ function SplitExpense({ movement: a }: { movement: Activity }) {
       })}
     >
       <label>
-        Receiving references (comma separated, up to 9)
+        {tr("Receiving references (comma separated, up to 9)")}
         <input name="references" list="favorite-references" required />
       </label>
       <FavoriteOptions />
@@ -1299,11 +1299,11 @@ export function Spend({ route }: { route: string }) {
                 </select>
               </label>
               <label>
-                Monthly limit (TST)
+                {tr("Monthly limit (TST)")}
                 <input name="limit" inputMode="decimal" required />
               </label>
               <label>
-                Alert threshold (%)
+                {tr("Alert threshold (%)")}
                 <input
                   name="threshold"
                   type="number"
@@ -1396,7 +1396,7 @@ export function Spend({ route }: { route: string }) {
                 <input name="merchant" maxLength={64} required />
               </label>
               <label>
-                Amount (TST)
+                {tr("Amount (TST)")}
                 <input name="amount" inputMode="decimal" required />
               </label>
               <label>
@@ -1512,7 +1512,7 @@ function ActivityDetail({
               <input name="note" maxLength={240} defaultValue={a.note} />
             </label>
             <label>
-              Attach a receipt (PNG, JPEG or PDF, up to 32 KiB)
+              {tr("Attach a receipt (PNG, JPEG or PDF, up to 32 KiB)")}
               <input
                 type="file"
                 accept="image/png,image/jpeg,application/pdf"
@@ -1678,7 +1678,7 @@ export function Wallet() {
                       .catch(() => {})
                   }
                 />
-                ATM preference (no real ATM adapter)
+                {tr("ATM preference (no real ATM adapter)")}
               </label>
             </>
           ) : (
@@ -1732,7 +1732,7 @@ export function Wallet() {
               </select>
             </label>
             <label>
-              Purchase amount (TST)
+              {tr("Purchase amount (TST)")}
               <input name="amount" inputMode="decimal" required />
             </label>
             <p className="ui-caption">
@@ -1790,7 +1790,7 @@ export function Wallet() {
                   >
                     <AccountSelect />
                     <label>
-                      Add test money (TST)
+                      {tr("Add test money (TST)")}
                       <input name="amount" inputMode="decimal" required />
                     </label>
                     <button className="secondary" disabled={c.busy}>
@@ -2113,11 +2113,11 @@ export function Preferences() {
             <AccountSelect />
             <div className="ui-two">
               <label>
-                From (inclusive)
+                {tr("From (inclusive)")}
                 <input name="from" type="date" required />
               </label>
               <label>
-                To (exclusive)
+                {tr("To (exclusive)")}
                 <input name="to" type="date" required />
               </label>
             </div>
@@ -2380,7 +2380,7 @@ export function MoneyRequests() {
           <FavoriteOptions />
           <div className="ui-two">
             <label>
-              Their share (TST)
+              {tr("Their share (TST)")}
               <input name="amount" inputMode="decimal" required />
             </label>
             <label>

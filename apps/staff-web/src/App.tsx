@@ -10,6 +10,8 @@ import {
   useSession,
   value,
   type Schema,
+  t,
+  LanguageSwitcher,
 } from "@piggybank/web-core";
 import { RailsView } from "./Rails";
 import { PaymentsView } from "./Payments";
@@ -40,21 +42,21 @@ export function Root() {
   if (loading)
     return (
       <main className="center">
-        <Busy label="Opening workforce session…" />
+        <Busy label={t("Opening workforce session…")} />
       </main>
     );
   if (problem)
     return (
       <main className="center">
         <Alert>{problem}</Alert>
-        <button onClick={() => void refresh()}>Retry session</button>
+        <button onClick={() => void refresh()}>{t("Retry session")}</button>
       </main>
     );
   // Server-rendered pages (P4) show the route-independent signed-in shell until hydration completes.
   if (identity && !hydrated)
     return (
       <main className="center" data-testid="signed-in-shell">
-        <Busy label="Opening your workbench…" />
+        <Busy label={t("Opening your workbench…")} />
       </main>
     );
   if (!identity)
@@ -62,22 +64,26 @@ export function Root() {
       <main className="staff-welcome">
         <div className="wordmark">
           p<span>piggybank</span>
-          <small>OPERATIONS</small>
+          <small>{t("OPERATIONS")}</small>
+          <LanguageSwitcher />
         </div>
-        <Badge>Workforce access</Badge>
+        <Badge>{t("Workforce access")}</Badge>
         <h1>
-          Clear decisions.
+          {t("Clear decisions.")}
           <br />
-          Accountable actions.
+          {t("Accountable actions.")}
         </h1>
         <p>
-          Review the evidence, preserve the context and keep every decision
-          traceable.
+          {t(
+            "Review the evidence, preserve the context and keep every decision traceable.",
+          )}
         </p>
         <a className="sign-in" href="/auth/workforce/login">
-          Sign in to operations <Icon name="arrow" />
+          {t("Sign in to operations")} <Icon name="arrow" />
         </a>
-        <footer>Synthetic local environment · TST has no monetary value</footer>
+        <footer>
+          {t("Synthetic local environment · TST has no monetary value")}
+        </footer>
       </main>
     );
   return <Workbench key={identity.actor.issuer + identity.actor.subject} />;
@@ -118,17 +124,17 @@ function Workbench() {
           document.getElementById("main")?.focus();
         }}
       >
-        Skip to main content
+        {t("Skip to main content")}
       </a>
       <aside className="staff-sidebar">
         <a className="wordmark" href="#/cases">
           p
           <span>
-            piggybank<small>OPERATIONS</small>
+            piggybank<small>{t("OPERATIONS")}</small>
           </span>
         </a>
-        <p className="eyebrow">WORKSPACE</p>
-        <nav aria-label="Operations navigation">
+        <p className="eyebrow">{t("WORKSPACE")}</p>
+        <nav aria-label={t("Operations navigation")}>
           {[
             ["/cases", "Review queues", "applications", can("case.")],
             [
@@ -239,63 +245,65 @@ function Workbench() {
         </nav>
         <div className="sidebar-note">
           <Icon name="shield" />
-          <strong>Every action has a source.</strong>
+          <strong>{t("Every action has a source.")}</strong>
           <p>
-            Use current evidence and an independent approver for controlled
-            decisions.
+            {t(
+              "Use current evidence and an independent approver for controlled decisions.",
+            )}
           </p>
         </div>
-        <span className="synthetic">SYNTHETIC · LOCAL</span>
+        <span className="synthetic">{t("SYNTHETIC · LOCAL")}</span>
       </aside>
       <div className="staff-content">
         <header>
           <span>
-            Operations <span aria-hidden="true">/</span>{" "}
+            {t("Operations")} <span aria-hidden="true">/</span>{" "}
             <strong>
               {route.startsWith("/configuration")
-                ? "Products & pricing"
+                ? t("Products & pricing")
                 : route === "/roles"
-                  ? "Access register"
+                  ? t("Access register")
                   : route.startsWith("/rails")
-                    ? "Rail controls"
+                    ? t("Rail controls")
                     : route.startsWith("/finance")
-                      ? "Finance & GL"
+                      ? t("Finance & GL")
                       : route.startsWith("/payments")
-                        ? "Payment inquiry"
+                        ? t("Payment inquiry")
                         : route.startsWith("/records")
-                          ? "Records & retention"
+                          ? t("Records & retention")
                           : route.startsWith("/operations")
-                            ? "Operations monitor"
+                            ? t("Operations monitor")
                             : route.startsWith("/security")
-                              ? "Security"
+                              ? t("Security")
                               : route.startsWith("/partners")
-                                ? "Partners & consent"
+                                ? t("Partners & consent")
                                 : route.startsWith("/assisted")
-                                  ? "Assisted service"
+                                  ? t("Assisted service")
                                   : route.startsWith("/atm")
-                                    ? "ATM channel"
+                                    ? t("ATM channel")
                                     : route.startsWith("/batch")
-                                      ? "Batch rail"
+                                      ? t("Batch rail")
                                       : route.startsWith("/analytics")
-                                        ? "Governed warehouse"
+                                        ? t("Governed warehouse")
                                         : route.startsWith("/audiences")
-                                          ? "Audiences & journeys"
+                                          ? t("Audiences & journeys")
                                           : route.startsWith("/routing")
-                                            ? "Payment routing"
+                                            ? t("Payment routing")
                                             : route.startsWith("/liquidity")
-                                              ? "Liquidity forecast"
+                                              ? t("Liquidity forecast")
                                               : route.startsWith("/outcomes")
-                                                ? "Outcome KPIs"
-                                                : "Review queues"}
+                                                ? t("Outcome KPIs")
+                                                : t("Review queues")}
             </strong>
           </span>
           <div>
-            <Badge>Workforce</Badge>
+            <LanguageSwitcher />
+            <Badge>{t("Workforce")}</Badge>
             <button
               className="secondary"
               onClick={() => void logout().catch((e) => setError(message(e)))}
             >
-              Sign out
+              {t("Sign out")}
             </button>
           </div>
         </header>
@@ -445,8 +453,12 @@ function Workbench() {
           )}
         </main>
         <footer>
-          Current server authority applies to every action.
-          <span>{access ? "Person " + short(access.personId) : ""}</span>
+          {t("Current server authority applies to every action.")}
+          <span>
+            {access
+              ? t("Person {reference}", { reference: short(access.personId) })
+              : ""}
+          </span>
         </footer>
       </div>
     </div>

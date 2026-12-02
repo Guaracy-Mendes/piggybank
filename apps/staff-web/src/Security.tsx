@@ -6,6 +6,7 @@ import {
   short,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-28 security workspace: staff-assisted recovery with independent approval, access recertification and the
@@ -105,15 +106,16 @@ export function SecurityView() {
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">SECURITY</p>
-          <h1>Recovery, access reviews and findings.</h1>
+          <p className="eyebrow">{t("SECURITY")}</p>
+          <h1>{t("Recovery, access reviews and findings.")}</h1>
           <p>
-            Ownership verification, independent decisions and attributable
-            evidence.
+            {t(
+              "Ownership verification, independent decisions and attributable evidence.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh security
+          {t("Refresh security")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -123,8 +125,8 @@ export function SecurityView() {
         </p>
       )}
       {recoveries && (
-        <section className="panel" aria-label="Account recovery">
-          <h2>Account recovery</h2>
+        <section className="panel" aria-label={t("Account recovery")}>
+          <h2>{t("Account recovery")}</h2>
           <form
             className="stack-form"
             onSubmit={(e) => {
@@ -142,48 +144,51 @@ export function SecurityView() {
                   true,
                 );
                 return r.state === "PENDING_APPROVAL"
-                  ? "Recovery needs independent security approval."
-                  : "Recovery executed: every session was revoked.";
+                  ? t("Recovery needs independent security approval.")
+                  : t("Recovery executed: every session was revoked.");
               });
             }}
           >
             <label>
-              Customer person identifier
+              {t("Customer person identifier")}
               <input name="person" required pattern="[a-fA-F0-9-]{36}" />
             </label>
             <label>
-              Recovery
+              {t("Recovery")}
               <select name="kind" defaultValue="LOST_DEVICE">
                 <option value="LOST_DEVICE">
-                  Lost device: sign out every session
+                  {t("Lost device: sign out every session")}
                 </option>
                 <option value="CREDENTIAL_RESET">
-                  Credential reset: new password at next sign-in
+                  {t("Credential reset: new password at next sign-in")}
                 </option>
               </select>
             </label>
             <label>
-              Ownership verification
+              {t("Ownership verification")}
               <select name="verification" defaultValue="VERIFIED_CONTACT">
                 <option value="VERIFIED_CONTACT">
-                  Verified contact confirmed
+                  {t("Verified contact confirmed")}
                 </option>
                 <option value="VERIFIED_EVIDENCE_REVIEW">
-                  Evidence reviewed
+                  {t("Evidence reviewed")}
                 </option>
               </select>
             </label>
             <label>
-              Recovery reason
+              {t("Recovery reason")}
               <input name="reason" required minLength={3} maxLength={500} />
             </label>
-            <button disabled={busy}>Request recovery</button>
+            <button disabled={busy}>{t("Request recovery")}</button>
           </form>
           {recoveries.map((r) => (
             <article className="case-row" key={r.id}>
               <div>
                 <strong>
-                  {words(r.kind)} · person {short(r.personId)}
+                  {t("{kind} · person {person}", {
+                    kind: words(r.kind),
+                    person: short(r.personId),
+                  })}
                 </strong>
                 <Badge
                   tone={
@@ -197,7 +202,7 @@ export function SecurityView() {
                   {words(r.state)}
                 </Badge>
                 {r.risk.level === "HIGH" && (
-                  <Badge tone="danger">High risk</Badge>
+                  <Badge tone="danger">{t("High risk")}</Badge>
                 )}
               </div>
               <p>
@@ -226,13 +231,15 @@ export function SecurityView() {
                         { approve, reason: String(f.get("reason")) },
                       );
                       return d.state === "EXECUTED"
-                        ? "Approved and executed."
-                        : "Recovery " + words(String(d.state)) + ".";
+                        ? t("Approved and executed.")
+                        : t("Recovery {state}.", {
+                            state: words(String(d.state)),
+                          });
                     });
                   }}
                 >
                   <label>
-                    Decision reason
+                    {t("Decision reason")}
                     <input
                       name="reason"
                       required
@@ -241,7 +248,7 @@ export function SecurityView() {
                     />
                   </label>
                   <button name="decision" value="approve" disabled={busy}>
-                    Approve recovery
+                    {t("Approve recovery")}
                   </button>
                   <button
                     className="secondary"
@@ -249,7 +256,7 @@ export function SecurityView() {
                     value="reject"
                     disabled={busy}
                   >
-                    Reject recovery
+                    {t("Reject recovery")}
                   </button>
                 </form>
               )}
@@ -258,8 +265,8 @@ export function SecurityView() {
         </section>
       )}
       {review !== undefined && (
-        <section className="panel" aria-label="Access recertification">
-          <h2>Access recertification</h2>
+        <section className="panel" aria-label={t("Access recertification")}>
+          <h2>{t("Access recertification")}</h2>
           {!review || review.closedAt ? (
             <button
               disabled={busy}
@@ -267,32 +274,35 @@ export function SecurityView() {
                 void act(
                   async () => (
                     await post("/api/v1/staff/security/access-review"),
-                    "Access review opened."
+                    t("Access review opened.")
                   ),
                 )
               }
             >
-              Open access review
+              {t("Open access review")}
             </button>
           ) : null}
           {review && (
             <>
               <p>
-                Review opened {review.openedAt.slice(0, 16)}
+                {t("Review opened {time}", {
+                  time: review.openedAt.slice(0, 16),
+                })}
+                {" · "}
                 {review.closedAt
-                  ? " · closed " + review.closedAt.slice(0, 16)
-                  : " · in progress"}
+                  ? t("closed {time}", { time: review.closedAt.slice(0, 16) })
+                  : t("in progress")}
               </p>
               <div className="table-scroll">
                 <table className="data-table">
                   <caption className="visually-hidden">
-                    Role grants under review
+                    {t("Role grants under review")}
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Role</th>
-                      <th scope="col">Person</th>
-                      <th scope="col">Decision</th>
+                      <th scope="col">{t("Role")}</th>
+                      <th scope="col">{t("Person")}</th>
+                      <th scope="col">{t("Decision")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -315,7 +325,10 @@ export function SecurityView() {
                               <button
                                 className="secondary"
                                 disabled={busy}
-                                aria-label={`Keep ${words(i.role)} for ${short(i.personId)}`}
+                                aria-label={t("Keep {role} for {person}", {
+                                  role: words(i.role),
+                                  person: short(i.personId),
+                                })}
                                 onClick={() =>
                                   void act(
                                     async () => (
@@ -328,17 +341,20 @@ export function SecurityView() {
                                             "Still required for current duties",
                                         },
                                       ),
-                                      "Access kept."
+                                      t("Access kept.")
                                     ),
                                   )
                                 }
                               >
-                                Keep
+                                {t("Keep")}
                               </button>
                               <button
                                 className="secondary"
                                 disabled={busy}
-                                aria-label={`Revoke ${words(i.role)} for ${short(i.personId)}`}
+                                aria-label={t("Revoke {role} for {person}", {
+                                  role: words(i.role),
+                                  person: short(i.personId),
+                                })}
                                 onClick={() =>
                                   void act(
                                     async () => (
@@ -350,12 +366,12 @@ export function SecurityView() {
                                           reason: "No longer required",
                                         },
                                       ),
-                                      "Access revoked."
+                                      t("Access revoked.")
                                     ),
                                   )
                                 }
                               >
-                                Revoke
+                                {t("Revoke")}
                               </button>
                             </span>
                           )}
@@ -370,8 +386,8 @@ export function SecurityView() {
         </section>
       )}
       {findings && (
-        <section className="panel" aria-label="Security findings">
-          <h2>Security findings</h2>
+        <section className="panel" aria-label={t("Security findings")}>
+          <h2>{t("Security findings")}</h2>
           <p>
             Release-blocking open findings:{" "}
             <strong>{findings.releaseBlocking}</strong>. High and critical
@@ -392,20 +408,20 @@ export function SecurityView() {
                   description: String(f.get("description")),
                 });
                 form.reset();
-                return "Finding recorded.";
+                return t("Finding recorded.");
               });
             }}
           >
             <label>
-              Reference (SF-000)
+              {t("Reference (SF-000)")}
               <input name="reference" required pattern="SF-[0-9]{3,6}" />
             </label>
             <label>
-              Finding title
+              {t("Finding title")}
               <input name="title" required minLength={3} maxLength={200} />
             </label>
             <label>
-              Severity
+              {t("Severity")}
               <select name="severity" defaultValue="MEDIUM">
                 {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((x) => (
                   <option key={x} value={x}>
@@ -415,11 +431,11 @@ export function SecurityView() {
               </select>
             </label>
             <label>
-              Area
+              {t("Area")}
               <input name="area" required minLength={2} maxLength={80} />
             </label>
             <label>
-              Description
+              {t("Description")}
               <input
                 name="description"
                 required
@@ -427,7 +443,7 @@ export function SecurityView() {
                 maxLength={2000}
               />
             </label>
-            <button disabled={busy}>Record finding</button>
+            <button disabled={busy}>{t("Record finding")}</button>
           </form>
           {findings.findings.map((x) => (
             <article className="case-row" key={x.id}>
@@ -467,21 +483,25 @@ export function SecurityView() {
                             String(f.get("evidence") || "") || undefined,
                         },
                       );
-                      return "Finding disposed.";
+                      return t("Finding disposed.");
                     });
                   }}
                 >
                   <label>
-                    Outcome for {x.reference}
+                    {t("Outcome for {reference}", { reference: x.reference })}
                     <select name="status" defaultValue="RESOLVED">
-                      <option value="RESOLVED">Resolved</option>
+                      <option value="RESOLVED">{t("Resolved")}</option>
                       {!["HIGH", "CRITICAL"].includes(x.severity) && (
-                        <option value="ACCEPTED_RISK">Accepted risk</option>
+                        <option value="ACCEPTED_RISK">
+                          {t("Accepted risk")}
+                        </option>
                       )}
                     </select>
                   </label>
                   <label>
-                    Disposition for {x.reference}
+                    {t("Disposition for {reference}", {
+                      reference: x.reference,
+                    })}
                     <input
                       name="disposition"
                       required
@@ -490,11 +510,13 @@ export function SecurityView() {
                     />
                   </label>
                   <label>
-                    Evidence reference for {x.reference}
+                    {t("Evidence reference for {reference}", {
+                      reference: x.reference,
+                    })}
                     <input name="evidence" maxLength={200} />
                   </label>
                   <button className="secondary" disabled={busy}>
-                    Record disposition
+                    {t("Record disposition")}
                   </button>
                 </form>
               )}

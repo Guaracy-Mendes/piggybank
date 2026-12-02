@@ -314,7 +314,7 @@ export function PaymentsView({
             </select>
           </label>
           <label className="wide">
-            Payment code (text from a scanned QR, optional)
+            {t("Payment code (text from a scanned QR, optional)")}
             <span className="code-row">
               <input
                 name="code"

@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-33 partner registry (maker/checker), customer consents and authenticated callback deliveries.
@@ -90,9 +91,9 @@ export function PartnersView() {
     <section aria-labelledby="partners-heading">
       <h1 id="partners-heading">Partners & consent</h1>
       <p className="muted">
-        Registered partner applications act only for customers who consented,
-        within the scopes and accounts they chose. Partners can draft payments
-        but never approve them.
+        {t(
+          "Registered partner applications act only for customers who consented, within the scopes and accounts they chose. Partners can draft payments but never approve them.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -102,37 +103,45 @@ export function PartnersView() {
       )}
       {secret && (
         <div className="card" role="status">
-          <strong>Callback signing secret for {secret.clientId}</strong>
+          <strong>
+            {t("Callback signing secret for {client}", {
+              client: secret.clientId,
+            })}
+          </strong>
           <p>
             Shown once. Hand it to the partner out of band; it is stored sealed
             and cannot be displayed again.
           </p>
           <code data-testid="callback-secret">{secret.value}</code>
           <button className="secondary" onClick={() => setSecret(null)}>
-            I have recorded it
+            {t("I have recorded it")}
           </button>
         </div>
       )}
       <Propose
         proposed={(clientId, value) => {
           if (value) setSecret({ clientId, value });
-          done(`${clientId} proposed. A second person must approve it.`);
+          done(
+            t("{client} proposed. A second person must approve it.", {
+              client: clientId,
+            }),
+          );
         }}
         failed={setError}
       />
-      <h2>Registered clients</h2>
+      <h2>{t("Registered clients")}</h2>
       {!view ? null : view.clients.length === 0 ? (
-        <p className="muted">No partner clients yet.</p>
+        <p className="muted">{t("No partner clients yet.")}</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Client</th>
-              <th>Scopes</th>
-              <th>Quota</th>
-              <th>State</th>
-              <th>Consents</th>
-              <th>Decision</th>
+              <th>{t("Client")}</th>
+              <th>{t("Scopes")}</th>
+              <th>{t("Quota")}</th>
+              <th>{t("State")}</th>
+              <th>{t("Consents")}</th>
+              <th>{t("Decision")}</th>
             </tr>
           </thead>
           <tbody>
@@ -159,18 +168,18 @@ export function PartnersView() {
           </tbody>
         </table>
       )}
-      <h2>Recent consents</h2>
+      <h2>{t("Recent consents")}</h2>
       {!view ? null : view.consents.length === 0 ? (
-        <p className="muted">No consents yet.</p>
+        <p className="muted">{t("No consents yet.")}</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Partner</th>
-              <th>Customer</th>
-              <th>Scopes</th>
-              <th>Accounts</th>
-              <th>State</th>
+              <th>{t("Partner")}</th>
+              <th>{t("Customer")}</th>
+              <th>{t("Scopes")}</th>
+              <th>{t("Accounts")}</th>
+              <th>{t("State")}</th>
               <th />
             </tr>
           </thead>
@@ -178,7 +187,9 @@ export function PartnersView() {
             {view.consents.map((k) => (
               <tr key={k.id}>
                 <td>{k.partnerName}</td>
-                <td>{k.personId ? short(k.personId) : "Not yet authorized"}</td>
+                <td>
+                  {k.personId ? short(k.personId) : t("Not yet authorized")}
+                </td>
                 <td>{k.scopes.join(", ")}</td>
                 <td>{k.accountIds.map(short).join(", ")}</td>
                 <td>
@@ -202,13 +213,15 @@ export function PartnersView() {
                           .then(value)
                           .then(() =>
                             done(
-                              "Consent revoked. The partner's next call fails.",
+                              t(
+                                "Consent revoked. The partner's next call fails.",
+                              ),
                             ),
                           )
                           .catch((e) => setError(message(e)))
                       }
                     >
-                      Revoke
+                      {t("Revoke")}
                     </button>
                   )}
                 </td>
@@ -217,19 +230,19 @@ export function PartnersView() {
           </tbody>
         </table>
       )}
-      <h2>Callback deliveries</h2>
+      <h2>{t("Callback deliveries")}</h2>
       {!view ? null : view.callbacks.length === 0 ? (
-        <p className="muted">No callbacks yet.</p>
+        <p className="muted">{t("No callbacks yet.")}</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Client</th>
-              <th>Event</th>
-              <th>State</th>
-              <th>Attempts</th>
-              <th>Last status</th>
-              <th>Created</th>
+              <th>{t("Client")}</th>
+              <th>{t("Event")}</th>
+              <th>{t("State")}</th>
+              <th>{t("Attempts")}</th>
+              <th>{t("Last status")}</th>
+              <th>{t("Created")}</th>
             </tr>
           </thead>
           <tbody>
@@ -305,13 +318,13 @@ function Propose({
         void submit();
       }}
     >
-      <h2>Propose a partner client</h2>
+      <h2>{t("Propose a partner client")}</h2>
       <p className="muted">
         Security administrators propose; a different security administrator or
         approver decides. The client must already exist at the partner issuer.
       </p>
       <label>
-        Client ID
+        {t("Client ID")}
         <input
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
@@ -320,7 +333,7 @@ function Propose({
         />
       </label>
       <label>
-        Display name
+        {t("Display name")}
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -330,7 +343,7 @@ function Propose({
         />
       </label>
       <fieldset>
-        <legend>Allowed scopes</legend>
+        <legend>{t("Allowed scopes")}</legend>
         <label className="check">
           <input
             type="checkbox"
@@ -349,7 +362,7 @@ function Propose({
         </label>
       </fieldset>
       <label>
-        Quota per minute
+        {t("Quota per minute")}
         <input
           type="number"
           min={1}
@@ -360,14 +373,14 @@ function Propose({
         />
       </label>
       <label>
-        Callback URL (loopback only, optional)
+        {t("Callback URL (loopback only, optional)")}
         <input
           value={callback}
           onChange={(e) => setCallback(e.target.value)}
           placeholder="http://127.0.0.1:4390/hooks"
         />
       </label>
-      <button disabled={busy || (!read && !pay)}>Propose client</button>
+      <button disabled={busy || (!read && !pay)}>{t("Propose client")}</button>
     </form>
   );
 }
@@ -404,7 +417,12 @@ function Decide({
         })
         .then(value);
       setReason("");
-      done(`${partner.clientId}: ${decision.toLowerCase()} recorded.`);
+      done(
+        t("{client}: {decision} recorded.", {
+          client: partner.clientId,
+          decision: decision.toLowerCase(),
+        }),
+      );
     } catch (e) {
       failed(message(e));
     }
@@ -412,12 +430,12 @@ function Decide({
   return (
     <div className="row">
       <label className="visually-hidden" htmlFor={"reason-" + partner.id}>
-        Reason for {partner.clientId}
+        {t("Reason for {client}", { client: partner.clientId })}
       </label>
       <input
         id={"reason-" + partner.id}
         value={reason}
-        placeholder="Reason"
+        placeholder={t("Reason")}
         onChange={(e) => setReason(e.target.value)}
       />
       {options.map((o) => (

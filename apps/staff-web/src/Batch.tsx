@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-36 synthetic batch rail: supplement, outbound files and entries; operators can close the window early. */
@@ -59,8 +60,10 @@ export function BatchView() {
         .then(value)) as unknown as { file: { entryCount: number } | null };
       setNotice(
         r.file
-          ? `Window closed: ${r.file.entryCount} entries sealed into a file.`
-          : "Nothing was queued.",
+          ? t("Window closed: {count} entries sealed into a file.", {
+              count: r.file.entryCount,
+            })
+          : t("Nothing was queued."),
       );
       void load();
     } catch (e) {
@@ -69,10 +72,11 @@ export function BatchView() {
   }
   return (
     <section aria-labelledby="batch-heading">
-      <h1 id="batch-heading">Batch rail</h1>
+      <h1 id="batch-heading">{t("Batch rail")}</h1>
       <p className="muted">
-        Synthetic ACH-style credit rail. Actual rails need selection and
-        certification (DEC-04/09).
+        {t(
+          "Synthetic ACH-style credit rail. Actual rails need selection and certification (DEC-04/09).",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -83,36 +87,46 @@ export function BatchView() {
       {view && (
         <>
           <p>
-            Cutoff {view.supplement.cutoffUtc} UTC · settles T+
-            {view.supplement.settlementLagDays} business day · up to{" "}
-            {tst(view.supplement.perEntryMaxMinor)} per entry · returns within{" "}
-            {view.supplement.returnWindowDays} business days (
-            {view.returnReasons.map((r) => r.code).join(", ")})
+            {t(
+              "Cutoff {cutoff} UTC · settles T+{lag} business day · up to {max} per entry · returns within {days} business days ({reasons})",
+              {
+                cutoff: view.supplement.cutoffUtc,
+                lag: view.supplement.settlementLagDays,
+                max: tst(view.supplement.perEntryMaxMinor),
+                days: view.supplement.returnWindowDays,
+                reasons: view.returnReasons.map((r) => r.code).join(", "),
+              },
+            )}
           </p>
-          <button onClick={() => void close()}>Close window now</button>
-          <h2>Files</h2>
+          <button onClick={() => void close()}>{t("Close window now")}</button>
+          <h2>{t("Files")}</h2>
           {view.files.length === 0 ? (
-            <p className="muted">No files yet.</p>
+            <p className="muted">{t("No files yet.")}</p>
           ) : (
             <ul>
               {view.files.map((f) => (
                 <li key={f.id}>
-                  {short(f.id)} · {f.entryCount} entries · {tst(f.totalMinor)} ·{" "}
+                  {t("{reference} · {count} entries · {total}", {
+                    reference: short(f.id),
+                    count: f.entryCount,
+                    total: tst(f.totalMinor),
+                  })}{" "}
+                  ·{" "}
                   <Badge tone={f.state === "SETTLED" ? "good" : "attention"}>
                     {f.state.toLowerCase()}
                   </Badge>{" "}
                   ·{" "}
                   {f.closedBy.startsWith("STAFF")
-                    ? "closed by staff"
-                    : "closed at cutoff"}{" "}
+                    ? t("closed by staff")
+                    : t("closed at cutoff")}{" "}
                   · {time(f.createdAt)}
                 </li>
               ))}
             </ul>
           )}
-          <h2>Entries</h2>
+          <h2>{t("Entries")}</h2>
           {view.entries.length === 0 ? (
-            <p className="muted">No entries yet.</p>
+            <p className="muted">{t("No entries yet.")}</p>
           ) : (
             <ul>
               {view.entries.map((e) => (

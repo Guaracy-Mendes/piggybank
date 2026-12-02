@@ -9,6 +9,8 @@ import {
   useSession,
   value,
   type Schema,
+  t,
+  msg,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Request = Schema["FinanceCorrectionRequest"];
@@ -18,11 +20,14 @@ const observation: Record<
   Schema["FinanceCorrectionAttempt"]["observedReason"],
   string
 > = {
-  EXECUTION_REQUESTED_RECEIPT_NOT_YET_OBSERVED:
+  EXECUTION_REQUESTED_RECEIPT_NOT_YET_OBSERVED: msg(
     "Execution requested; native receipt not yet observed",
-  NATIVE_RECEIPT_OBSERVED: "Native receipt observed",
-  NATIVE_RECEIPT_INQUIRY_UNAVAILABLE: "Native receipt inquiry unavailable",
-  NATIVE_RECEIPT_NOT_OBSERVED: "Native receipt not observed at this inquiry",
+  ),
+  NATIVE_RECEIPT_OBSERVED: msg("Native receipt observed"),
+  NATIVE_RECEIPT_INQUIRY_UNAVAILABLE: msg("Native receipt inquiry unavailable"),
+  NATIVE_RECEIPT_NOT_OBSERVED: msg(
+    "Native receipt not observed at this inquiry",
+  ),
 };
 export function FinanceCorrections({
   access,
@@ -103,7 +108,9 @@ export function FinanceCorrections({
         .then(value);
       location.hash = "/finance/corrections/" + result.id;
       setNotice(
-        "Correction request saved. Review the frozen source and obtain independent approval.",
+        t(
+          "Correction request saved. Review the frozen source and obtain independent approval.",
+        ),
       );
       if (selection.current === result.id) await load();
     } catch (e) {
@@ -133,20 +140,24 @@ export function FinanceCorrections({
       if (selection.current === result.id) setDetail(result);
       setNotice(
         action === "approval"
-          ? "Independent correction approval recorded."
-          : "Correction confirmed by the original native Core receipt.",
+          ? t("Independent correction approval recorded.")
+          : t("Correction confirmed by the original native Core receipt."),
       );
       await load();
     } catch (e) {
       setError(message(e));
       if (action === "execution") {
         setNotice(
-          "The execution response was interrupted or unconfirmed. The saved request shows current native evidence; retain its original reference.",
+          t(
+            "The execution response was interrupted or unconfirmed. The saved request shows current native evidence; retain its original reference.",
+          ),
         );
         const recovered = await load();
         if (recovered?.state === "EXECUTED" && recovered.receipt)
           setNotice(
-            "Recovered the original native correction receipt after the interrupted response.",
+            t(
+              "Recovered the original native correction receipt after the interrupted response.",
+            ),
           );
       }
     } finally {
@@ -157,21 +168,22 @@ export function FinanceCorrections({
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">CONTROLLED FINANCIAL CORRECTIONS</p>
-          <h1>Preserve the source. Record the correction.</h1>
+          <p className="eyebrow">{t("CONTROLLED FINANCIAL CORRECTIONS")}</p>
+          <h1>{t("Preserve the source. Record the correction.")}</h1>
           <p>
-            Full reversals of eligible synthetic funding, fees and interest,
-            with exact journal lineage and independent approval.
+            {t(
+              "Full reversals of eligible synthetic funding, fees and interest, with exact journal lineage and independent approval.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh corrections
+          {t("Refresh corrections")}
         </button>
       </div>
       <p className="notice">
-        Original synthetic funding and native periodic fee or interest journals
-        are eligible. Execution creates one new linked journal and checks
-        current authority, restrictions and available funds, including holds.
+        {t(
+          "Original synthetic funding and native periodic fee or interest journals are eligible. Execution creates one new linked journal and checks current authority, restrictions and available funds, including holds.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -181,13 +193,14 @@ export function FinanceCorrections({
       )}
       <div className="queue-layout">
         <section className="panel">
-          <h2>Correction register</h2>
+          <h2>{t("Correction register")}</h2>
           <p>
-            Most recent 100 requests. Registration recovery never executes a
-            financial correction automatically.
+            {t(
+              "Most recent 100 requests. Registration recovery never executes a financial correction automatically.",
+            )}
           </p>
           {!items.length && (
-            <p>No financial corrections have been requested.</p>
+            <p>{t("No financial corrections have been requested.")}</p>
           )}
           {items.map((r) => (
             <a
@@ -197,7 +210,11 @@ export function FinanceCorrections({
               aria-current={r.id === selected ? "page" : undefined}
             >
               <div>
-                <strong>Funding {short(r.details.originalBatchId)}</strong>
+                <strong>
+                  {t("Funding {reference}", {
+                    reference: short(r.details.originalBatchId),
+                  })}
+                </strong>
                 <Badge>{r.state}</Badge>
               </div>
               <p>{r.details.reason}</p>
@@ -208,50 +225,53 @@ export function FinanceCorrections({
           ))}
         </section>
         {detail && detail.id === selected && (
-          <section className="panel" aria-label="Selected financial correction">
-            <h2>Review financial correction</h2>
+          <section
+            className="panel"
+            aria-label={t("Selected financial correction")}
+          >
+            <h2>{t("Review financial correction")}</h2>
             <Badge>{detail.state}</Badge>
             <p>{detail.details.reason}</p>
             <dl className="evidence-details">
-              <dt>Original journal</dt>
+              <dt>{t("Original journal")}</dt>
               <dd>{detail.details.originalBatchId}</dd>
-              <dt>Original operation</dt>
+              <dt>{t("Original operation")}</dt>
               <dd>{detail.details.sourceOperationId}</dd>
-              <dt>Source business date</dt>
+              <dt>{t("Source business date")}</dt>
               <dd>{detail.details.sourceBusinessDate} · UTC</dd>
-              <dt>Source kind</dt>
+              <dt>{t("Source kind")}</dt>
               <dd>{detail.source.batch.journal.postingKind}</dd>
-              <dt>Source digest</dt>
+              <dt>{t("Source digest")}</dt>
               <dd>{detail.details.sourceDigest}</dd>
-              <dt>Native source fingerprint</dt>
+              <dt>{t("Native source fingerprint")}</dt>
               <dd>{detail.details.sourceFingerprint}</dd>
-              <dt>Approval digest</dt>
+              <dt>{t("Approval digest")}</dt>
               <dd>{detail.detailsDigest}</dd>
-              <dt>Canonical maker</dt>
+              <dt>{t("Canonical maker")}</dt>
               <dd>{detail.makerPerson}</dd>
-              <dt>Canonical checker</dt>
-              <dd>{detail.checkerPerson ?? "Pending"}</dd>
-              <dt>Approval expires</dt>
+              <dt>{t("Canonical checker")}</dt>
+              <dd>{detail.checkerPerson ?? t("Pending")}</dd>
+              <dt>{t("Approval expires")}</dt>
               <dd>{time(detail.expiresAt)}</dd>
-              <dt>Registration</dt>
+              <dt>{t("Registration")}</dt>
               <dd>{detail.registrationReason}</dd>
             </dl>
-            <h3>Exact original and reversing legs</h3>
+            <h3>{t("Exact original and reversing legs")}</h3>
             {detail.details.legs.map((leg) => (
               <div className="lineage-item" key={leg.accountId}>
                 <h4>
                   {leg.accountKind === "CUSTOMER"
-                    ? "Customer account"
-                    : "Settlement account"}
+                    ? t("Customer account")
+                    : t("Settlement account")}
                 </h4>
                 <dl className="evidence-details">
-                  <dt>Core account</dt>
+                  <dt>{t("Core account")}</dt>
                   <dd>{leg.accountId}</dd>
-                  <dt>Original amount</dt>
+                  <dt>{t("Original amount")}</dt>
                   <dd>{amount(leg.originalMinor)}</dd>
-                  <dt>Correction amount</dt>
+                  <dt>{t("Correction amount")}</dt>
                   <dd>{amount(leg.reversingMinor)}</dd>
-                  <dt>Exact reversing minor units</dt>
+                  <dt>{t("Exact reversing minor units")}</dt>
                   <dd>{leg.reversingMinor}</dd>
                 </dl>
               </div>
@@ -259,7 +279,7 @@ export function FinanceCorrections({
             {detail.originalExportId && (
               <p>
                 <a href={"#/finance/" + detail.originalExportId}>
-                  Original GL export
+                  {t("Original GL export")}
                 </a>
               </p>
             )}
@@ -277,14 +297,15 @@ export function FinanceCorrections({
                         )
                       }
                     />
-                    I reviewed the original source, exact reversing legs, reason
-                    and digest.
+                    {t(
+                      "I reviewed the original source, exact reversing legs, reason and digest.",
+                    )}
                   </label>
                   <button
                     disabled={busy || reviewed !== detail.detailsDigest}
                     onClick={() => void act("approval")}
                   >
-                    Approve financial correction
+                    {t("Approve financial correction")}
                   </button>
                 </>
               )}
@@ -302,59 +323,62 @@ export function FinanceCorrections({
                         )
                       }
                     />
-                    I intend to reverse this exact synthetic posting and apply
-                    the displayed reversing legs to the customer account.
+                    {t(
+                      "I intend to reverse this exact synthetic posting and apply the displayed reversing legs to the customer account.",
+                    )}
                   </label>
                   <button
                     disabled={busy || intent !== detail.detailsDigest}
                     onClick={() => void act("execution")}
                   >
-                    Execute approved correction
+                    {t("Execute approved correction")}
                   </button>
                 </>
               )}
             {detail.state === "SOURCE_ALREADY_CORRECTED" && (
               <p className="notice">
-                This source already has a linked correction. This request cannot
-                execute another reversal.
+                {t(
+                  "This source already has a linked correction. This request cannot execute another reversal.",
+                )}
               </p>
             )}
             {detail.receipt && (
               <div className="notice" role="status">
-                <h3>Native correction receipt</h3>
+                <h3>{t("Native correction receipt")}</h3>
                 <dl className="evidence-details">
-                  <dt>Correction journal</dt>
+                  <dt>{t("Correction journal")}</dt>
                   <dd>{detail.receipt.batchId}</dd>
-                  <dt>Original execution</dt>
+                  <dt>{t("Original execution")}</dt>
                   <dd>{detail.receipt.executionId}</dd>
-                  <dt>Linked original</dt>
+                  <dt>{t("Linked original")}</dt>
                   <dd>{detail.receipt.originalBatchId}</dd>
-                  <dt>Business date</dt>
+                  <dt>{t("Business date")}</dt>
                   <dd>
                     {detail.receipt.financialBatch.journal.businessDate} · UTC
                   </dd>
-                  <dt>Receipt time (UTC)</dt>
+                  <dt>{t("Receipt time (UTC)")}</dt>
                   <dd>{detail.receipt.recordedAt}</dd>
-                  <dt>Bound approval digest</dt>
+                  <dt>{t("Bound approval digest")}</dt>
                   <dd>{detail.receipt.detailsDigest}</dd>
                 </dl>
                 {detail.correctionExportId && (
                   <a href={"#/finance/" + detail.correctionExportId}>
-                    Correction GL export
+                    {t("Correction GL export")}
                   </a>
                 )}
               </div>
             )}
             {!!detail.attempts.length && (
               <>
-                <h3>Execution observations</h3>
+                <h3>{t("Execution observations")}</h3>
                 <p>
-                  Latest 50 observations. A missing receipt at one inquiry does
-                  not establish financial failure.
+                  {t(
+                    "Latest 50 observations. A missing receipt at one inquiry does not establish financial failure.",
+                  )}
                 </p>
                 {detail.attempts.map((a) => (
                   <div className="lineage-item" key={a.id}>
-                    <p>{observation[a.observedReason]}</p>
+                    <p>{t(observation[a.observedReason])}</p>
                     <small>{time(a.createdAt)}</small>
                   </div>
                 ))}
@@ -365,11 +389,11 @@ export function FinanceCorrections({
       </div>
       {access.capabilities.includes("finance.recover") && (
         <section className="panel">
-          <h2>Request a financial correction</h2>
+          <h2>{t("Request a financial correction")}</h2>
           <p>
-            Use the original Core funding or periodic journal reference. Every
-            source and amount is captured from Core before approval. A changed
-            reason creates a different proposal.
+            {t(
+              "Use the original Core funding or periodic journal reference. Every source and amount is captured from Core before approval. A changed reason creates a different proposal.",
+            )}
           </p>
           <form
             className="configuration-form"
@@ -379,7 +403,7 @@ export function FinanceCorrections({
             }}
           >
             <label htmlFor="correction-original">
-              Original financial journal ID
+              {t("Original financial journal ID")}
             </label>
             <input
               id="correction-original"
@@ -387,7 +411,7 @@ export function FinanceCorrections({
               pattern="[a-fA-F0-9-]{36}"
               required
             />
-            <label htmlFor="correction-reason">Correction reason</label>
+            <label htmlFor="correction-reason">{t("Correction reason")}</label>
             <textarea
               id="correction-reason"
               name="reason"
@@ -396,7 +420,9 @@ export function FinanceCorrections({
               rows={3}
               required
             />
-            <button disabled={busy}>Save financial correction request</button>
+            <button disabled={busy}>
+              {t("Save financial correction request")}
+            </button>
           </form>
         </section>
       )}

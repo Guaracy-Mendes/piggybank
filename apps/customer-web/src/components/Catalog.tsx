@@ -212,16 +212,20 @@ function WelcomeSlides() {
   const [index, setIndex] = useState(0);
   const slides = [
     [
-      "Save Automatically",
-      "Turn spare change and recurring deposits into meaningful goals.",
+      t("Save Automatically"),
+      t("Turn spare change and recurring deposits into meaningful goals."),
     ],
     [
-      "Spend Smarter",
-      "See your spending clearly, set budgets and control your virtual cards.",
+      t("Spend Smarter"),
+      t(
+        "See your spending clearly, set budgets and control your virtual cards.",
+      ),
     ],
     [
-      "Invest Effortlessly",
-      "Explore fractional synthetic shares with a clear review before every order.",
+      t("Invest Effortlessly"),
+      t(
+        "Explore fractional synthetic shares with a clear review before every order.",
+      ),
     ],
   ];
   return (

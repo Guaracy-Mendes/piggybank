@@ -6,6 +6,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-41 outcome KPIs (local capacity template): every KPI shows its numerator, denominator and exclusions. Snapshots
@@ -63,7 +64,7 @@ export function OutcomesView() {
     setNotice("");
     const n = Number(days);
     if (!Number.isInteger(n) || n < 1 || n > 93) {
-      setError("Choose a window of 1 to 93 days.");
+      setError(t("Choose a window of 1 to 93 days."));
       return;
     }
     const to = new Date(Date.now() + 60_000);
@@ -74,7 +75,7 @@ export function OutcomesView() {
           body: { from: from.toISOString(), to: to.toISOString() },
         })
         .then(value);
-      setNotice("KPI snapshot recorded.");
+      setNotice(t("KPI snapshot recorded."));
       void load();
     } catch (e) {
       setError(message(e));
@@ -83,7 +84,7 @@ export function OutcomesView() {
   const latest = snapshots[0];
   return (
     <section aria-labelledby="outcomes-heading">
-      <h1 id="outcomes-heading">Outcome KPIs</h1>
+      <h1 id="outcomes-heading">{t("Outcome KPIs")}</h1>
       <p className="muted">
         Computed from local synthetic records. These are not production
         outcomes; targets and SLAs need ratification (DEC-07, DEC-12).
@@ -101,32 +102,36 @@ export function OutcomesView() {
         }}
       >
         <label>
-          Window (days)
+          {t("Window (days)")}
           <input
             inputMode="numeric"
             value={days}
             onChange={(e) => setDays(e.target.value)}
           />
         </label>
-        <button>Compute KPI snapshot</button>
+        <button>{t("Compute KPI snapshot")}</button>
       </form>
       {latest && (
         <>
-          <h2>Latest snapshot</h2>
+          <h2>{t("Latest snapshot")}</h2>
           <p>
-            {time(latest.windowFrom)} to {time(latest.windowTo)} · by{" "}
-            {latest.requestedBy} · {time(latest.createdAt)} ·{" "}
-            <Badge>{words(latest.evidence)}</Badge>
+            {t("{from} to {to} · by {person} · {created}", {
+              from: time(latest.windowFrom),
+              to: time(latest.windowTo),
+              person: latest.requestedBy,
+              created: time(latest.createdAt),
+            })}{" "}
+            · <Badge>{words(latest.evidence)}</Badge>
           </p>
           <div className="table-scroll">
             <table data-testid="kpi-table">
               <thead>
                 <tr>
-                  <th>KPI</th>
-                  <th>Numerator / denominator</th>
-                  <th>Value</th>
-                  <th>Target</th>
-                  <th>Details</th>
+                  <th>{t("KPI")}</th>
+                  <th>{t("Numerator / denominator")}</th>
+                  <th>{t("Value")}</th>
+                  <th>{t("Target")}</th>
+                  <th>{t("Details")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -145,21 +150,29 @@ export function OutcomesView() {
                     <td>
                       {k.value ?? words(k.status)}{" "}
                       {k.meetsTarget === true && (
-                        <Badge tone="good">meets target</Badge>
+                        <Badge tone="good">{t("meets target")}</Badge>
                       )}
                       {k.meetsTarget === false && (
-                        <Badge tone="attention">below target</Badge>
+                        <Badge tone="attention">{t("below target")}</Badge>
                       )}
                     </td>
                     <td>{k.target}</td>
                     <td>
                       {[
                         pairs(k.exclusions) &&
-                          `Excluded: ${pairs(k.exclusions)}`,
+                          t("Excluded: {items}", {
+                            items: pairs(k.exclusions),
+                          }),
                         pairs(k.breakdown) &&
-                          `Breakdown: ${pairs(k.breakdown)}`,
-                        k.slaBasis && `SLA: ${words(k.slaBasis)}`,
-                        k.deadline && `Deadline: ${words(k.deadline)}`,
+                          t("Breakdown: {items}", {
+                            items: pairs(k.breakdown),
+                          }),
+                        k.slaBasis &&
+                          t("SLA: {basis}", { basis: words(k.slaBasis) }),
+                        k.deadline &&
+                          t("Deadline: {deadline}", {
+                            deadline: words(k.deadline),
+                          }),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -171,15 +184,19 @@ export function OutcomesView() {
           </div>
         </>
       )}
-      <h2>Snapshot history</h2>
+      <h2>{t("Snapshot history")}</h2>
       {snapshots.length === 0 ? (
-        <p className="muted">No KPI snapshots yet.</p>
+        <p className="muted">{t("No KPI snapshots yet.")}</p>
       ) : (
         <ul>
           {snapshots.map((s) => (
             <li key={s.id}>
-              {time(s.createdAt)} · {time(s.windowFrom)} to {time(s.windowTo)} ·
-              digest {s.digest.slice(0, 12)}
+              {t("{created} · {from} to {to} · digest {digest}", {
+                created: time(s.createdAt),
+                from: time(s.windowFrom),
+                to: time(s.windowTo),
+                digest: s.digest.slice(0, 12),
+              })}
             </li>
           ))}
         </ul>

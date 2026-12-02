@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Detail = Schema["PeriodicBasisDetail"];
@@ -67,7 +68,7 @@ export function FinanceBases({
           page?.digest !== result.digest)
       )
         throw new Error(
-          "Saved basis does not match this policy or source page.",
+          t("Saved basis does not match this policy or source page."),
         );
       setRecords(list);
       setDetail(result);
@@ -126,7 +127,9 @@ export function FinanceBases({
       location.hash =
         "/finance/policies/" + request.id + "/bases/" + result.basis.id;
       setNotice(
-        "Native observation saved. Its original clock and source facts are retained on retry.",
+        t(
+          "Native observation saved. Its original clock and source facts are retained on retry.",
+        ),
       );
       if (selected === result.basis.id) await load();
     } catch (e) {
@@ -149,7 +152,7 @@ export function FinanceBases({
         .then(value);
       if (live.current !== expected) return;
       if (page.digest !== digest)
-        throw new Error("Native basis source digest changed.");
+        throw new Error(t("Native basis source digest changed."));
       setItems((old) => [...old, ...page.items]);
       setNext(page.nextAfter);
     } catch (e) {
@@ -160,12 +163,12 @@ export function FinanceBases({
   }
   const basis = detail?.basis;
   return (
-    <section className="panel" aria-label="Native ledger basis">
-      <h2>Native ledger basis</h2>
+    <section className="panel" aria-label={t("Native ledger basis")}>
+      <h2>{t("Native ledger basis")}</h2>
       <p>
-        Core captures the account journal prefix by business date and its own
-        UTC clock. No operator balance or evaluation clock is accepted. Captures
-        do not enroll accounts, post money, or establish an amount owed.
+        {t(
+          "Core captures the account journal prefix by business date and its own UTC clock. No operator balance or evaluation clock is accepted. Captures do not enroll accounts, post money, or establish an amount owed.",
+        )}
       </p>
       <p>
         At most 1,000 journal facts, including opening history. Larger histories
@@ -185,7 +188,7 @@ export function FinanceBases({
             void capture(false);
           }}
         >
-          <label htmlFor="basis-account">Basis account ID</label>
+          <label htmlFor="basis-account">{t("Basis account ID")}</label>
           <input
             id="basis-account"
             value={account}
@@ -193,7 +196,7 @@ export function FinanceBases({
             pattern="[a-f0-9-]{36}"
             required
           />
-          <label htmlFor="basis-period">Basis period start</label>
+          <label htmlFor="basis-period">{t("Basis period start")}</label>
           <input
             id="basis-period"
             value={period}
@@ -201,30 +204,30 @@ export function FinanceBases({
             type="date"
             required
           />
-          <button disabled={busy}>Capture or retry basis</button>
+          <button disabled={busy}>{t("Capture or retry basis")}</button>
           <button
             className="secondary"
             type="button"
             disabled={busy || !/^[a-f0-9-]{36}$/.test(account) || !period}
             onClick={() => void capture(true)}
           >
-            Capture fresh observation
+            {t("Capture fresh observation")}
           </button>
           <p className="wide">
-            Retry preserves the saved observation for these inputs. Use a fresh
-            observation to include later committed facts, including late
-            business-date postings.
+            {t(
+              "Retry preserves the saved observation for these inputs. Use a fresh observation to include later committed facts, including late business-date postings.",
+            )}
           </p>
         </form>
       )}
       <button className="secondary" onClick={() => void load()}>
-        Refresh native bases
+        {t("Refresh native bases")}
       </button>
       <div className="queue-layout">
         <div>
-          <h3>Saved native bases</h3>
-          <p>Latest 100 for this exact published policy.</p>
-          {!records.length && <p>No native bases captured.</p>}
+          <h3>{t("Saved native bases")}</h3>
+          <p>{t("Latest 100 for this exact published policy.")}</p>
+          {!records.length && <p>{t("No native bases captured.")}</p>}
           {records.map((r) => (
             <a
               className="case-row"
@@ -241,91 +244,114 @@ export function FinanceBases({
           ))}
         </div>
         {detail && basis && basis.id === selected && (
-          <div aria-label="Selected native basis">
-            <h3>Captured Core observation</h3>
+          <div aria-label={t("Selected native basis")}>
+            <h3>{t("Captured Core observation")}</h3>
             <Badge>{basis.periodStatus}</Badge>
             <p className="notice">
               {basis.periodStatus === "OPEN_PERIOD_PROVISIONAL"
-                ? "Open period — provisional calculation. The period is still accepting facts."
-                : "Closed period observation. This is not a global book close or proof that all late facts have arrived."}
+                ? t(
+                    "Open period — provisional calculation. The period is still accepting facts.",
+                  )
+                : t(
+                    "Closed period observation. This is not a global book close or proof that all late facts have arrived.",
+                  )}
             </p>
             <dl className="evidence-details">
-              <dt>Account</dt>
+              <dt>{t("Account")}</dt>
               <dd className="mono">{basis.accountId}</dd>
-              <dt>Business-date period</dt>
+              <dt>{t("Business-date period")}</dt>
               <dd>
-                {basis.periodStart} inclusive to {basis.periodEnd} exclusive
+                {t("{from} inclusive to {until} exclusive", {
+                  from: basis.periodStart,
+                  until: basis.periodEnd,
+                })}
               </dd>
-              <dt>Captured at (UTC)</dt>
+              <dt>{t("Captured at (UTC)")}</dt>
               <dd>{basis.coreAsOf}</dd>
-              <dt>Due at (UTC)</dt>
+              <dt>{t("Due at (UTC)")}</dt>
               <dd>{basis.dueAt}</dd>
-              <dt>Account registered at (UTC)</dt>
+              <dt>{t("Account registered at (UTC)")}</dt>
               <dd>{basis.accountRegisteredAt}</dd>
-              <dt>Captured account state</dt>
+              <dt>{t("Captured account state")}</dt>
               <dd>
                 {basis.accountState} · debit blocked:{" "}
-                {basis.debitBlocked ? "Yes" : "No"} · credit blocked:{" "}
-                {basis.creditBlocked ? "Yes" : "No"}
+                {basis.debitBlocked ? t("Yes") : t("No")} · credit blocked:{" "}
+                {basis.creditBlocked ? t("Yes") : t("No")}
               </dd>
-              <dt>Opening booked</dt>
+              <dt>{t("Opening booked")}</dt>
               <dd data-testid="basis-opening">
-                {amount(basis.openingBooked)} · {basis.openingBooked} minor
-                units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.openingBooked),
+                  minor: basis.openingBooked,
+                })}
               </dd>
-              <dt>Period change</dt>
+              <dt>{t("Period change")}</dt>
               <dd>
-                {amount(basis.periodChange)} · {basis.periodChange} minor units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.periodChange),
+                  minor: basis.periodChange,
+                })}
               </dd>
-              <dt>Observed closing booked</dt>
+              <dt>{t("Observed closing booked")}</dt>
               <dd data-testid="basis-closing">
-                {amount(basis.observedClosingBooked)} ·{" "}
-                {basis.observedClosingBooked} minor units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.observedClosingBooked),
+                  minor: basis.observedClosingBooked,
+                })}
               </dd>
-              <dt>Current booked at capture</dt>
+              <dt>{t("Current booked at capture")}</dt>
               <dd>
-                {amount(basis.currentBooked)} · {basis.currentBooked} minor
-                units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.currentBooked),
+                  minor: basis.currentBooked,
+                })}
               </dd>
-              <dt>Current held at capture</dt>
+              <dt>{t("Current held at capture")}</dt>
               <dd>
-                {amount(basis.currentHeld)} · {basis.currentHeld} minor units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.currentHeld),
+                  minor: basis.currentHeld,
+                })}
               </dd>
-              <dt>Current available at capture</dt>
+              <dt>{t("Current available at capture")}</dt>
               <dd>
-                {amount(basis.currentAvailable)} · {basis.currentAvailable}{" "}
-                minor units
+                {t("{amount} · {minor} minor units", {
+                  amount: amount(basis.currentAvailable),
+                  minor: basis.currentAvailable,
+                })}
               </dd>
-              <dt>Basis source</dt>
+              <dt>{t("Basis source")}</dt>
               <dd>{basis.source}</dd>
-              <dt>Source facts</dt>
+              <dt>{t("Source facts")}</dt>
               <dd>{basis.sourceCount}</dd>
-              <dt>Source digest</dt>
+              <dt>{t("Source digest")}</dt>
               <dd className="mono">{basis.sourceDigest}</dd>
-              <dt>Artifact digest</dt>
+              <dt>{t("Artifact digest")}</dt>
               <dd className="mono">{detail.digest}</dd>
-              <dt>Policy digest</dt>
+              <dt>{t("Policy digest")}</dt>
               <dd className="mono">{basis.policyDigest}</dd>
-              <dt>Canonical capturing person</dt>
+              <dt>{t("Canonical capturing person")}</dt>
               <dd className="mono">{basis.capturedPersonId}</dd>
             </dl>
-            <h3>Calculation from captured facts</h3>
+            <h3>{t("Calculation from captured facts")}</h3>
             {detail.calculation ? (
               <dl className="evidence-details">
-                <dt>Preview amount</dt>
+                <dt>{t("Preview amount")}</dt>
                 <dd>
-                  {money(detail.calculation.amount)} ·{" "}
-                  {detail.calculation.amount.minorUnits} minor units
+                  {t("{amount} · {minor} minor units", {
+                    amount: money(detail.calculation.amount),
+                    minor: detail.calculation.amount.minorUnits,
+                  })}
                 </dd>
-                <dt>Exact fraction</dt>
+                <dt>{t("Exact fraction")}</dt>
                 <dd>
                   {detail.calculation.exactNumerator} /{" "}
                   {detail.calculation.exactDenominator}
                 </dd>
-                <dt>Due at captured clock</dt>
-                <dd>{detail.calculation.isDue ? "Yes" : "No"}</dd>
-                <dt>Provisional</dt>
-                <dd>{detail.calculation.provisional ? "Yes" : "No"}</dd>
+                <dt>{t("Due at captured clock")}</dt>
+                <dd>{detail.calculation.isDue ? t("Yes") : t("No")}</dd>
+                <dt>{t("Provisional")}</dt>
+                <dd>{detail.calculation.provisional ? t("Yes") : t("No")}</dd>
               </dl>
             ) : (
               <p role="status">
@@ -334,7 +360,7 @@ export function FinanceBases({
                 customer consent.
               </p>
             )}
-            <h3>Native source facts</h3>
+            <h3>{t("Native source facts")}</h3>
             {items.map((i) => (
               <article
                 className="case-row"
@@ -342,23 +368,29 @@ export function FinanceBases({
                 data-testid="basis-source"
               >
                 <strong>
-                  Fact {i.ordinal} · {i.postingKind}
+                  {t("Fact {n} · {kind}", {
+                    n: i.ordinal,
+                    kind: i.postingKind,
+                  })}
                 </strong>
                 <p>
-                  {i.businessDate} · {i.deltaMinor} minor units
+                  {t("{date} · {minor} minor units", {
+                    date: i.businessDate,
+                    minor: i.deltaMinor,
+                  })}
                 </p>
                 <dl className="evidence-details">
-                  <dt>Journal</dt>
+                  <dt>{t("Journal")}</dt>
                   <dd className="mono">{i.batchId}</dd>
-                  <dt>Operation</dt>
+                  <dt>{t("Operation")}</dt>
                   <dd className="mono">{i.operationId}</dd>
-                  <dt>Posted at (UTC)</dt>
+                  <dt>{t("Posted at (UTC)")}</dt>
                   <dd>{i.postedAt}</dd>
-                  <dt>Journal fingerprint</dt>
+                  <dt>{t("Journal fingerprint")}</dt>
                   <dd className="mono">{i.journalFingerprint}</dd>
                   {i.originalBatchId && (
                     <>
-                      <dt>Original journal</dt>
+                      <dt>{t("Original journal")}</dt>
                       <dd className="mono">{i.originalBatchId}</dd>
                     </>
                   )}
@@ -366,11 +398,11 @@ export function FinanceBases({
               </article>
             ))}
             {!items.length && (
-              <p>No selected native journal facts before period end.</p>
+              <p>{t("No selected native journal facts before period end.")}</p>
             )}
             {next !== null && (
               <button disabled={busy} onClick={() => void more()}>
-                Load more basis facts
+                {t("Load more basis facts")}
               </button>
             )}
           </div>

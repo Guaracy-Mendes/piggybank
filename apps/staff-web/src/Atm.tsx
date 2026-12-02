@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-35 ATM channel: the confirmed-operations supplement, recent authorizations and settlement reconciliation. */
@@ -52,7 +53,7 @@ export function AtmView() {
   }, [client]);
   return (
     <section aria-labelledby="atm-heading">
-      <h1 id="atm-heading">ATM channel</h1>
+      <h1 id="atm-heading">{t("ATM channel")}</h1>
       <p className="muted">
         Synthetic network simulator. Only confirmed operations run; actual
         network certification is required before enablement.
@@ -60,11 +61,16 @@ export function AtmView() {
       {error && <Alert>{error}</Alert>}
       {view && (
         <>
-          <h2>Channel supplement</h2>
+          <h2>{t("Channel supplement")}</h2>
           <p>
-            {tst(view.limits.perWithdrawalMinor)} per withdrawal ·{" "}
-            {tst(view.limits.dailyMinor)} per card per day · authorizations
-            expire after {view.limits.authorizationSeconds} seconds
+            {t(
+              "{perWithdrawal} per withdrawal · {daily} per card per day · authorizations expire after {seconds} seconds",
+              {
+                perWithdrawal: tst(view.limits.perWithdrawalMinor),
+                daily: tst(view.limits.dailyMinor),
+                seconds: view.limits.authorizationSeconds,
+              },
+            )}
           </p>
           <ul>
             {view.operations.map((o) => (
@@ -76,18 +82,18 @@ export function AtmView() {
               </li>
             ))}
           </ul>
-          <h2>Recent authorizations</h2>
+          <h2>{t("Recent authorizations")}</h2>
           {view.authorizations.length === 0 ? (
-            <p className="muted">No ATM activity yet.</p>
+            <p className="muted">{t("No ATM activity yet.")}</p>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>Authorization</th>
-                  <th>Terminal</th>
-                  <th>Amount</th>
-                  <th>State</th>
-                  <th>When</th>
+                  <th>{t("Authorization")}</th>
+                  <th>{t("Terminal")}</th>
+                  <th>{t("Amount")}</th>
+                  <th>{t("State")}</th>
+                  <th>{t("When")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -109,17 +115,21 @@ export function AtmView() {
               </tbody>
             </table>
           )}
-          <h2>Settlement reconciliation</h2>
+          <h2>{t("Settlement reconciliation")}</h2>
           {view.settlements.length === 0 ? (
-            <p className="muted">No settlement files yet.</p>
+            <p className="muted">{t("No settlement files yet.")}</p>
           ) : (
             <ul className="card-list">
               {view.settlements.map((f) => (
                 <li className="card" key={f.fileId}>
-                  <strong>{f.fileId}</strong> · {f.businessDate} · {f.matched}{" "}
-                  matched ·{" "}
+                  <strong>{f.fileId}</strong> ·{" "}
+                  {t("{date} · {count} matched", {
+                    date: f.businessDate,
+                    count: f.matched,
+                  })}{" "}
+                  ·{" "}
                   <Badge tone={f.differences ? "attention" : "good"}>
-                    {f.differences} differences
+                    {t("{count} differences", { count: f.differences })}
                   </Badge>
                   <ul>
                     {f.items

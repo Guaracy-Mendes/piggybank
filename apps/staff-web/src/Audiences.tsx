@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-38 audiences and the local journey-partner simulator role: consent-checked builds, pseudonymous exports and
@@ -90,7 +91,9 @@ export function AudiencesView() {
       const r = await run();
       if (r.response.status === 403) {
         setNotice(
-          "Request denied and recorded. Check the purpose and the partner's permitted purposes.",
+          t(
+            "Request denied and recorded. Check the purpose and the partner's permitted purposes.",
+          ),
         );
       } else {
         setNotice(done((await value(r)) as Record<string, unknown>));
@@ -116,7 +119,7 @@ export function AudiencesView() {
       )}
       {view && (
         <>
-          <h2>Segments</h2>
+          <h2>{t("Segments")}</h2>
           <ul className="card-list">
             {view.segments.map((s) => (
               <li className="card" key={`${s.code}-${s.version}`}>
@@ -137,18 +140,24 @@ export function AudiencesView() {
                           body: { segment: s.code, version: s.version },
                         }),
                       (v) =>
-                        `Audience built: ${String(v.members)} of ${String(v.candidates)} candidates are members.`,
+                        t(
+                          "Audience built: {members} of {candidates} candidates are members.",
+                          {
+                            members: String(v.members),
+                            candidates: String(v.candidates),
+                          },
+                        ),
                     )
                   }
                 >
-                  Build {s.code} audience
+                  {t("Build {code} audience", { code: s.code })}
                 </button>
               </li>
             ))}
           </ul>
-          <h2>Audiences</h2>
+          <h2>{t("Audiences")}</h2>
           {view.audiences.length === 0 ? (
-            <p className="muted">No audiences yet.</p>
+            <p className="muted">{t("No audiences yet.")}</p>
           ) : (
             <ul className="card-list">
               {view.audiences.map((a) => (
@@ -156,34 +165,62 @@ export function AudiencesView() {
                   <strong>
                     {a.segment} v{a.segmentVersion} · {short(a.id)}
                   </strong>{" "}
-                  · {words(a.purpose)} · built {time(a.builtAt)}
+                  ·{" "}
+                  {t("{purpose} · built {time}", {
+                    purpose: words(a.purpose),
+                    time: time(a.builtAt),
+                  })}
                   <p>
-                    {a.members} members of {a.candidates} candidates ·{" "}
-                    {a.excluded.noMarketingConsent ?? 0} without marketing
-                    consent · {a.excluded.restricted ?? 0} restricted
+                    {t(
+                      "{members} members of {candidates} candidates · {noConsent} without marketing consent · {restricted} restricted",
+                      {
+                        members: a.members,
+                        candidates: a.candidates,
+                        noConsent: a.excluded.noMarketingConsent ?? 0,
+                        restricted: a.excluded.restricted ?? 0,
+                      },
+                    )}
                   </p>
                   {a.exports.map((e) => (
                     <p key={e.id}>
-                      Export {short(e.id)} to {e.partner}: {e.exported} tokens,{" "}
-                      {e.withdrawnExcluded} withdrawn excluded
+                      {t(
+                        "Export {reference} to {partner}: {exported} tokens, {withdrawn} withdrawn excluded",
+                        {
+                          reference: short(e.id),
+                          partner: e.partner,
+                          exported: e.exported,
+                          withdrawn: e.withdrawnExcluded,
+                        },
+                      )}
                       {e.deliveries.length > 0 &&
-                        ` · last delivery ${e.deliveries[e.deliveries.length - 1].delivered} sent, ${e.deliveries[e.deliveries.length - 1].withheld} withheld`}
+                        " · " +
+                          t("last delivery {sent} sent, {withheld} withheld", {
+                            sent: e.deliveries[e.deliveries.length - 1]
+                              .delivered,
+                            withheld:
+                              e.deliveries[e.deliveries.length - 1].withheld,
+                          })}
                     </p>
                   ))}
                   {a.reports.slice(-1).map((r) => (
                     <div key={r.id}>
                       <p>
-                        Latest outcome report{" "}
+                        {t("Latest outcome report")}{" "}
                         <Badge
                           tone={r.status === "COMPLETE" ? "good" : "attention"}
                         >
                           {words(r.status)}
                         </Badge>{" "}
-                        · {r.outcomes.creditedAfterBuild} of{" "}
-                        {r.denominators.members} members credited after build ·{" "}
-                        {r.denominators.withdrawnSinceBuild} withdrew since ·{" "}
-                        {r.outcomes.partnerRecommendationsAccepted} partner
-                        suggestions accepted
+                        ·{" "}
+                        {t(
+                          "{credited} of {members} members credited after build · {withdrawn} withdrew since · {accepted} partner suggestions accepted",
+                          {
+                            credited: r.outcomes.creditedAfterBuild,
+                            members: r.denominators.members,
+                            withdrawn: r.denominators.withdrawnSinceBuild,
+                            accepted: r.outcomes.partnerRecommendationsAccepted,
+                          },
+                        )}
                       </p>
                       {r.completeness.length > 0 && (
                         <p>
@@ -209,11 +246,20 @@ export function AudiencesView() {
                                 },
                               ),
                             (v) =>
-                              `Exported ${String(v.exported)} pseudonymous tokens; ${String(v.withdrawnExcluded)} withdrawn members excluded.`,
+                              t(
+                                "Exported {exported} pseudonymous tokens; {withdrawn} withdrawn members excluded.",
+                                {
+                                  exported: String(v.exported),
+                                  withdrawn: String(v.withdrawnExcluded),
+                                },
+                              ),
                           )
                         }
                       >
-                        Export {short(a.id)} to {p.code}
+                        {t("Export {reference} to {partner}", {
+                          reference: short(a.id),
+                          partner: p.code,
+                        })}
                       </button>
                     ))}
                     <button
@@ -226,20 +272,24 @@ export function AudiencesView() {
                               { params: { path: { id: a.id } } },
                             ),
                           (v) =>
-                            `Outcome report recorded (${words(String(v.status))}).`,
+                            t("Outcome report recorded ({status}).", {
+                              status: words(String(v.status)),
+                            }),
                         )
                       }
                     >
-                      Report outcomes for {short(a.id)}
+                      {t("Report outcomes for {reference}", {
+                        reference: short(a.id),
+                      })}
                     </button>
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <h2>Partner messages</h2>
+          <h2>{t("Partner messages")}</h2>
           {view.partnerMessages.length === 0 ? (
-            <p className="muted">No partner messages yet.</p>
+            <p className="muted">{t("No partner messages yet.")}</p>
           ) : (
             <ul>
               {view.partnerMessages.map((m) => (

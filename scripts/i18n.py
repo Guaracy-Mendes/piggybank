@@ -34,6 +34,14 @@ def user_text(text: str) -> bool:
     return bool(re.search(r"[A-Za-zÀ-ÿ]{2}", text)) and not any(m in text for m in CODE_MARKERS)
 
 
+def jsx_text(text: str) -> bool:
+    """JSX children are never code, so parentheses are fine there ("Receipt time (UTC)"); assignments are not."""
+    text = normalize(text)
+    if text.startswith(")") or text.endswith("("):
+        return False  # the tail of one JSX branch and the head of the next: `) : items.length ? (`
+    return bool(re.search(r"[A-Za-z\u00C0-\u00FF]{2}", text)) and not any(m in text for m in ("=", ";", "&&", "||", "${", "`"))
+
+
 def quote(text: str) -> str:
     return json.dumps(text, ensure_ascii=False)
 
@@ -62,14 +70,20 @@ CALL = re.compile(r"\b(" + MESSAGE_CALLS + r')\(\s*"((?:[^"\\]|\\.)*)"')
 
 def wrap(path: Path) -> int:
     source = path.read_text()
-    shadowed = re.search(r"(?<![\w.])t\s*(=|=>|,|\))|\(\s*t\s*[,)]", source) is not None
+    code = re.sub(r"import \{[^}]*\} from [^;]+;", "", source)  # the import of t itself is not a shadow
+    if re.search(r"import \{[^}]*\bt as tr\b", source):
+        shadowed = True
+    elif re.search(r"import \{[^}]*(?<![\w.])t\s*[,}]", source):
+        shadowed = False
+    else:
+        shadowed = re.search(r"(?<![\w.])t\s*(=|=>|,|\))|\(\s*t\s*[,)]", code) is not None
     name = "tr" if shadowed else "t"
     changes = 0
 
     def jsx(match: re.Match) -> str:
         nonlocal changes
         lead, text, tail = match.groups()
-        if not user_text(text) or "&" in text or generic_type(match):
+        if not jsx_text(text) or "&" in text or generic_type(match):
             return match.group(0)
         changes += 1
         return f">{lead}{{{name}({quote(normalize(text))})}}{tail}<"
@@ -137,6 +151,10 @@ PLACEHOLDER = re.compile(r"\$\{(?:[^{}]|\{[^{}]*\})*\}")
 CODE_CONTEXT = re.compile(r"(cookie|font|className|key|href|to|id|htmlFor|d|viewBox|transform|style|data-[\w-]+|navigate|stableKey|doneKey|fetch|GET|POST|PUT|PATCH|DELETE|Key|path)\s*[=(:]\s*\{?\s*$|\bt\(\s*$|\btr\(\s*$")
 
 
+# A whole sentence handed to a helper or returned for display: `act(call, "Restriction lifted.")`, `return "Saved."`.
+SENTENCE = re.compile(r'(?:[(,]|\breturn)\s*"([A-Z][^"\n]*?[a-z][^"\n]*?[.!?…])"\s*(?=[,);]|$)', re.M)
+
+
 def template_text(source: str, match: re.Match) -> str | None:
     """An English template literal: words outside its ${} placeholders, and not a class name, path or key."""
     body = match.group(1)
@@ -159,7 +177,7 @@ def fragment_text(match: re.Match) -> str | None:
     plain = value.replace("(s)", "").removesuffix("(").removeprefix(")")
     if re.match(r"(export|function|return|const|let|if|async|await|new)\b", value):
         return None
-    if value in KEYWORDS or value[:1] in "/,.?:|&" or any(c in plain for c in "\"';=()`:") or "&&" in value:
+    if value in KEYWORDS or "\\" in value or value[:1] in "/,.?:|&" or any(c in plain for c in "\"';=()`:") or "&&" in value:
         return None
     return value if re.search(r"[A-Za-z]{2}", value) else None
 
@@ -191,7 +209,7 @@ def unwrapped(portal: Path) -> list[str]:
         where = lambda m: f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, m.start()) + 1}"
         for match in JSX_TEXT.finditer(text):
             value = normalize(match.group(2))
-            if user_text(value) and "&" not in value and not generic_type(match) and value not in allowed:
+            if jsx_text(value) and "&" not in value and not generic_type(match) and value not in allowed:
                 problems.append(f"{where(match)}: text {value!r}")
         for match in FRAGMENT.finditer(text):
             value = fragment_text(match)
@@ -205,6 +223,11 @@ def unwrapped(portal: Path) -> list[str]:
             value = template_text(text, match)
             if value and value not in allowed:
                 problems.append(f"{where(match)}: template {value!r}")
+        for match in SENTENCE.finditer(text):
+            value = match.group(1)
+            line = text[text.rfind("\n", 0, match.start()) + 1 : text.find("\n", match.start())]
+            if value not in allowed and "reason:" not in line:
+                problems.append(f"{where(match)}: sentence {value!r}")
         for match in CHOSEN.finditer(text):
             value = match.group(1) or match.group(2)
             line = text[text.rfind("\n", 0, match.start()) + 1 : text.find("\n", match.start())]

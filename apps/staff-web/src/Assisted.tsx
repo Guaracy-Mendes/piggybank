@@ -7,6 +7,8 @@ import {
   time,
   useSession,
   value,
+  t,
+  msg,
 } from "@piggybank/web-core";
 
 /* WP-34 assisted channels: staff act for a customer only inside a session the customer authorized in a bank
@@ -39,12 +41,12 @@ type Held = {
   balance: { available: { minorUnits: string } };
 };
 const labels: Record<string, string> = {
-  BRANCH: "Branch",
-  PRIVATE_BANKER: "Private banker",
-  CALL_CENTER: "Call center",
-  ID_DOCUMENT_SIGHTED: "Identity document sighted",
-  KNOWN_RELATIONSHIP: "Known relationship",
-  VERIFIED_CONTACT_CALLBACK: "Call back on verified contact",
+  BRANCH: msg("Branch"),
+  PRIVATE_BANKER: msg("Private banker"),
+  CALL_CENTER: msg("Call center"),
+  ID_DOCUMENT_SIGHTED: msg("Identity document sighted"),
+  KNOWN_RELATIONSHIP: msg("Known relationship"),
+  VERIFIED_CONTACT_CALLBACK: msg("Call back on verified contact"),
 };
 
 export function AssistedView() {
@@ -91,7 +93,7 @@ export function AssistedView() {
         })
         .then(value);
       setNotice(
-        "Session opened. Ask the customer to authorize it in their app.",
+        t("Session opened. Ask the customer to authorize it in their app."),
       );
       setPurpose("");
       void load();
@@ -122,7 +124,7 @@ export function AssistedView() {
           body: { accountId },
         })
         .then(value);
-      setNotice("Protective freeze applied. Outgoing payments are blocked.");
+      setNotice(t("Protective freeze applied. Outgoing payments are blocked."));
       void read(id);
     } catch (e) {
       setError(message(e));
@@ -135,7 +137,7 @@ export function AssistedView() {
           params: { path: { id } },
         })
         .then(value);
-      setNotice("Session closed.");
+      setNotice(t("Session closed."));
       void load();
     } catch (e) {
       setError(message(e));
@@ -143,7 +145,7 @@ export function AssistedView() {
   }
   return (
     <section aria-labelledby="assisted-heading">
-      <h1 id="assisted-heading">Assisted service</h1>
+      <h1 id="assisted-heading">{t("Assisted service")}</h1>
       <p className="muted">
         Act for a customer only after verifying them and receiving their
         authorization in the app. Each channel allows only its confirmed
@@ -162,9 +164,9 @@ export function AssistedView() {
           void open();
         }}
       >
-        <h2>Start an assisted session</h2>
+        <h2>{t("Start an assisted session")}</h2>
         <label>
-          Channel
+          {t("Channel")}
           <select
             value={channel}
             onChange={(e) => {
@@ -174,28 +176,28 @@ export function AssistedView() {
           >
             {policies.map((p) => (
               <option key={p.channel} value={p.channel}>
-                {labels[p.channel]}
+                {t(labels[p.channel])}
               </option>
             ))}
           </select>
         </label>
         <label>
-          How you verified the customer
+          {t("How you verified the customer")}
           <select
             value={verification}
             onChange={(e) => setVerification(e.target.value)}
             required
           >
-            <option value="">Choose a method</option>
+            <option value="">{t("Choose a method")}</option>
             {policy?.verificationMethods.map((m) => (
               <option key={m} value={m}>
-                {labels[m] ?? m}
+                {t(labels[m] ?? m)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Customer person identifier
+          {t("Customer person identifier")}
           <input
             value={customer}
             onChange={(e) => setCustomer(e.target.value)}
@@ -204,7 +206,7 @@ export function AssistedView() {
           />
         </label>
         <label>
-          Purpose
+          {t("Purpose")}
           <input
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
@@ -215,22 +217,27 @@ export function AssistedView() {
         </label>
         {policy && (
           <p className="muted">
-            Allowed:{" "}
-            {policy.operations.join(", ").toLowerCase().replaceAll("_", " ")} ·{" "}
-            {policy.sessionMinutes} minutes · {policy.note}
+            {t("Allowed: {operations} · {minutes} minutes · {note}", {
+              operations: policy.operations
+                .join(", ")
+                .toLowerCase()
+                .replaceAll("_", " "),
+              minutes: policy.sessionMinutes,
+              note: policy.note,
+            })}
           </p>
         )}
-        <button>Open session</button>
+        <button>{t("Open session")}</button>
       </form>
-      <h2>Your sessions</h2>
+      <h2>{t("Your sessions")}</h2>
       {sessions.length === 0 ? (
-        <p className="muted">No sessions yet.</p>
+        <p className="muted">{t("No sessions yet.")}</p>
       ) : (
         <ul className="card-list">
           {sessions.map((s) => (
             <li className="card" key={s.id}>
               <div className="row">
-                <strong>{labels[s.channel] ?? s.channel}</strong>
+                <strong>{t(labels[s.channel] ?? s.channel)}</strong>
                 <Badge
                   tone={
                     s.state === "AUTHORIZED"
@@ -243,32 +250,39 @@ export function AssistedView() {
                   {s.state.replaceAll("_", " ").toLowerCase()}
                 </Badge>
                 <span className="muted">
-                  Customer {short(s.customerPerson)} · {s.purpose}
+                  {t("Customer {reference} · {purpose}", {
+                    reference: short(s.customerPerson),
+                    purpose: s.purpose,
+                  })}
                   {s.expiresAt && s.state === "AUTHORIZED"
-                    ? ` · until ${time(s.expiresAt)}`
+                    ? " · " + t("until {time}", { time: time(s.expiresAt) })
                     : ""}
                 </span>
               </div>
               {s.state === "AUTHORIZED" && (
                 <div className="row">
                   <button className="secondary" onClick={() => void read(s.id)}>
-                    View accounts
+                    {t("View accounts")}
                   </button>
                   <button
                     className="secondary"
                     onClick={() => void close(s.id)}
                   >
-                    Close session
+                    {t("Close session")}
                   </button>
                 </div>
               )}
               {(accounts[s.id] ?? []).map((h) => (
                 <div className="row" key={h.account.id}>
                   <span>
-                    Account {short(h.account.id)} · available TST{" "}
-                    {(Number(h.balance.available.minorUnits) / 100).toFixed(2)}
+                    {t("Account {reference} · available TST {amount}", {
+                      reference: short(h.account.id),
+                      amount: (
+                        Number(h.balance.available.minorUnits) / 100
+                      ).toFixed(2),
+                    })}
                     {h.account.debitBlocked
-                      ? " · outgoing payments frozen"
+                      ? " · " + t("outgoing payments frozen")
                       : ""}
                   </span>
                   {!h.account.debitBlocked && s.state === "AUTHORIZED" && (
@@ -276,14 +290,20 @@ export function AssistedView() {
                       className="secondary"
                       onClick={() => void freeze(s.id, h.account.id)}
                     >
-                      Freeze account {short(h.account.id)}
+                      {t("Freeze account {reference}", {
+                        reference: short(h.account.id),
+                      })}
                     </button>
                   )}
                 </div>
               ))}
               {s.actions.length > 0 && (
                 <details>
-                  <summary>Decision record ({s.actions.length})</summary>
+                  <summary>
+                    {t("Decision record ({count})", {
+                      count: s.actions.length,
+                    })}
+                  </summary>
                   <ul>
                     {s.actions.map((a, i) => (
                       <li key={i}>

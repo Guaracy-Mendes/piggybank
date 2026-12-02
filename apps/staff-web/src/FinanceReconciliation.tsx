@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 export function FinanceReconciliation({
@@ -44,7 +45,7 @@ export function FinanceReconciliation({
           })
           .then(value);
         if (next.reconciliation.reportId !== reportId)
-          throw new Error("The reconciliation belongs to another snapshot.");
+          throw new Error(t("The reconciliation belongs to another snapshot."));
         setDetail(next);
       } else setDetail(undefined);
       setError("");
@@ -99,19 +100,17 @@ export function FinanceReconciliation({
     }
   }
   return (
-    <section className="panel" aria-label="Payment reconciliation">
+    <section className="panel" aria-label={t("Payment reconciliation")}>
       <div className="panel-title">
-        <h2>Reconcile outgoing payments</h2>
+        <h2>{t("Reconcile outgoing payments")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh reconciliations
+          {t("Refresh reconciliations")}
         </button>
       </div>
       <p>
-        Match this frozen journal and GL snapshot to original payment
-        instructions, Core accounting receipts and an independently
-        authenticated clearing file for the same UTC period. Customer bank fees
-        and provider fees appear separately. A new run preserves its
-        observations and creates owned cases for differences.
+        {t(
+          "Match this frozen journal and GL snapshot to original payment instructions, Core accounting receipts and an independently authenticated clearing file for the same UTC period. Customer bank fees and provider fees appear separately. A new run preserves its observations and creates owned cases for differences.",
+        )}
       </p>
       <p>
         The synthetic provider uses the explicit zero clearing fee policy.
@@ -123,7 +122,7 @@ export function FinanceReconciliation({
       {canCreate && (
         <form onSubmit={(e) => void create(e)}>
           <label htmlFor="reconciliation-file">
-            Published settlement file ID
+            {t("Published settlement file ID")}
           </label>
           <input
             id="reconciliation-file"
@@ -131,19 +130,21 @@ export function FinanceReconciliation({
             onChange={(e) => setFileId(e.target.value.trim())}
             required
             pattern="[a-fA-F0-9-]{36}"
-            placeholder="UUID of the authenticated clearing file"
+            placeholder={t("UUID of the authenticated clearing file")}
           />
           <button disabled={busy || !/^[a-f0-9-]{36}$/i.test(fileId)}>
             {busy
-              ? "Capturing reconciliation…"
-              : "Capture payment reconciliation"}
+              ? t("Capturing reconciliation…")
+              : t("Capture payment reconciliation")}
           </button>
         </form>
       )}
       {!runs.length ? (
-        <p>No payment reconciliation has been captured for this snapshot.</p>
+        <p>
+          {t("No payment reconciliation has been captured for this snapshot.")}
+        </p>
       ) : (
-        <nav aria-label="Saved payment reconciliations">
+        <nav aria-label={t("Saved payment reconciliations")}>
           {runs.map((run) => (
             <a
               className="case-row"
@@ -158,12 +159,22 @@ export function FinanceReconciliation({
                 {run.completeness}
               </Badge>
               <p>
-                {run.matchedCount} matched · {run.exceptionCount} exceptions ·{" "}
-                {run.timingCount} timing · {run.pendingCount} pending ·{" "}
-                {run.notPostedCount} without a financial effect
+                {t(
+                  "{matched} matched · {exceptions} exceptions · {timing} timing · {pending} pending · {notPosted} without a financial effect",
+                  {
+                    matched: run.matchedCount,
+                    exceptions: run.exceptionCount,
+                    timing: run.timingCount,
+                    pending: run.pendingCount,
+                    notPosted: run.notPostedCount,
+                  },
+                )}
               </p>
               <small>
-                Clearing file {short(run.fileId)} · {time(run.createdAt)}
+                {t("Clearing file {reference} · {time}", {
+                  reference: short(run.fileId),
+                  time: time(run.createdAt),
+                })}
               </small>
             </a>
           ))}
@@ -172,36 +183,38 @@ export function FinanceReconciliation({
       {detail && (
         <>
           <h3>
-            Saved payment reconciliation {short(detail.reconciliation.id)}
+            {t("Saved payment reconciliation {reference}", {
+              reference: short(detail.reconciliation.id),
+            })}
           </h3>
           <dl className="evidence-details">
-            <dt>Artifact digest</dt>
+            <dt>{t("Artifact digest")}</dt>
             <dd>{detail.digest}</dd>
-            <dt>Scope</dt>
+            <dt>{t("Scope")}</dt>
             <dd>{detail.reconciliation.scope}</dd>
-            <dt>Report as of</dt>
+            <dt>{t("Report as of")}</dt>
             <dd>{time(detail.reconciliation.reportAsOf)}</dd>
-            <dt>Core accounting as of</dt>
+            <dt>{t("Core accounting as of")}</dt>
             <dd>{time(detail.reconciliation.coreAsOf)}</dd>
-            <dt>Payment workflow as of</dt>
+            <dt>{t("Payment workflow as of")}</dt>
             <dd>{time(detail.reconciliation.paymentsAsOf)}</dd>
-            <dt>Clearing file cutoff</dt>
+            <dt>{t("Clearing file cutoff")}</dt>
             <dd>{time(detail.reconciliation.fileGeneratedAt)}</dd>
-            <dt>Core posted principal</dt>
+            <dt>{t("Core posted principal")}</dt>
             <dd>
               {money({
                 minorUnits: detail.reconciliation.corePrincipalTotal,
                 currency: { code: "TST", scale: 2 },
               })}
             </dd>
-            <dt>Core customer bank fees</dt>
+            <dt>{t("Core customer bank fees")}</dt>
             <dd>
               {money({
                 minorUnits: detail.reconciliation.coreBankFeeTotal,
                 currency: { code: "TST", scale: 2 },
               })}
             </dd>
-            <dt>Matched principal</dt>
+            <dt>{t("Matched principal")}</dt>
             <dd>
               {money({
                 minorUnits: detail.reconciliation.matchedPrincipalTotal,
@@ -209,43 +222,56 @@ export function FinanceReconciliation({
               })}
             </dd>
           </dl>
-          <h3>Provider file controls by currency</h3>
+          <h3>{t("Provider file controls by currency")}</h3>
           {!detail.reconciliation.providerTotals.length ? (
-            <p>The clearing file contains no rows.</p>
+            <p>{t("The clearing file contains no rows.")}</p>
           ) : (
             detail.reconciliation.providerTotals.map((total) => (
               <p key={`${total.currencyCode}:${total.currencyScale}`}>
-                {total.currencyCode} (scale {total.currencyScale}): principal{" "}
-                {total.principal} minor units; provider fees {total.providerFee}{" "}
-                minor units. Duplicate rows remain in these file controls.
-              </p>
-            ))
-          )}
-          <h3>Owned reconciliation differences</h3>
-          {!detail.issues.length ? (
-            <p>
-              No owned differences were recorded. Pending work can remain inside
-              its timing window.
-            </p>
-          ) : (
-            detail.issues.map((issue) => (
-              <p key={issue.id}>
-                Row {issue.ordinal}: {issue.code.replaceAll("_", " ")} ·{" "}
-                {issue.caseId ? (
-                  <a href={`#/cases/${issue.caseId}`}>
-                    Open reconciliation case {short(issue.caseId)}
-                  </a>
-                ) : (
-                  "Case assignment pending"
+                {t(
+                  "{currency} (scale {scale}): principal {principal} minor units; provider fees {fees} minor units. Duplicate rows remain in these file controls.",
+                  {
+                    currency: total.currencyCode,
+                    scale: total.currencyScale,
+                    principal: total.principal,
+                    fees: total.providerFee,
+                  },
                 )}
               </p>
             ))
           )}
-          <h3>Frozen payment lineage</h3>
+          <h3>{t("Owned reconciliation differences")}</h3>
+          {!detail.issues.length ? (
+            <p>
+              {t(
+                "No owned differences were recorded. Pending work can remain inside its timing window.",
+              )}
+            </p>
+          ) : (
+            detail.issues.map((issue) => (
+              <p key={issue.id}>
+                {t("Row {n}: {code}", {
+                  n: issue.ordinal,
+                  code: issue.code.replaceAll("_", " "),
+                })}{" "}
+                ·{" "}
+                {issue.caseId ? (
+                  <a href={`#/cases/${issue.caseId}`}>
+                    {t("Open reconciliation case {reference}", {
+                      reference: short(issue.caseId),
+                    })}
+                  </a>
+                ) : (
+                  t("Case assignment pending")
+                )}
+              </p>
+            ))
+          )}
+          <h3>{t("Frozen payment lineage")}</h3>
           {page?.items.map((item) => (
             <article className="lineage-item" key={item.paymentId}>
               <h4>
-                Payment{" "}
+                {t("Payment")}{" "}
                 <a href={`#/payments/${item.paymentId}`}>
                   {short(item.paymentId)}
                 </a>
@@ -261,36 +287,48 @@ export function FinanceReconciliation({
                 {item.classification}
               </Badge>
               <p>
-                Workflow: {item.paymentState ?? "Missing"} · Core:{" "}
-                {item.coreOutcome ?? "Missing"}
+                Workflow: {item.paymentState ?? t("Missing")} · Core:{" "}
+                {item.coreOutcome ?? t("Missing")}
               </p>
               <p>
                 Principal:{" "}
-                {item.corePrincipal ? money(item.corePrincipal) : "Unavailable"}{" "}
+                {item.corePrincipal
+                  ? money(item.corePrincipal)
+                  : t("Unavailable")}{" "}
                 · Bank fee:{" "}
-                {item.coreBankFee ? money(item.coreBankFee) : "Unavailable"}
+                {item.coreBankFee ? money(item.coreBankFee) : t("Unavailable")}
               </p>
               <p>
-                Instruction digest: {item.instructionDigest ?? "Unavailable"}
+                Instruction digest: {item.instructionDigest ?? t("Unavailable")}
               </p>
               <p>
                 Journal batches:{" "}
                 {item.journalBatchIds.length
                   ? item.journalBatchIds.join(", ")
-                  : "None in this snapshot"}
+                  : t("None in this snapshot")}
               </p>
               {item.glExportIds.map((id) => (
                 <p key={id}>
-                  <a href={`#/finance/${id}`}>GL export {short(id)}</a>
+                  <a href={`#/finance/${id}`}>
+                    {t("GL export {reference}", { reference: short(id) })}
+                  </a>
                 </p>
               ))}
               {item.providerRows.map((row, index) => (
                 <p key={`${row.lineId}:${index}`}>
-                  Clearing line {short(row.lineId)}: {row.principalMinor}{" "}
-                  {row.currencyCode} minor units (scale {row.currencyScale});
-                  provider fee {row.providerFeeMinor}; {row.businessDate}.
-                  Evidence {short(row.evidenceId)} version {row.providerVersion}
-                  .
+                  {t(
+                    "Clearing line {line}: {principal} {currency} minor units (scale {scale}); provider fee {fee}; {date}. Evidence {evidence} version {version}.",
+                    {
+                      line: short(row.lineId),
+                      principal: row.principalMinor,
+                      currency: row.currencyCode,
+                      scale: row.currencyScale,
+                      fee: row.providerFeeMinor,
+                      date: row.businessDate,
+                      evidence: short(row.evidenceId),
+                      version: row.providerVersion,
+                    },
+                  )}
                 </p>
               ))}
               {!!item.issueCodes.length && (
@@ -308,14 +346,14 @@ export function FinanceReconciliation({
               disabled={!page?.items.length || page.items[0]?.ordinal === 1}
               onClick={() => void loadPage(0)}
             >
-              First payment lineage page
+              {t("First payment lineage page")}
             </button>
             <button
               className="secondary"
               disabled={page?.nextAfter == null}
               onClick={() => void loadPage(page?.nextAfter ?? 0)}
             >
-              Next payment lineage page
+              {t("Next payment lineage page")}
             </button>
           </div>
         </>

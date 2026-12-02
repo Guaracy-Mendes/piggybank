@@ -7,16 +7,23 @@ import {
   useSession,
   value,
   type Schema,
+  t,
+  msg,
 } from "@piggybank/web-core";
 type Item = Schema["FinanceAuditDelivery"];
 const reason: Record<Schema["FinanceAuditAttempt"]["outcome"], string> = {
-  NATIVE_RECEIPT_CONFIRMED: "Original native receipt confirmed",
-  INVALID_RECORD: "Original record needs investigation",
-  NON_CANONICAL_RECORD: "Original wire representation needs investigation",
-  AUDIT_IDENTITY_CONFLICT: "Original identity conflicts with native evidence",
-  CONFIRMATION_UNAVAILABLE:
+  NATIVE_RECEIPT_CONFIRMED: msg("Original native receipt confirmed"),
+  INVALID_RECORD: msg("Original record needs investigation"),
+  NON_CANONICAL_RECORD: msg("Original wire representation needs investigation"),
+  AUDIT_IDENTITY_CONFLICT: msg(
+    "Original identity conflicts with native evidence",
+  ),
+  CONFIRMATION_UNAVAILABLE: msg(
     "Native confirmation unavailable; original identity retained",
-  APPEND_UNCONFIRMED: "Append outcome unconfirmed; original identity retained",
+  ),
+  APPEND_UNCONFIRMED: msg(
+    "Append outcome unconfirmed; original identity retained",
+  ),
 };
 export function FinanceAudit({ selected }: { selected?: string }) {
   const { client } = useSession();
@@ -65,15 +72,16 @@ export function FinanceAudit({ selected }: { selected?: string }) {
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">FINANCE AUDIT</p>
-          <h1>Track every audit handoff.</h1>
+          <p className="eyebrow">{t("FINANCE AUDIT")}</p>
+          <h1>{t("Track every audit handoff.")}</h1>
           <p>
-            Original event identities, durable retries and native Controls
-            receipts.
+            {t(
+              "Original event identities, durable retries and native Controls receipts.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh audit delivery
+          {t("Refresh audit delivery")}
         </button>
       </div>
       <p className="notice">
@@ -83,36 +91,37 @@ export function FinanceAudit({ selected }: { selected?: string }) {
       </p>
       {error && <Alert>{error}</Alert>}
       {status && (
-        <section className="panel" aria-label="Audit delivery summary">
-          <h2>Delivery observations</h2>
+        <section className="panel" aria-label={t("Audit delivery summary")}>
+          <h2>{t("Delivery observations")}</h2>
           <dl className="evidence-details">
-            <dt>Pending events</dt>
+            <dt>{t("Pending events")}</dt>
             <dd data-testid="audit-pending-count">{status.pendingCount}</dd>
-            <dt>Native confirmations</dt>
+            <dt>{t("Native confirmations")}</dt>
             <dd>{status.confirmedCount}</dd>
-            <dt>Counts observed at (UTC)</dt>
+            <dt>{t("Counts observed at (UTC)")}</dt>
             <dd>{status.asOf}</dd>
-            <dt>Last relay scan (UTC)</dt>
-            <dd>{status.lastScannedAt ?? "Not yet scanned"}</dd>
-            <dt>Durable cursor</dt>
+            <dt>{t("Last relay scan (UTC)")}</dt>
+            <dd>{status.lastScannedAt ?? t("Not yet scanned")}</dd>
+            <dt>{t("Durable cursor")}</dt>
             <dd className="mono">{status.cursor}</dd>
           </dl>
           <p>
-            Live counts and item reads can observe different commits. Each
-            delivered item independently verifies its native receipt.
+            {t(
+              "Live counts and item reads can observe different commits. Each delivered item independently verifies its native receipt.",
+            )}
           </p>
         </section>
       )}
       <div className="queue-layout">
         <section className="panel">
-          <h2>Delivery queue</h2>
+          <h2>{t("Delivery queue")}</h2>
           <p>
-            Up to 100 original events, pending first in UUID order. Saved event
-            URLs reopen records outside this window. Recovery visits at most 50
-            events per pass and wraps to retry earlier identities.
+            {t(
+              "Up to 100 original events, pending first in UUID order. Saved event URLs reopen records outside this window. Recovery visits at most 50 events per pass and wraps to retry earlier identities.",
+            )}
           </p>
           {status && !status.items.length && (
-            <p>No Finance audit events recorded.</p>
+            <p>{t("No Finance audit events recorded.")}</p>
           )}
           {status?.items.map((item) => (
             <a
@@ -122,75 +131,80 @@ export function FinanceAudit({ selected }: { selected?: string }) {
               aria-current={item.id === selected ? "page" : undefined}
             >
               <div>
-                <strong>{item.action ?? "Original record unavailable"}</strong>
+                <strong>
+                  {item.action ?? t("Original record unavailable")}
+                </strong>
                 <Badge tone={item.state === "DELIVERED" ? "good" : "attention"}>
                   {item.state}
                 </Badge>
               </div>
               <p>
                 {item.receipt
-                  ? "Original native receipt confirmed"
+                  ? t("Original native receipt confirmed")
                   : item.lastAttempt
-                    ? reason[item.lastAttempt.outcome]
-                    : "Awaiting original native confirmation"}
+                    ? t(reason[item.lastAttempt.outcome])
+                    : t("Awaiting original native confirmation")}
               </p>
               <small>{short(item.id)}</small>
             </a>
           ))}
         </section>
         {detail && detail.id === selected && (
-          <section className="panel" aria-label="Selected audit event">
-            <h2>Selected audit event</h2>
+          <section className="panel" aria-label={t("Selected audit event")}>
+            <h2>{t("Selected audit event")}</h2>
             <Badge tone={detail.state === "DELIVERED" ? "good" : "attention"}>
               {detail.state}
             </Badge>
             <dl className="evidence-details">
-              <dt>Original audit event</dt>
+              <dt>{t("Original audit event")}</dt>
               <dd className="mono">{detail.id}</dd>
-              <dt>Original resource</dt>
-              <dd className="mono">{detail.resourceId ?? "Unavailable"}</dd>
-              <dt>Action</dt>
-              <dd>{detail.action ?? "Unavailable"}</dd>
-              <dt>Original record digest</dt>
+              <dt>{t("Original resource")}</dt>
+              <dd className="mono">{detail.resourceId ?? t("Unavailable")}</dd>
+              <dt>{t("Action")}</dt>
+              <dd>{detail.action ?? t("Unavailable")}</dd>
+              <dt>{t("Original record digest")}</dt>
               <dd className="mono">{detail.sourceDigest}</dd>
-              <dt>Delivery acknowledged at (UTC)</dt>
-              <dd>{detail.deliveredAt ?? "Not acknowledged"}</dd>
-              <dt>Latest attempt</dt>
+              <dt>{t("Delivery acknowledged at (UTC)")}</dt>
+              <dd>{detail.deliveredAt ?? t("Not acknowledged")}</dd>
+              <dt>{t("Latest attempt")}</dt>
               <dd>
                 {detail.lastAttempt
-                  ? reason[detail.lastAttempt.outcome]
-                  : "No relay attempt retained"}
+                  ? t(reason[detail.lastAttempt.outcome])
+                  : t("No relay attempt retained")}
               </dd>
-              <dt>Attempted at (UTC)</dt>
+              <dt>{t("Attempted at (UTC)")}</dt>
               <dd>
-                {detail.lastAttempt?.attemptedAt ?? "No relay attempt retained"}
+                {detail.lastAttempt?.attemptedAt ??
+                  t("No relay attempt retained")}
               </dd>
             </dl>
             {detail.receipt ? (
               <div>
-                <h3>Native audit receipt</h3>
+                <h3>{t("Native audit receipt")}</h3>
                 <dl className="evidence-details">
-                  <dt>Original native event</dt>
+                  <dt>{t("Original native event")}</dt>
                   <dd className="mono">{detail.receipt.auditId}</dd>
-                  <dt>Controls chain digest</dt>
+                  <dt>{t("Controls chain digest")}</dt>
                   <dd className="mono">{detail.receipt.controlsDigest}</dd>
-                  <dt>Controls sequence</dt>
+                  <dt>{t("Controls sequence")}</dt>
                   <dd>{detail.receipt.controlsSequence}</dd>
-                  <dt>Receipt confirmed at (UTC)</dt>
+                  <dt>{t("Receipt confirmed at (UTC)")}</dt>
                   <dd>{detail.receipt.confirmedAt}</dd>
-                  <dt>Receipt origin</dt>
+                  <dt>{t("Receipt origin")}</dt>
                   <dd>
                     {detail.receipt.origin === "LEGACY_VERIFIED"
-                      ? "Legacy delivery verified against original native evidence"
-                      : "Native confirmation"}
+                      ? t(
+                          "Legacy delivery verified against original native evidence",
+                        )
+                      : t("Native confirmation")}
                   </dd>
                 </dl>
               </div>
             ) : (
               <p className="notice">
-                Original native receipt not confirmed. Keep the original
-                identity and worker recovery running. Investigate the retained
-                source rather than replacing or deleting audit evidence.
+                {t(
+                  "Original native receipt not confirmed. Keep the original identity and worker recovery running. Investigate the retained source rather than replacing or deleting audit evidence.",
+                )}
               </p>
             )}
           </section>

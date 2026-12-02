@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t as tr,
 } from "@piggybank/web-core";
 
 /* WP-37 governed warehouse (one local adapter): datasets and watermarks, backfill, purpose-checked snapshots with
@@ -145,7 +146,9 @@ export function AnalyticsView() {
       if (r.response.status === 403) {
         setSelected(null);
         setNotice(
-          "Request denied and recorded. The reason is listed under recorded denials.",
+          tr(
+            "Request denied and recorded. The reason is listed under recorded denials.",
+          ),
         );
       } else {
         const s = (await value(r)) as unknown as Snapshot;
@@ -153,8 +156,12 @@ export function AnalyticsView() {
         setSelected(s);
         setNotice(
           s.status === "COMPLETE"
-            ? "Snapshot created. Every source is current and totals reconcile with Core."
-            : "Snapshot created with completeness flags. Review them before using the figures.",
+            ? tr(
+                "Snapshot created. Every source is current and totals reconcile with Core.",
+              )
+            : tr(
+                "Snapshot created with completeness flags. Review them before using the figures.",
+              ),
         );
       }
       void load();
@@ -184,7 +191,15 @@ export function AnalyticsView() {
         conflicts: number;
       };
       setNotice(
-        `Backfill read ${r.read} source rows: ${r.inserted} new, ${r.duplicates} already ingested, ${r.conflicts} conflicts.`,
+        tr(
+          "Backfill read {read} source rows: {inserted} new, {duplicates} already ingested, {conflicts} conflicts.",
+          {
+            read: r.read,
+            inserted: r.inserted,
+            duplicates: r.duplicates,
+            conflicts: r.conflicts,
+          },
+        ),
       );
       void load();
     } catch (e) {
@@ -202,8 +217,12 @@ export function AnalyticsView() {
         .then(value)) as unknown as { reproduced: boolean };
       setNotice(
         r.reproduced
-          ? "Reproduced: recomputing from the stored cuts gives the same digest."
-          : "Not reproduced: the recomputed digest differs. Investigate before use.",
+          ? tr(
+              "Reproduced: recomputing from the stored cuts gives the same digest.",
+            )
+          : tr(
+              "Not reproduced: the recomputed digest differs. Investigate before use.",
+            ),
       );
     } catch (e) {
       setError(message(e));
@@ -224,10 +243,11 @@ export function AnalyticsView() {
   const steward = view?.purposes.some((p) => p.permitted) ?? false;
   return (
     <section aria-labelledby="analytics-heading">
-      <h1 id="analytics-heading">Governed warehouse</h1>
+      <h1 id="analytics-heading">{tr("Governed warehouse")}</h1>
       <p className="muted">
-        One local warehouse adapter with synthetic TST data. Analytical products
-        need selection (DEC-05/06/08). Reports read Core, they never post to it.
+        {tr(
+          "One local warehouse adapter with synthetic TST data. Analytical products need selection (DEC-05/06/08). Reports read Core, they never post to it.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -237,16 +257,16 @@ export function AnalyticsView() {
       )}
       {view && (
         <>
-          <h2>Datasets</h2>
+          <h2>{tr("Datasets")}</h2>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Dataset</th>
-                  <th>Schema versions</th>
-                  <th>Facts</th>
-                  <th>Last ingestion</th>
-                  <th>Quarantine</th>
+                  <th>{tr("Dataset")}</th>
+                  <th>{tr("Schema versions")}</th>
+                  <th>{tr("Facts")}</th>
+                  <th>{tr("Last ingestion")}</th>
+                  <th>{tr("Quarantine")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -260,11 +280,14 @@ export function AnalyticsView() {
                         ? time(d.watermark.lastRunAt)
                         : "never"}{" "}
                       {d.watermark?.stale && (
-                        <Badge tone="attention">stale</Badge>
+                        <Badge tone="attention">{tr("stale")}</Badge>
                       )}
                     </td>
                     <td>
-                      {d.conflicts} conflicts · {d.rejects} rejected
+                      {tr("{conflicts} conflicts · {rejects} rejected", {
+                        conflicts: d.conflicts,
+                        rejects: d.rejects,
+                      })}
                     </td>
                   </tr>
                 ))}
@@ -278,13 +301,14 @@ export function AnalyticsView() {
               void backfill();
             }}
           >
-            <h2>Backfill</h2>
+            <h2>{tr("Backfill")}</h2>
             <p className="muted">
-              Re-reads the last 24 hours of the source. Economic duplicates are
-              skipped and the run is recorded.
+              {tr(
+                "Re-reads the last 24 hours of the source. Economic duplicates are skipped and the run is recorded.",
+              )}
             </p>
             <label>
-              Dataset to backfill
+              {tr("Dataset to backfill")}
               <select
                 value={dataset}
                 onChange={(e) => setDataset(e.target.value)}
@@ -296,7 +320,7 @@ export function AnalyticsView() {
                 ))}
               </select>
             </label>
-            <button disabled={busy}>Run backfill</button>
+            <button disabled={busy}>{tr("Run backfill")}</button>
           </form>
           <form
             className="card"
@@ -305,9 +329,9 @@ export function AnalyticsView() {
               void create();
             }}
           >
-            <h2>Create a snapshot</h2>
+            <h2>{tr("Create a snapshot")}</h2>
             <label>
-              Transform version
+              {tr("Transform version")}
               <select
                 value={version}
                 onChange={(e) => setVersion(Number(e.target.value))}
@@ -320,7 +344,7 @@ export function AnalyticsView() {
               </select>
             </label>
             <label>
-              Purpose
+              {tr("Purpose")}
               <select
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
@@ -334,7 +358,7 @@ export function AnalyticsView() {
               </select>
             </label>
             <label>
-              Business date from
+              {tr("Business date from")}
               <input
                 type="date"
                 value={from}
@@ -343,7 +367,7 @@ export function AnalyticsView() {
               />
             </label>
             <label>
-              Business date to
+              {tr("Business date to")}
               <input
                 type="date"
                 value={to}
@@ -351,7 +375,7 @@ export function AnalyticsView() {
                 required
               />
             </label>
-            <button disabled={busy || !steward}>Create snapshot</button>
+            <button disabled={busy || !steward}>{tr("Create snapshot")}</button>
           </form>
           {selected && (
             <SnapshotDetail
@@ -361,17 +385,24 @@ export function AnalyticsView() {
               onReproduce={() => void reproduce(selected.id)}
             />
           )}
-          <h2>Recent snapshots</h2>
+          <h2>{tr("Recent snapshots")}</h2>
           {view.snapshots.length === 0 ? (
-            <p className="muted">No snapshots yet.</p>
+            <p className="muted">{tr("No snapshots yet.")}</p>
           ) : (
             <ul>
               {view.snapshots.map((s) => (
                 <li key={s.id}>
                   <button className="secondary" onClick={() => void open(s.id)}>
-                    Open snapshot {short(s.id)}
+                    {tr("Open snapshot {reference}", {
+                      reference: short(s.id),
+                    })}
                   </button>{" "}
-                  {words(s.purpose)} · {s.businessFrom} to {s.businessTo} ·{" "}
+                  {tr("{purpose} · {from} to {to}", {
+                    purpose: words(s.purpose),
+                    from: s.businessFrom,
+                    to: s.businessTo,
+                  })}{" "}
+                  ·{" "}
                   <Badge tone={s.status === "COMPLETE" ? "good" : "attention"}>
                     {words(s.status)}
                   </Badge>{" "}
@@ -380,9 +411,9 @@ export function AnalyticsView() {
               ))}
             </ul>
           )}
-          <h2>Recorded denials</h2>
+          <h2>{tr("Recorded denials")}</h2>
           {view.denials.length === 0 ? (
-            <p className="muted">No denied requests.</p>
+            <p className="muted">{tr("No denied requests.")}</p>
           ) : (
             <ul>
               {view.denials.map((d) => (
@@ -419,28 +450,49 @@ function SnapshotDetail({
   return (
     <article className="card" aria-labelledby="snapshot-heading">
       <h2 id="snapshot-heading">
-        Snapshot {short(s.id)}{" "}
+        {tr("Snapshot {reference}", { reference: short(s.id) })}{" "}
         <Badge tone={s.status === "COMPLETE" ? "good" : "attention"}>
           {words(s.status)}
         </Badge>
       </h2>
       <p>
-        {s.transform} v{s.transformVersion} (definition{" "}
-        {s.transformDigest.slice(0, 12)}) · {words(s.purpose)} · adapter{" "}
-        {s.adapter} · business dates {s.businessFrom} to {s.businessTo} · fact
-        cut {s.factCut} · master data as of {time(s.masterCut)}
+        {tr(
+          "{transform} v{version} (definition {digest}) · {purpose} · adapter {adapter} · business dates {from} to {to} · fact cut {factCut} · master data as of {masterCut}",
+          {
+            transform: s.transform,
+            version: s.transformVersion,
+            digest: s.transformDigest.slice(0, 12),
+            purpose: words(s.purpose),
+            adapter: s.adapter,
+            from: s.businessFrom,
+            to: s.businessTo,
+            factCut: s.factCut,
+            masterCut: time(s.masterCut),
+          },
+        )}
       </p>
-      {s.supersedes && <p>Supersedes snapshot {short(s.supersedes)}.</p>}
-      {s.explanation && s.explanation.corrections.length > 0 && (
+      {s.supersedes && (
         <p>
-          Includes {s.explanation.corrections.length} linked correction
-          {s.explanation.corrections.length === 1 ? "" : "s"} since the previous
-          snapshot. Earlier facts are unchanged.
+          {tr("Supersedes snapshot {reference}.", {
+            reference: short(s.supersedes),
+          })}
         </p>
       )}
-      <h3>Completeness</h3>
+      {s.explanation && s.explanation.corrections.length > 0 && (
+        <p>
+          {s.explanation.corrections.length === 1
+            ? tr(
+                "Includes 1 linked correction since the previous snapshot. Earlier facts are unchanged.",
+              )
+            : tr(
+                "Includes {count} linked corrections since the previous snapshot. Earlier facts are unchanged.",
+                { count: s.explanation.corrections.length },
+              )}
+        </p>
+      )}
+      <h3>{tr("Completeness")}</h3>
       {s.completeness.length === 0 ? (
-        <p>No flags: sources are current and totals reconcile.</p>
+        <p>{tr("No flags: sources are current and totals reconcile.")}</p>
       ) : (
         <ul>
           {s.completeness.map((f, i) => (
@@ -451,15 +503,15 @@ function SnapshotDetail({
           ))}
         </ul>
       )}
-      <h3>Control totals</h3>
+      <h3>{tr("Control totals")}</h3>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>Stage</th>
-              <th>Entries</th>
-              <th>Credits</th>
-              <th>Debits</th>
+              <th>{tr("Stage")}</th>
+              <th>{tr("Entries")}</th>
+              <th>{tr("Credits")}</th>
+              <th>{tr("Debits")}</th>
             </tr>
           </thead>
           <tbody>
@@ -476,34 +528,42 @@ function SnapshotDetail({
       </div>
       <p>
         {s.control.reconciled
-          ? "Reconciled: Core equals warehouse input, and input equals output plus exclusions."
-          : "Not reconciled: see the completeness flags."}
+          ? tr(
+              "Reconciled: Core equals warehouse input, and input equals output plus exclusions.",
+            )
+          : tr("Not reconciled: see the completeness flags.")}
       </p>
-      <h3>Lineage</h3>
+      <h3>{tr("Lineage")}</h3>
       <ul>
         {s.inputs.map((i) => (
           <li key={i.dataset}>
-            {i.dataset}: {i.facts} facts · schema{" "}
-            {i.schemaVersions.map((v) => `v${v}`).join(", ")} · {i.runs.length}{" "}
-            ingestion run{i.runs.length === 1 ? "" : "s"}
+            {tr(
+              "{dataset}: {facts} facts · schema {versions} · {runs} ingestion run(s)",
+              {
+                dataset: i.dataset,
+                facts: i.facts,
+                versions: i.schemaVersions.map((v) => "v" + v).join(", "),
+                runs: i.runs.length,
+              },
+            )}
           </li>
         ))}
       </ul>
       <button className="secondary" onClick={onReproduce}>
-        Reproduce from stored cuts
+        {tr("Reproduce from stored cuts")}
       </button>
-      <h3>Rows</h3>
+      <h3>{tr("Rows")}</h3>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>Business date</th>
-              <th>Posting kind</th>
-              <th>Party</th>
-              <th>Entries</th>
-              <th>Credits</th>
-              <th>Debits</th>
-              <th>Lineage</th>
+              <th>{tr("Business date")}</th>
+              <th>{tr("Posting kind")}</th>
+              <th>{tr("Party")}</th>
+              <th>{tr("Entries")}</th>
+              <th>{tr("Credits")}</th>
+              <th>{tr("Debits")}</th>
+              <th>{tr("Lineage")}</th>
             </tr>
           </thead>
           <tbody>
@@ -525,7 +585,7 @@ function SnapshotDetail({
                     className="secondary"
                     onClick={() => onTrace(r.rowNo)}
                   >
-                    Trace row {r.rowNo}
+                    {tr("Trace row {n}", { n: r.rowNo })}
                   </button>
                 </td>
               </tr>
@@ -535,12 +595,16 @@ function SnapshotDetail({
       </div>
       {trace && (
         <>
-          <h3>Row {trace.row} sources</h3>
+          <h3>{tr("Row {n} sources", { n: trace.row })}</h3>
           <ul>
             {trace.data.facts.map((f) => (
               <li key={f.seq}>
-                {f.sourceRef.split(":")[0]} · schema v{f.schemaVersion} · run{" "}
-                {short(f.runId)} · {tst(f.amountMinor)}
+                {tr("{source} · schema v{version} · run {run} · {amount}", {
+                  source: f.sourceRef.split(":")[0],
+                  version: f.schemaVersion,
+                  run: short(f.runId),
+                  amount: tst(f.amountMinor),
+                })}
               </li>
             ))}
           </ul>

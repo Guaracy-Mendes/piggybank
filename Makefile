@@ -124,6 +124,7 @@ cloud-check:
 ui-sources:
 	python3 scripts/validate_ui_sources.py
 	python3 scripts/i18n.py check customer
+	python3 scripts/i18n.py check workforce
 
 test-consumer:
 	scripts/cargo.sh build --workspace --locked

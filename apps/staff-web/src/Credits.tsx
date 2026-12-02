@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 export function CreditInquiry({ originalId }: { originalId?: string }) {
   const { client } = useSession();
@@ -33,28 +34,29 @@ export function CreditInquiry({ originalId }: { originalId?: string }) {
       <div className="panel-title">
         <h2>
           {originalId
-            ? "Linked returns and credit evidence"
-            : "Incoming & returned funds"}
+            ? t("Linked returns and credit evidence")
+            : t("Incoming & returned funds")}
         </h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh credit inquiry
+          {t("Refresh credit inquiry")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
       <p>
-        Signed receipt, suspense accounting and customer allocation are separate
-        records. Restricted destinations remain owned by operations.
+        {t(
+          "Signed receipt, suspense accounting and customer allocation are separate records. Restricted destinations remain owned by operations.",
+        )}
       </p>
       {!visible.length ? (
-        <p>No matching credit movements.</p>
+        <p>{t("No matching credit movements.")}</p>
       ) : (
         visible.map((c) => (
           <article className="case-row" key={c.id}>
             <div>
               <strong>
                 {c.details.eventType === "RETURN_SETTLED"
-                  ? "Return"
-                  : "Inbound"}{" "}
+                  ? t("Return")
+                  : t("Inbound")}{" "}
                 · {short(c.id)} · {money(c.details.amount)}
               </strong>
               <Badge tone={c.state === "CREDITED" ? "good" : "attention"}>
@@ -63,15 +65,17 @@ export function CreditInquiry({ originalId }: { originalId?: string }) {
             </div>
             <dl className="facts">
               <div>
-                <dt>Provider evidence</dt>
+                <dt>{t("Provider evidence")}</dt>
                 <dd>{c.details.evidenceId}</dd>
               </div>
               <div>
-                <dt>Destination</dt>
-                <dd>{c.targetAccountId ?? "Unmatched receiving reference"}</dd>
+                <dt>{t("Destination")}</dt>
+                <dd>
+                  {c.targetAccountId ?? t("Unmatched receiving reference")}
+                </dd>
               </div>
               <div>
-                <dt>Original outgoing payment</dt>
+                <dt>{t("Original outgoing payment")}</dt>
                 <dd>
                   {c.details.originalPaymentId ? (
                     <a href={"#/payments/" + c.details.originalPaymentId}>
@@ -83,21 +87,23 @@ export function CreditInquiry({ originalId }: { originalId?: string }) {
                 </dd>
               </div>
               <div>
-                <dt>Suspense receipt</dt>
-                <dd>{c.suspenseBatchId ?? "Accounting pending"}</dd>
+                <dt>{t("Suspense receipt")}</dt>
+                <dd>{c.suspenseBatchId ?? t("Accounting pending")}</dd>
               </div>
               <div>
-                <dt>Customer credit receipt</dt>
-                <dd>{c.allocationBatchId ?? "No customer credit"}</dd>
+                <dt>{t("Customer credit receipt")}</dt>
+                <dd>{c.allocationBatchId ?? t("No customer credit")}</dd>
               </div>
               <div>
-                <dt>Current reason</dt>
+                <dt>{t("Current reason")}</dt>
                 <dd>{c.reasonCode.replaceAll("_", " ")}</dd>
               </div>
             </dl>
             <small>
-              Business date {c.details.businessDate} · Updated{" "}
-              {time(c.updatedAt)}
+              {t("Business date {date} · Updated {time}", {
+                date: c.details.businessDate,
+                time: time(c.updatedAt),
+              })}
             </small>
           </article>
         ))
@@ -129,26 +135,32 @@ export function QuarantineInquiry() {
   return (
     <section className="panel">
       <div className="panel-title">
-        <h2>Quarantined provider evidence</h2>
+        <h2>{t("Quarantined provider evidence")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh evidence quarantine
+          {t("Refresh evidence quarantine")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
       <p>
-        Each investigation reference has an owned payment case. Conflicting
-        evidence cannot replace an accepted financial result.
+        {t(
+          "Each investigation reference has an owned payment case. Conflicting evidence cannot replace an accepted financial result.",
+        )}
       </p>
       {!items.length ? (
-        <p>No quarantined provider evidence.</p>
+        <p>{t("No quarantined provider evidence.")}</p>
       ) : (
         items.map((q) => (
           <article className="case-row" key={q.id}>
-            <strong>Investigation {short(q.id)}</strong>
+            <strong>
+              {t("Investigation {reference}", { reference: short(q.id) })}
+            </strong>
             <p>{q.reasonCode.replaceAll("_", " ")}</p>
             <small>
-              Related payment {q.paymentId ?? "Unmatched"} ·{" "}
-              {time(q.recordedAt)} · Digest {q.digest.slice(0, 16)}
+              {t("Related payment {payment} · {time} · Digest {digest}", {
+                payment: q.paymentId ?? t("Unmatched"),
+                time: time(q.recordedAt),
+                digest: q.digest.slice(0, 16),
+              })}
             </small>
           </article>
         ))

@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 function tomorrowLocal() {
@@ -51,15 +52,16 @@ export function RolesView({ access }: { access: Access }) {
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">EXPLICIT AUTHORITY</p>
-          <h1>Access with a clear purpose.</h1>
+          <p className="eyebrow">{t("EXPLICIT AUTHORITY")}</p>
+          <h1>{t("Access with a clear purpose.")}</h1>
           <p>
-            Review scoped grants, record changes and retain independent
-            approval.
+            {t(
+              "Review scoped grants, record changes and retain independent approval.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh access register
+          {t("Refresh access register")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -70,7 +72,7 @@ export function RolesView({ access }: { access: Access }) {
       )}
       {maker && (
         <section className="panel">
-          <h2>Propose an entitlement</h2>
+          <h2>{t("Propose an entitlement")}</h2>
           <form
             className="configuration-form"
             onSubmit={(e) => {
@@ -90,16 +92,16 @@ export function RolesView({ access }: { access: Access }) {
                       },
                     })
                     .then(value),
-                "Role proposal saved for an independent person.",
+                t("Role proposal saved for an independent person."),
               );
             }}
           >
             <label>
-              Canonical person ID
+              {t("Canonical person ID")}
               <input name="target" required pattern="[a-fA-F0-9-]{36}" />
             </label>
             <label>
-              Role
+              {t("Role")}
               <select name="role">
                 {[
                   "account_support",
@@ -123,11 +125,11 @@ export function RolesView({ access }: { access: Access }) {
               </select>
             </label>
             <label>
-              Resource scope · optional
+              {t("Resource scope · optional")}
               <input name="scope" pattern="[a-fA-F0-9-]{36}" />
             </label>
             <label>
-              Valid until
+              {t("Valid until")}
               <input
                 name="until"
                 type="datetime-local"
@@ -137,30 +139,36 @@ export function RolesView({ access }: { access: Access }) {
             </label>
             <div className="wide">
               <p>
-                Use an existing canonical identity. Relationships and queue
-                membership remain separate requirements.
+                {t(
+                  "Use an existing canonical identity. Relationships and queue membership remain separate requirements.",
+                )}
               </p>
-              <button disabled={pending}>Propose role grant</button>
+              <button disabled={pending}>{t("Propose role grant")}</button>
             </div>
           </form>
         </section>
       )}
       <section className="panel">
-        <h2>Pending and historical proposals</h2>
+        <h2>{t("Pending and historical proposals")}</h2>
         {register?.proposals.length === 0 && (
-          <p>No entitlement proposals have been recorded.</p>
+          <p>{t("No entitlement proposals have been recorded.")}</p>
         )}
         {register?.proposals.map((p) => (
           <article className="register-row" key={p.id}>
             <div>
               <strong>{p.role}</strong>
               <p>
-                Target {short(p.targetPerson)} · Scope{" "}
-                {p.scope ? short(p.scope) : "Global"} · Maker{" "}
-                {short(p.makerPerson)}
+                {t("Target {target} · Scope {scope} · Maker {maker}", {
+                  target: short(p.targetPerson),
+                  scope: p.scope ? short(p.scope) : t("Global"),
+                  maker: short(p.makerPerson),
+                })}
               </p>
               <small>
-                {p.state} · Until {time(p.validUntil)}
+                {t("{state} · Until {time}", {
+                  state: p.state,
+                  time: time(p.validUntil),
+                })}
               </small>
             </div>
             {checker &&
@@ -176,38 +184,45 @@ export function RolesView({ access }: { access: Access }) {
                             params: { path: { id: p.id } },
                           })
                           .then(value),
-                      "Independent role approval recorded.",
+                      t("Independent role approval recorded."),
                     )
                   }
                 >
-                  Approve role grant
+                  {t("Approve role grant")}
                 </button>
               )}
           </article>
         ))}
       </section>
       <section className="panel">
-        <h2>Grant register</h2>
+        <h2>{t("Grant register")}</h2>
         <p>
-          Showing the most recent 100 grants. Current validity and revocation
-          apply on every server check.
+          {t(
+            "Showing the most recent 100 grants. Current validity and revocation apply on every server check.",
+          )}
         </p>
         {register?.grants.map((g) => (
           <article className="register-row" key={g.id}>
             <div>
               <strong>{g.role}</strong>
               <p>
-                Person {short(g.personId)} ·{" "}
-                {g.scope ? "Scope " + short(g.scope) : "Global scope"}
+                {t("Person {person} · {scope}", {
+                  person: short(g.personId),
+                  scope: g.scope
+                    ? t("Scope {reference}", { reference: short(g.scope) })
+                    : t("Global scope"),
+                })}
               </p>
-              <small>Until {time(g.validUntil)}</small>
+              <small>{t("Until {time}", { time: time(g.validUntil) })}</small>
             </div>
             {g.revokedAt ? (
-              <Badge>Revoked</Badge>
+              <Badge>{t("Revoked")}</Badge>
             ) : (
               <>
                 <Badge tone="good">
-                  {new Date(g.validUntil) > new Date() ? "Current" : "Expired"}
+                  {new Date(g.validUntil) > new Date()
+                    ? t("Current")
+                    : t("Expired")}
                 </Badge>
                 {maker && (
                   <button
@@ -221,11 +236,13 @@ export function RolesView({ access }: { access: Access }) {
                               params: { path: { id: g.id } },
                             })
                             .then(value),
-                        "Grant revoked. Current server checks apply immediately.",
+                        t(
+                          "Grant revoked. Current server checks apply immediately.",
+                        ),
                       )
                     }
                   >
-                    Revoke grant
+                    {t("Revoke grant")}
                   </button>
                 )}
               </>

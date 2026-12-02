@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 export function RailsView({ access }: { access: Access }) {
@@ -44,15 +45,16 @@ export function RailsView({ access }: { access: Access }) {
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">SUBMISSION AUTHORITY</p>
-          <h1>Control new rail submissions.</h1>
+          <p className="eyebrow">{t("SUBMISSION AUTHORITY")}</p>
+          <h1>{t("Control new rail submissions.")}</h1>
           <p>
-            Pausing new instructions preserves inquiries and recovery for
-            existing payments.
+            {t(
+              "Pausing new instructions preserves inquiries and recovery for existing payments.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh rail controls
+          {t("Refresh rail controls")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -65,35 +67,41 @@ export function RailsView({ access }: { access: Access }) {
         <>
           <section className="panel">
             <div className="panel-title">
-              <h2>Simulated external rail</h2>
+              <h2>{t("Simulated external rail")}</h2>
               <Badge tone={data.snapshot.paused ? "attention" : "good"}>
                 {data.snapshot.paused
-                  ? "New submissions paused"
-                  : "New submissions enabled"}
+                  ? t("New submissions paused")
+                  : t("New submissions enabled")}
               </Badge>
             </div>
             <p>
-              Synthetic TST only · UTC calendar, available every day. Revision{" "}
-              {data.snapshot.revision}.
+              {t(
+                "Synthetic TST only · UTC calendar, available every day. Revision {revision}.",
+                { revision: data.snapshot.revision },
+              )}
             </p>
             {data.snapshot.policy && (
               <dl className="facts">
                 <div>
-                  <dt>Effective policy</dt>
+                  <dt>{t("Effective policy")}</dt>
                   <dd>
-                    Version {data.snapshot.policy.version} ·{" "}
-                    {short(data.snapshot.policy.id)}
+                    {t("Version {version} · {reference}", {
+                      version: data.snapshot.policy.version,
+                      reference: short(data.snapshot.policy.id),
+                    })}
                   </dd>
                 </div>
                 <div>
-                  <dt>Per payment limit</dt>
+                  <dt>{t("Per payment limit")}</dt>
                   <dd>{money(data.snapshot.policy.paymentLimit)}</dd>
                 </div>
                 <div>
-                  <dt>Validity</dt>
+                  <dt>{t("Validity")}</dt>
                   <dd>
-                    {data.snapshot.policy.effectiveFrom} to{" "}
-                    {data.snapshot.policy.effectiveUntil} (exclusive)
+                    {t("{from} to {until} (exclusive)", {
+                      from: data.snapshot.policy.effectiveFrom,
+                      until: data.snapshot.policy.effectiveUntil,
+                    })}
                   </dd>
                 </div>
               </dl>
@@ -108,11 +116,13 @@ export function RailsView({ access }: { access: Access }) {
                         client
                           .POST("/api/v1/staff/rails/resume-proposal")
                           .then(value),
-                      "Resume proposal saved. An independent approver must approve before application.",
+                      t(
+                        "Resume proposal saved. An independent approver must approve before application.",
+                      ),
                     )
                   }
                 >
-                  Propose resume
+                  {t("Propose resume")}
                 </button>
               ) : (
                 <button
@@ -121,20 +131,21 @@ export function RailsView({ access }: { access: Access }) {
                     run(
                       () =>
                         client.POST("/api/v1/staff/rails/pause").then(value),
-                      "New submissions paused. Existing inquiries continue.",
+                      t("New submissions paused. Existing inquiries continue."),
                     )
                   }
                 >
-                  Pause new submissions
+                  {t("Pause new submissions")}
                 </button>
               ))}
           </section>
           {can("rail.manage") && (
             <section className="panel">
-              <h2>Propose a policy version</h2>
+              <h2>{t("Propose a policy version")}</h2>
               <p>
-                A change requires independent approval and application. An
-                emergency pause stays in effect when a policy is published.
+                {t(
+                  "A change requires independent approval and application. An emergency pause stays in effect when a policy is published.",
+                )}
               </p>
               <form
                 className="field-grid"
@@ -158,12 +169,12 @@ export function RailsView({ access }: { access: Access }) {
                   run(
                     () =>
                       client.POST("/api/v1/staff/rails", { body }).then(value),
-                    "Policy proposal saved for independent approval.",
+                    t("Policy proposal saved for independent approval."),
                   );
                 }}
               >
                 <label>
-                  Version
+                  {t("Version")}
                   <input
                     name="version"
                     type="number"
@@ -173,7 +184,7 @@ export function RailsView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Per payment limit · TST minor units
+                  {t("Per payment limit · TST minor units")}
                   <input
                     name="limit"
                     inputMode="numeric"
@@ -185,7 +196,7 @@ export function RailsView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Effective from · UTC
+                  {t("Effective from · UTC")}
                   <input
                     name="from"
                     type="date"
@@ -194,7 +205,7 @@ export function RailsView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Effective until · exclusive
+                  {t("Effective until · exclusive")}
                   <input
                     name="until"
                     type="date"
@@ -203,43 +214,54 @@ export function RailsView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  <input name="enabled" type="checkbox" defaultChecked /> Enable
-                  this policy
+                  <input name="enabled" type="checkbox" defaultChecked />{" "}
+                  {t("Enable this policy")}
                 </label>
-                <button disabled={busy}>Propose rail policy</button>
+                <button disabled={busy}>{t("Propose rail policy")}</button>
               </form>
             </section>
           )}
           <section className="panel">
-            <h2>Changes awaiting action and application receipts</h2>
+            <h2>{t("Changes awaiting action and application receipts")}</h2>
             {data.changes.map((c) => (
               <article className="case-row" key={c.proposalId}>
                 <div>
                   <strong>
                     {c.kind === "RESUME"
-                      ? "Resume submissions"
-                      : "Publish policy"}{" "}
+                      ? t("Resume submissions")
+                      : t("Publish policy")}{" "}
                     · {short(c.proposalId)}
                   </strong>
                   <Badge>
-                    {c.actedAt ? "Applied" : "Awaiting approval or application"}
+                    {c.actedAt
+                      ? t("Applied")
+                      : t("Awaiting approval or application")}
                   </Badge>
                 </div>
                 <p>
-                  Maker {short(c.makerPerson)} · {time(c.createdAt)}
+                  {t("Maker {maker} · {time}", {
+                    maker: short(c.makerPerson),
+                    time: time(c.createdAt),
+                  })}
                 </p>
                 {c.kind === "POLICY" ? (
                   <p>
-                    Limit {money(c.details.paymentLimit as Schema["Money"])} ·
-                    Version {String(c.details.version)} ·{" "}
-                    {String(c.details.effectiveFrom)} to{" "}
-                    {String(c.details.effectiveUntil)} ·{" "}
-                    {c.details.enabled ? "Enabled" : "Disabled"}
+                    {t(
+                      "Limit {limit} · Version {version} · {from} to {until}",
+                      {
+                        limit: money(c.details.paymentLimit as Schema["Money"]),
+                        version: String(c.details.version),
+                        from: String(c.details.effectiveFrom),
+                        until: String(c.details.effectiveUntil),
+                      },
+                    )}{" "}
+                    · {c.details.enabled ? t("Enabled") : t("Disabled")}
                   </p>
                 ) : (
                   <p>
-                    Resume approval bound to revision{" "}
-                    {String(c.details.revision)}.
+                    {t("Resume approval bound to revision {revision}.", {
+                      revision: String(c.details.revision),
+                    })}
                   </p>
                 )}
                 {!c.actedAt && (
@@ -256,11 +278,11 @@ export function RailsView({ access }: { access: Access }) {
                                   { params: { path: { id: c.proposalId } } },
                                 )
                                 .then(value),
-                            "Independent approval recorded.",
+                            t("Independent approval recorded."),
                           )
                         }
                       >
-                        Approve rail change
+                        {t("Approve rail change")}
                       </button>
                     )}
                     {can("rail.manage") && (
@@ -275,11 +297,11 @@ export function RailsView({ access }: { access: Access }) {
                                   { params: { path: { id: c.proposalId } } },
                                 )
                                 .then(value),
-                            "Approved rail change applied.",
+                            t("Approved rail change applied."),
                           )
                         }
                       >
-                        Apply approved change
+                        {t("Apply approved change")}
                       </button>
                     )}
                   </div>

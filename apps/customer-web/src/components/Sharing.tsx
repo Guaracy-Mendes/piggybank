@@ -397,7 +397,7 @@ function SharedAccess({
         .then(value);
       doneKey(scope);
       setCode("");
-      changed("Access shared. They can use it straight away.");
+      changed(t("Access shared. They can use it straight away."));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -505,7 +505,7 @@ function SharedAccess({
           </fieldset>
           {authority === "PAY" ? (
             <label>
-              Limit per payment (TST)
+              {t("Limit per payment (TST)")}
               <input
                 inputMode="decimal"
                 value={limit}

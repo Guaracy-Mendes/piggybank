@@ -7,6 +7,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 
 /* WP-39 routing across two simulated providers: versioned policies (maker proposes, a different approver decides),
@@ -108,7 +109,11 @@ export function RoutingView() {
           body: body as { mode: "ACTIVE" },
         })
         .then(value);
-      setNotice(`${label} proposed. A different approver must decide.`);
+      setNotice(
+        t("{change} proposed. A different approver must decide.", {
+          change: label,
+        }),
+      );
       void load();
     } catch (e) {
       setError(message(e));
@@ -124,7 +129,7 @@ export function RoutingView() {
           body: { approve },
         })
         .then(value);
-      setNotice(approve ? "Change applied." : "Change rejected.");
+      setNotice(approve ? t("Change applied.") : t("Change rejected."));
       void load();
     } catch (e) {
       setError(message(e));
@@ -132,12 +137,11 @@ export function RoutingView() {
   }
   return (
     <section aria-labelledby="routing-heading">
-      <h1 id="routing-heading">Payment routing</h1>
+      <h1 id="routing-heading">{t("Payment routing")}</h1>
       <p className="muted">
-        Two simulated providers for the same rail. A payment moves to another
-        provider only after signed proof that the first did not execute it.
-        Benefit against a real baseline needs production evidence
-        (DEC-03/04/07/11).
+        {t(
+          "Two simulated providers for the same rail. A payment moves to another provider only after signed proof that the first did not execute it. Benefit against a real baseline needs production evidence (DEC-03/04/07/11).",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -148,23 +152,26 @@ export function RoutingView() {
       {view && (
         <>
           <p>
-            Active policy v{view.head.activeVersion}
+            {t("Active policy v{version}", {
+              version: view.head.activeVersion,
+            })}
+            {" · "}
             {view.head.shadowVersion
-              ? ` · shadow v${view.head.shadowVersion}`
-              : " · no shadow policy"}{" "}
-            · revision {view.head.revision}
+              ? t("shadow v{version}", { version: view.head.shadowVersion })
+              : t("no shadow policy")}{" "}
+            · {t("revision {revision}", { revision: view.head.revision })}
           </p>
-          <h2>Measured provider health (last hour)</h2>
+          <h2>{t("Measured provider health (last hour)")}</h2>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Provider</th>
-                  <th>Decisions</th>
-                  <th>Settled</th>
-                  <th>Not executed</th>
-                  <th>Unknown</th>
-                  <th>Average acknowledgement</th>
+                  <th>{t("Provider")}</th>
+                  <th>{t("Decisions")}</th>
+                  <th>{t("Settled")}</th>
+                  <th>{t("Not executed")}</th>
+                  <th>{t("Unknown")}</th>
+                  <th>{t("Average acknowledgement")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,29 +190,43 @@ export function RoutingView() {
           </div>
           {view.shadow && (
             <p>
-              Shadow v{view.shadow.version}: {view.shadow.decisions} decisions
-              compared
               {view.shadow.agreementRate !== null
-                ? `, ${Math.round(view.shadow.agreementRate * 100)}% agree with the active choice`
-                : ""}
-              . Baseline: local simulator only.
+                ? t(
+                    "Shadow v{version}: {decisions} decisions compared, {rate}% agree with the active choice.",
+                    {
+                      version: view.shadow.version,
+                      decisions: view.shadow.decisions,
+                      rate: Math.round(view.shadow.agreementRate * 100),
+                    },
+                  )
+                : t("Shadow v{version}: {decisions} decisions compared.", {
+                    version: view.shadow.version,
+                    decisions: view.shadow.decisions,
+                  })}{" "}
+              {t("Baseline: local simulator only.")}
             </p>
           )}
-          <h2>Policy versions</h2>
+          <h2>{t("Policy versions")}</h2>
           <ul className="card-list">
             {view.policies.map((p) => (
               <li className="card" key={p.version}>
-                <strong>v{p.version}</strong> · {words(p.document.strategy)} ·{" "}
-                {p.document.providers.join(" then ")} · fallback on{" "}
-                {p.document.fallbackReasons.length
-                  ? p.document.fallbackReasons.map(words).join(", ")
-                  : "nothing"}{" "}
-                · up to {p.document.maxAttempts} attempts{" "}
+                <strong>v{p.version}</strong> ·{" "}
+                {t(
+                  "{strategy} · {providers} · fallback on {reasons} · up to {attempts} attempts",
+                  {
+                    strategy: words(p.document.strategy),
+                    providers: p.document.providers.join(t(" then ")),
+                    reasons: p.document.fallbackReasons.length
+                      ? p.document.fallbackReasons.map(words).join(", ")
+                      : t("nothing"),
+                    attempts: p.document.maxAttempts,
+                  },
+                )}{" "}
                 {p.version === view.head.activeVersion && (
-                  <Badge tone="good">active</Badge>
+                  <Badge tone="good">{t("active")}</Badge>
                 )}
                 {p.version === view.head.shadowVersion && (
-                  <Badge tone="attention">shadow</Badge>
+                  <Badge tone="attention">{t("shadow")}</Badge>
                 )}
                 <div className="actions">
                   {p.version !== view.head.activeVersion && (
@@ -215,22 +236,26 @@ export function RoutingView() {
                         onClick={() =>
                           void propose(
                             { version: p.version, mode: "SHADOW" },
-                            `Shadow evaluation of v${p.version}`,
+                            t("Shadow evaluation of v{version}", {
+                              version: p.version,
+                            }),
                           )
                         }
                       >
-                        Shadow v{p.version}
+                        {t("Shadow v{version}", { version: p.version })}
                       </button>
                       <button
                         className="secondary"
                         onClick={() =>
                           void propose(
                             { version: p.version, mode: "ACTIVE" },
-                            `Activation of v${p.version}`,
+                            t("Activation of v{version}", {
+                              version: p.version,
+                            }),
                           )
                         }
                       >
-                        Activate v{p.version}
+                        {t("Activate v{version}", { version: p.version })}
                       </button>
                     </>
                   )}
@@ -246,29 +271,41 @@ export function RoutingView() {
               )
             }
           >
-            Propose health-weighted policy (shadow)
+            {t("Propose health-weighted policy (shadow)")}
           </button>
-          <h2>Changes</h2>
+          <h2>{t("Changes")}</h2>
           {view.changes.length === 0 ? (
-            <p className="muted">No changes yet.</p>
+            <p className="muted">{t("No changes yet.")}</p>
           ) : (
             <ul>
               {view.changes.map((c) => (
                 <li key={c.id}>
-                  v{c.version} → {words(c.mode)} · proposed by {c.proposedBy} ·{" "}
-                  {time(c.createdAt)} ·{" "}
+                  {t("v{version} → {mode} · proposed by {person} · {time}", {
+                    version: c.version,
+                    mode: words(c.mode),
+                    person: c.proposedBy,
+                    time: time(c.createdAt),
+                  })}{" "}
+                  ·{" "}
                   {c.outcome ? (
-                    `${words(c.outcome)} by ${c.decidedBy ?? ""}`
+                    t("{outcome} by {person}", {
+                      outcome: words(c.outcome),
+                      person: c.decidedBy ?? "",
+                    })
                   ) : (
                     <>
                       <button onClick={() => void decide(c.id, true)}>
-                        Approve change {short(c.id)}
+                        {t("Approve change {reference}", {
+                          reference: short(c.id),
+                        })}
                       </button>{" "}
                       <button
                         className="secondary"
                         onClick={() => void decide(c.id, false)}
                       >
-                        Reject change {short(c.id)}
+                        {t("Reject change {reference}", {
+                          reference: short(c.id),
+                        })}
                       </button>
                     </>
                   )}
@@ -276,17 +313,28 @@ export function RoutingView() {
               ))}
             </ul>
           )}
-          <h2>Recent route decisions</h2>
+          <h2>{t("Recent route decisions")}</h2>
           {view.decisions.length === 0 ? (
-            <p className="muted">No payments routed yet.</p>
+            <p className="muted">{t("No payments routed yet.")}</p>
           ) : (
             <ul>
               {view.decisions.map((d) => (
                 <li key={`${d.paymentId}-${d.attempt}`}>
-                  {short(d.paymentId)} attempt {d.attempt} → {d.provider} (v
-                  {d.policyVersion}, {words(d.rule)})
+                  {t(
+                    "{payment} attempt {attempt} → {provider} (v{version}, {rule})",
+                    {
+                      payment: short(d.paymentId),
+                      attempt: d.attempt,
+                      provider: d.provider,
+                      version: d.policyVersion,
+                      rule: words(d.rule),
+                    },
+                  )}
                   {d.shadowProvider
-                    ? ` · shadow chose ${d.shadowProvider}`
+                    ? " · " +
+                      t("shadow chose {provider}", {
+                        provider: d.shadowProvider,
+                      })
                     : ""}{" "}
                   · {time(d.decidedAt)}
                 </li>

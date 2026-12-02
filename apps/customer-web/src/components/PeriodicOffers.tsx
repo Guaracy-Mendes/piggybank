@@ -60,7 +60,7 @@ export function PeriodicOffers({
               r.consent.offer.digest !== o.digest))
         )
           throw new Error(
-            "Financial terms do not match this account and offer.",
+            t("Financial terms do not match this account and offer."),
           );
       }
       if (g !== generation.current || scope.current !== current) return;
@@ -132,7 +132,7 @@ export function PeriodicOffers({
         r.consent.offer.material.id !== selected ||
         r.consent.offer.digest !== shown
       )
-        throw new Error("Consent receipt scope conflict.");
+        throw new Error(t("Consent receipt scope conflict."));
       if (g !== generation.current || scope.current !== current) return;
       doneKey(name);
       setEnrollment(r);
@@ -237,7 +237,7 @@ export function PeriodicOffers({
                 <dd data-testid="financial-consent-id">
                   {enrollment.consent.id}
                 </dd>
-                <dt>Accepted at (UTC)</dt>
+                <dt>{t("Accepted at (UTC)")}</dt>
                 <dd>{enrollment.consent.acceptedAt}</dd>
                 <dt>{t("Consent digest")}</dt>
                 <dd data-testid="financial-consent-digest">

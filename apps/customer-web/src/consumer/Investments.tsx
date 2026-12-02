@@ -624,7 +624,7 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
             }}
           >
             <label>
-              Alert price (TST)
+              {t("Alert price (TST)")}
               <input name="price" inputMode="decimal" required />
             </label>
             <button disabled={c.busy}>{t("Save price alert")}</button>
@@ -703,7 +703,7 @@ function Trade({ asset: a }: { asset: Asset }) {
             <label>
               {t("Investment mode")}
               <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="AMOUNT">Amount (TST)</option>
+                <option value="AMOUNT">{t("Amount (TST)")}</option>
                 <option value="UNITS">{t("Shares")}</option>
               </select>
             </label>
@@ -761,14 +761,14 @@ function Trade({ asset: a }: { asset: Asset }) {
             </div>
             {type === "LIMIT" && (
               <label>
-                Limit price (TST)
+                {t("Limit price (TST)")}
                 <input name="limit" inputMode="decimal" required />
               </label>
             )}
             <label>
               {t("Time in force")}
               <select name="tif">
-                <option value="DAY">Good for day (UTC)</option>
+                <option value="DAY">{t("Good for day (UTC)")}</option>
                 <option value="GTC">{t("Good for 30 days")}</option>
               </select>
             </label>
@@ -1025,7 +1025,7 @@ function MoneyTransfer() {
           </select>
         </label>
         <label>
-          Transfer amount (TST)
+          {t("Transfer amount (TST)")}
           <input name="amount" inputMode="decimal" required />
         </label>
       </div>
@@ -1332,7 +1332,7 @@ export function Automation() {
                 </label>
               )}
               <label>
-                Amount (TST, minimum 5.00)
+                {t("Amount (TST, minimum 5.00)")}
                 <input
                   name="amount"
                   inputMode="decimal"

@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceCreditReconciliation } from "./FinanceCreditReconciliation";
@@ -17,7 +18,7 @@ import { FinanceGroups } from "./FinanceGroups";
 import { FinanceRevisions } from "./FinanceRevisions";
 const amount = (minor: string | null | undefined) =>
   minor == null
-    ? "Unavailable"
+    ? t("Unavailable")
     : money({ minorUnits: minor, currency: { code: "TST", scale: 2 } });
 export function FinanceReports({
   access,
@@ -146,7 +147,7 @@ export function FinanceReports({
       {error && <Alert>{error}</Alert>}
       <section className="panel">
         <div className="panel-title">
-          <h2>Liquidity evidence</h2>
+          <h2>{t("Liquidity evidence")}</h2>
           <Badge tone={fresh ? "good" : "attention"}>{state}</Badge>
         </div>
         <p>
@@ -155,45 +156,48 @@ export function FinanceReports({
           available cash; expected funds remain separate.
         </p>
         <dl className="evidence-details">
-          <dt>Available liquidity</dt>
+          <dt>{t("Available liquidity")}</dt>
           <dd data-testid="liquidity-available">
             {amount(fresh ? liquidity?.available : null)}
           </dd>
-          <dt>Core reserved principal</dt>
+          <dt>{t("Core reserved principal")}</dt>
           <dd>{amount(liquidity?.coreReservedPrincipal)}</dd>
-          <dt>Core submitted principal</dt>
+          <dt>{t("Core submitted principal")}</dt>
           <dd>{amount(liquidity?.coreSubmittedPrincipal)}</dd>
-          <dt>Provider reserved</dt>
+          <dt>{t("Provider reserved")}</dt>
           <dd>{amount(fresh ? liquidity?.providerReserved : null)}</dd>
-          <dt>Externally settled balance</dt>
+          <dt>{t("Externally settled balance")}</dt>
           <dd>{amount(fresh ? liquidity?.externallySettled : null)}</dd>
-          <dt>Expected incoming</dt>
+          <dt>{t("Expected incoming")}</dt>
           <dd>{amount(fresh ? liquidity?.expectedIncoming : null)}</dd>
-          <dt>Expected outgoing</dt>
+          <dt>{t("Expected outgoing")}</dt>
           <dd>{amount(fresh ? liquidity?.expectedOutgoing : null)}</dd>
-          <dt>Core observation</dt>
-          <dd>{liquidity ? time(liquidity.coreAsOf) : "Unavailable"}</dd>
-          <dt>Provider observation</dt>
+          <dt>{t("Core observation")}</dt>
+          <dd>{liquidity ? time(liquidity.coreAsOf) : t("Unavailable")}</dd>
+          <dt>{t("Provider observation")}</dt>
           <dd>
-            {liquidity?.providerAsOf ? time(liquidity.providerAsOf) : "Missing"}
+            {liquidity?.providerAsOf
+              ? time(liquidity.providerAsOf)
+              : t("Missing")}
           </dd>
-          <dt>Provider valid until</dt>
+          <dt>{t("Provider valid until")}</dt>
           <dd>
-            {liquidity?.validUntil ? time(liquidity.validUntil) : "Missing"}
+            {liquidity?.validUntil ? time(liquidity.validUntil) : t("Missing")}
           </dd>
         </dl>
         {!fresh && (
           <p role="status">
-            Current provider cash values are unavailable. Core balances are not
-            a substitute for independent liquidity evidence.
+            {t(
+              "Current provider cash values are unavailable. Core balances are not a substitute for independent liquidity evidence.",
+            )}
           </p>
         )}
       </section>
       <section className="panel">
         <div className="panel-title">
-          <h2>Finance report snapshots</h2>
+          <h2>{t("Finance report snapshots")}</h2>
           <button className="secondary" onClick={() => void load()}>
-            Refresh reports and liquidity
+            {t("Refresh reports and liquidity")}
           </button>
         </div>
         <p>
@@ -210,7 +214,7 @@ export function FinanceReports({
             }}
           >
             <label>
-              Report from date · inclusive
+              {t("Report from date · inclusive")}
               <input
                 type="date"
                 value={fromDate}
@@ -219,7 +223,7 @@ export function FinanceReports({
               />
             </label>
             <label>
-              Report to date · exclusive
+              {t("Report to date · exclusive")}
               <input
                 type="date"
                 value={toDate}
@@ -228,12 +232,12 @@ export function FinanceReports({
               />
             </label>
             <button disabled={busy || fromDate >= toDate}>
-              {busy ? "Saving snapshot…" : "Save Finance snapshot"}
+              {busy ? t("Saving snapshot…") : t("Save Finance snapshot")}
             </button>
           </form>
         )}
         {!reports.length ? (
-          <p>No report snapshots saved.</p>
+          <p>{t("No report snapshots saved.")}</p>
         ) : (
           reports.map((r) => (
             <a
@@ -242,7 +246,9 @@ export function FinanceReports({
               key={r.id}
             >
               <div>
-                <strong>Snapshot {short(r.id)}</strong>
+                <strong>
+                  {t("Snapshot {reference}", { reference: short(r.id) })}
+                </strong>
                 <Badge
                   tone={r.completeness === "COMPLETE" ? "good" : "attention"}
                 >
@@ -250,11 +256,21 @@ export function FinanceReports({
                 </Badge>
               </div>
               <p>
-                {r.range.fromDate} to {r.range.toDate} · {r.matchedCount} of{" "}
-                {r.sourceCount} GL sources matched
+                {t(
+                  "{from} to {to} · {matched} of {sources} GL sources matched",
+                  {
+                    from: r.range.fromDate,
+                    to: r.range.toDate,
+                    matched: r.matchedCount,
+                    sources: r.sourceCount,
+                  },
+                )}
               </p>
               <small>
-                Saved {time(r.createdAt)} · Debit {amount(r.coreDebitTotal)}
+                {t("Saved {time} · Debit {amount}", {
+                  time: time(r.createdAt),
+                  amount: amount(r.coreDebitTotal),
+                })}
               </small>
             </a>
           ))
@@ -263,7 +279,11 @@ export function FinanceReports({
       {detail && (
         <section className="panel">
           <div className="panel-title">
-            <h2>Saved snapshot {short(detail.report.id)}</h2>
+            <h2>
+              {t("Saved snapshot {reference}", {
+                reference: short(detail.report.id),
+              })}
+            </h2>
             <Badge
               tone={
                 detail.report.completeness === "COMPLETE" ? "good" : "attention"
@@ -273,36 +293,42 @@ export function FinanceReports({
             </Badge>
           </div>
           <p>
-            This immutable artifact describes the observations captured at the
-            times below. Current liquidity appears separately above.
+            {t(
+              "This immutable artifact describes the observations captured at the times below. Current liquidity appears separately above.",
+            )}
           </p>
           <dl className="evidence-details">
-            <dt>Snapshot digest</dt>
+            <dt>{t("Snapshot digest")}</dt>
             <dd>{detail.digest}</dd>
-            <dt>Core as of</dt>
+            <dt>{t("Core as of")}</dt>
             <dd>{time(detail.report.coreAsOf)}</dd>
-            <dt>Finance as of</dt>
+            <dt>{t("Finance as of")}</dt>
             <dd>{time(detail.report.financeAsOf)}</dd>
-            <dt>Core debit control</dt>
+            <dt>{t("Core debit control")}</dt>
             <dd>{amount(detail.report.coreDebitTotal)}</dd>
-            <dt>Core credit control</dt>
+            <dt>{t("Core credit control")}</dt>
             <dd>{amount(detail.report.coreCreditTotal)}</dd>
-            <dt>Matched GL debit</dt>
+            <dt>{t("Matched GL debit")}</dt>
             <dd>{amount(detail.report.confirmedGlDebitTotal)}</dd>
-            <dt>Matched GL credit</dt>
+            <dt>{t("Matched GL credit")}</dt>
             <dd>{amount(detail.report.confirmedGlCreditTotal)}</dd>
-            <dt>GL completeness</dt>
+            <dt>{t("GL completeness")}</dt>
             <dd>{detail.report.glCompleteness}</dd>
-            <dt>Liquidity at capture</dt>
+            <dt>{t("Liquidity at capture")}</dt>
             <dd>{detail.report.liquidity.status}</dd>
-            <dt>Captured evidence now</dt>
+            <dt>{t("Captured evidence now")}</dt>
             <dd>{detail.currentLiquidityStatus}</dd>
-            <dt>Source controls</dt>
+            <dt>{t("Source controls")}</dt>
             <dd>
-              {detail.report.matchedCount} matched ·{" "}
-              {detail.report.missingCount} missing ·{" "}
-              {detail.report.pendingCount} pending ·{" "}
-              {detail.report.conflictingCount} conflicting
+              {t(
+                "{matched} matched · {missing} missing · {pending} pending · {conflicting} conflicting",
+                {
+                  matched: detail.report.matchedCount,
+                  missing: detail.report.missingCount,
+                  pending: detail.report.pendingCount,
+                  conflicting: detail.report.conflictingCount,
+                },
+              )}
             </dd>
           </dl>
           {!!detail.report.reasonCodes.length && (
@@ -314,47 +340,58 @@ export function FinanceReports({
           )}
           {!!detail.issues.length && (
             <>
-              <h3>Owned snapshot exceptions</h3>
+              <h3>{t("Owned snapshot exceptions")}</h3>
               {detail.issues.map((i) => (
                 <article className="case-row" key={i.id}>
                   <strong>{i.code.replaceAll("_", " ")}</strong>
                   <p>
-                    Observed in{" "}
                     {i.ordinal == null
-                      ? "the whole snapshot"
-                      : "source " + i.ordinal}
+                      ? t("Observed in the whole snapshot")
+                      : t("Observed in source {n}", { n: i.ordinal })}
                   </p>
                   {i.caseId ? (
                     <a href={"#/cases/" + i.caseId}>
-                      Review Finance case {short(i.caseId)}
+                      {t("Review Finance case {reference}", {
+                        reference: short(i.caseId),
+                      })}
                     </a>
                   ) : (
-                    <span>Case assignment pending</span>
+                    <span>{t("Case assignment pending")}</span>
                   )}
                 </article>
               ))}
             </>
           )}
-          <h3>Frozen source lineage</h3>
+          <h3>{t("Frozen source lineage")}</h3>
           {!!detail.revisions.length && (
             <>
-              <h3>Published report lineage</h3>
+              <h3>{t("Published report lineage")}</h3>
               {detail.revisions.map((r) => (
                 <article className="case-row" key={r.proposalId}>
-                  <strong>Approved revision {short(r.proposalId)}</strong>
+                  <strong>
+                    {t("Approved revision {reference}", {
+                      reference: short(r.proposalId),
+                    })}
+                  </strong>
                   <p>{r.reason}</p>
                   <p>
                     <a href={"#/finance/reports/" + r.originalReportId}>
-                      Original snapshot {short(r.originalReportId)}
+                      {t("Original snapshot {reference}", {
+                        reference: short(r.originalReportId),
+                      })}
                     </a>
                     {" → "}
                     <a href={"#/finance/reports/" + r.replacementReportId}>
-                      Replacement snapshot {short(r.replacementReportId)}
+                      {t("Replacement snapshot {reference}", {
+                        reference: short(r.replacementReportId),
+                      })}
                     </a>
                   </p>
                   <small>
-                    Published {time(r.publishedAt)} · Independent checker{" "}
-                    {short(r.checkerPerson)}
+                    {t("Published {time} · Independent checker {person}", {
+                      time: time(r.publishedAt),
+                      person: short(r.checkerPerson),
+                    })}
                   </small>
                 </article>
               ))}
@@ -364,7 +401,10 @@ export function FinanceReports({
             <article className="case-row" key={item.ordinal}>
               <div>
                 <strong>
-                  Source {item.ordinal} · {short(item.source.journal.id)}
+                  {t("Source {n} · {reference}", {
+                    n: item.ordinal,
+                    reference: short(item.source.journal.id),
+                  })}
                 </strong>
                 <Badge
                   tone={
@@ -375,25 +415,36 @@ export function FinanceReports({
                 </Badge>
               </div>
               <p>
-                Core batch {item.source.journal.id} ·{" "}
-                {item.source.journal.businessDate}
+                {t("Core batch {batch} · {date}", {
+                  batch: item.source.journal.id,
+                  date: item.source.journal.businessDate,
+                })}
               </p>
-              <small>Source digest {item.sourceDigest}</small>
+              <small>
+                {t("Source digest {digest}", { digest: item.sourceDigest })}
+              </small>
               {item.exportId && (
                 <p>
                   <a href={"#/finance/" + item.exportId}>
-                    Inspect current export {short(item.exportId)}
+                    {t("Inspect current export {reference}", {
+                      reference: short(item.exportId),
+                    })}
                   </a>
                 </p>
               )}
               {item.source.journal.entries.map((e) => (
                 <p key={e.accountId}>
-                  Account {short(e.accountId)} · {money(e.amount)}
+                  {t("Account {reference} · {amount}", {
+                    reference: short(e.accountId),
+                    amount: money(e.amount),
+                  })}
                 </p>
               ))}
               {item.receipt && (
                 <p>
-                  Captured GL receipt {item.receipt.providerJournalReference}
+                  {t("Captured GL receipt {reference}", {
+                    reference: item.receipt.providerJournalReference,
+                  })}
                 </p>
               )}
             </article>
@@ -405,14 +456,14 @@ export function FinanceReports({
                 disabled={page.items[0]?.ordinal === 1 || !page.items.length}
                 onClick={() => void loadPage(0)}
               >
-                First lineage page
+                {t("First lineage page")}
               </button>
               <button
                 className="secondary"
                 disabled={page.nextAfter == null}
                 onClick={() => void loadPage(page.nextAfter ?? 0)}
               >
-                Next lineage page
+                {t("Next lineage page")}
               </button>
             </div>
           )}

@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const delta = (minorUnits: string) =>
@@ -75,7 +76,9 @@ export function FinanceRevisions({
         .then(value);
       sessionStorage.removeItem(scope);
       setNotice(
-        "Revision accepted. Registration and independent approval are pending.",
+        t(
+          "Revision accepted. Registration and independent approval are pending.",
+        ),
       );
       await load();
     } catch (e) {
@@ -108,8 +111,12 @@ export function FinanceRevisions({
           .then(value);
       setNotice(
         action === "approval"
-          ? "Exact report revision approved. The original maker can publish the link."
-          : "Approved report revision published. Both frozen artifacts are retained.",
+          ? t(
+              "Exact report revision approved. The original maker can publish the link.",
+            )
+          : t(
+              "Approved report revision published. Both frozen artifacts are retained.",
+            ),
       );
       await load();
       await onPublished();
@@ -122,15 +129,15 @@ export function FinanceRevisions({
   return (
     <section className="panel">
       <div className="panel-title">
-        <h2>Controlled report revisions</h2>
+        <h2>{t("Controlled report revisions")}</h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh report revisions
+          {t("Refresh report revisions")}
         </button>
       </div>
       <p>
-        Choose two frozen snapshots for the same period. An independent Finance
-        approver reviews both artifacts, their digests and the exact reason
-        before the original maker publishes the link.
+        {t(
+          "Choose two frozen snapshots for the same period. An independent Finance approver reviews both artifacts, their digests and the exact reason before the original maker publishes the link.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -146,41 +153,51 @@ export function FinanceRevisions({
             void propose();
           }}
         >
-          <label htmlFor="revision-original">Original snapshot</label>
+          <label htmlFor="revision-original">{t("Original snapshot")}</label>
           <select
             id="revision-original"
             value={original}
             onChange={(e) => setOriginal(e.target.value)}
             required
           >
-            <option value="">Select original snapshot</option>
+            <option value="">{t("Select original snapshot")}</option>
             {reports.map((r) => (
               <option key={r.id} value={r.id}>
-                {short(r.id)} · {r.range.fromDate} to {r.range.toDate} ·{" "}
-                {r.completeness}
+                {t("{reference} · {from} to {to} · {completeness}", {
+                  reference: short(r.id),
+                  from: r.range.fromDate,
+                  to: r.range.toDate,
+                  completeness: r.completeness,
+                })}
               </option>
             ))}
           </select>
-          <label htmlFor="revision-replacement">Replacement snapshot</label>
+          <label htmlFor="revision-replacement">
+            {t("Replacement snapshot")}
+          </label>
           <select
             id="revision-replacement"
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
             required
           >
-            <option value="">Select replacement snapshot</option>
+            <option value="">{t("Select replacement snapshot")}</option>
             {reports
               .filter((r) => r.id !== original)
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {short(r.id)} · {r.range.fromDate} to {r.range.toDate} ·{" "}
-                  {r.completeness}
+                  {t("{reference} · {from} to {to} · {completeness}", {
+                    reference: short(r.id),
+                    from: r.range.fromDate,
+                    to: r.range.toDate,
+                    completeness: r.completeness,
+                  })}
                 </option>
               ))}
           </select>
           <div className="recovery-field">
             <label htmlFor="report-revision-reason">
-              Report revision reason
+              {t("Report revision reason")}
             </label>
             <textarea
               id="report-revision-reason"
@@ -200,12 +217,12 @@ export function FinanceRevisions({
               reason.trim().length < 4
             }
           >
-            Propose report revision
+            {t("Propose report revision")}
           </button>
         </form>
       )}
       {!items.length ? (
-        <p>No report revisions proposed.</p>
+        <p>{t("No report revisions proposed.")}</p>
       ) : (
         items.map((r) => {
           const own = r.makerPerson === access.personId;
@@ -225,48 +242,53 @@ export function FinanceRevisions({
               key={r.id}
             >
               <div>
-                <h3>Report revision {short(r.id)}</h3>
+                <h3>
+                  {t("Report revision {reference}", { reference: short(r.id) })}
+                </h3>
                 <Badge tone={r.state === "PUBLISHED" ? "good" : "attention"}>
                   {r.state.replaceAll("_", " ")}
                 </Badge>
               </div>
               <p>{r.details.reason}</p>
               <dl className="evidence-details">
-                <dt>Original artifact</dt>
+                <dt>{t("Original artifact")}</dt>
                 <dd>
                   <a href={"#/finance/reports/" + r.details.originalReportId}>
-                    Open original snapshot {short(r.details.originalReportId)}
+                    {t("Open original snapshot {reference}", {
+                      reference: short(r.details.originalReportId),
+                    })}
                   </a>
                 </dd>
-                <dt>Original digest</dt>
+                <dt>{t("Original digest")}</dt>
                 <dd>{r.details.originalDigest}</dd>
-                <dt>Replacement artifact</dt>
+                <dt>{t("Replacement artifact")}</dt>
                 <dd>
                   <a
                     href={"#/finance/reports/" + r.details.replacementReportId}
                   >
-                    Open replacement snapshot{" "}
-                    {short(r.details.replacementReportId)}
+                    {t("Open replacement snapshot {reference}", {
+                      reference: short(r.details.replacementReportId),
+                    })}
                   </a>
                 </dd>
-                <dt>Replacement digest</dt>
+                <dt>{t("Replacement digest")}</dt>
                 <dd>{r.details.replacementDigest}</dd>
-                <dt>Bound revision digest</dt>
+                <dt>{t("Bound revision digest")}</dt>
                 <dd>{r.detailsDigest}</dd>
-                <dt>Debit / credit change</dt>
+                <dt>{t("Debit / credit change")}</dt>
                 <dd>
                   {delta(r.details.debitDelta)} / {delta(r.details.creditDelta)}
                 </dd>
-                <dt>Matched GL debit change</dt>
+                <dt>{t("Matched GL debit change")}</dt>
                 <dd>{delta(r.details.matchedDebitDelta)}</dd>
-                <dt>Source count change</dt>
+                <dt>{t("Source count change")}</dt>
                 <dd>{r.details.sourceCountDelta}</dd>
-                <dt>Independent checker</dt>
-                <dd>{r.checkerPerson ?? "Awaiting approval"}</dd>
-                <dt>Approval expiry</dt>
+                <dt>{t("Independent checker")}</dt>
+                <dd>{r.checkerPerson ?? t("Awaiting approval")}</dd>
+                <dt>{t("Approval expiry")}</dt>
                 <dd>{time(r.expiresAt)}</dd>
-                <dt>Publication</dt>
-                <dd>{r.publishedAt ? time(r.publishedAt) : "Pending"}</dd>
+                <dt>{t("Publication")}</dt>
+                <dd>{r.publishedAt ? time(r.publishedAt) : t("Pending")}</dd>
               </dl>
               {approve && (
                 <>
@@ -278,13 +300,15 @@ export function FinanceRevisions({
                         setReviewed((p) => ({ ...p, [r.id]: e.target.checked }))
                       }
                     />
-                    I reviewed both frozen artifacts and the bound reason.
+                    {t(
+                      "I reviewed both frozen artifacts and the bound reason.",
+                    )}
                   </label>
                   <button
                     disabled={busy || !reviewed[r.id]}
                     onClick={() => void act(r, "approval")}
                   >
-                    Approve report revision
+                    {t("Approve report revision")}
                   </button>
                 </>
               )}
@@ -293,7 +317,7 @@ export function FinanceRevisions({
                   disabled={busy}
                   onClick={() => void act(r, "publication")}
                 >
-                  Publish approved revision
+                  {t("Publish approved revision")}
                 </button>
               )}
             </article>

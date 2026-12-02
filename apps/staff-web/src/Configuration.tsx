@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const amount = (n: string) => ({
@@ -55,14 +56,15 @@ export function ConfigurationView({ access }: { access: Access }) {
       <div className="page-title">
         <div>
           <p className="eyebrow">VERSIONED & APPROVED</p>
-          <h1>Terms that stay traceable.</h1>
+          <h1>{t("Terms that stay traceable.")}</h1>
           <p>
-            Publish exact product, pricing and terms versions after independent
-            review.
+            {t(
+              "Publish exact product, pricing and terms versions after independent review.",
+            )}
           </p>
         </div>
         <button className="secondary" onClick={() => void load()}>
-          Refresh proposals
+          {t("Refresh proposals")}
         </button>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -73,7 +75,7 @@ export function ConfigurationView({ access }: { access: Access }) {
       )}
       {maker && (
         <section className="panel">
-          <h2>Propose a version</h2>
+          <h2>{t("Propose a version")}</h2>
           <form
             className="configuration-form"
             onSubmit={(e) => {
@@ -117,25 +119,25 @@ export function ConfigurationView({ access }: { access: Access }) {
                   .POST("/api/v1/staff/configuration", { body: draft })
                   .then(value);
                 id.current = crypto.randomUUID();
-              }, "Immutable draft saved for independent review.");
+              }, t("Immutable draft saved for independent review."));
             }}
           >
             <label>
-              Version kind
+              {t("Version kind")}
               <select
                 value={kind}
                 onChange={(e) => setKind(e.target.value as typeof kind)}
               >
                 <option value="PRODUCT">Product & pricing</option>
-                <option value="TERMS">Exact terms</option>
+                <option value="TERMS">{t("Exact terms")}</option>
               </select>
             </label>
             <label>
-              Name or title
+              {t("Name or title")}
               <input name="name" required maxLength={100} />
             </label>
             <label>
-              Version
+              {t("Version")}
               <input
                 name="version"
                 type="number"
@@ -146,7 +148,7 @@ export function ConfigurationView({ access }: { access: Access }) {
               />
             </label>
             <label>
-              Effective from
+              {t("Effective from")}
               <input
                 name="from"
                 type="date"
@@ -155,7 +157,7 @@ export function ConfigurationView({ access }: { access: Access }) {
               />
             </label>
             <label>
-              Effective until
+              {t("Effective until")}
               <input
                 name="until"
                 type="date"
@@ -166,7 +168,7 @@ export function ConfigurationView({ access }: { access: Access }) {
             {kind === "PRODUCT" ? (
               <>
                 <label>
-                  Product code
+                  {t("Product code")}
                   <input
                     name="code"
                     required
@@ -175,7 +177,7 @@ export function ConfigurationView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Payment limit · TST minor units
+                  {t("Payment limit · TST minor units")}
                   <input
                     name="payment"
                     required
@@ -185,7 +187,7 @@ export function ConfigurationView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Daily limit · TST minor units
+                  {t("Daily limit · TST minor units")}
                   <input
                     name="daily"
                     required
@@ -195,7 +197,7 @@ export function ConfigurationView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Flat fee · TST minor units
+                  {t("Flat fee · TST minor units")}
                   <input
                     name="fee"
                     required
@@ -205,7 +207,7 @@ export function ConfigurationView({ access }: { access: Access }) {
                   />
                 </label>
                 <label>
-                  Variable fee · basis points
+                  {t("Variable fee · basis points")}
                   <input
                     name="bps"
                     type="number"
@@ -219,31 +221,39 @@ export function ConfigurationView({ access }: { access: Access }) {
             ) : (
               <>
                 <label>
-                  Published product version ID
+                  {t("Published product version ID")}
                   <input name="product" required pattern="[a-fA-F0-9-]{36}" />
                 </label>
                 <label className="wide">
-                  Exact terms text
+                  {t("Exact terms text")}
                   <textarea name="text" required maxLength={32768} rows={5} />
                 </label>
               </>
             )}
             <div className="wide">
               <p>
-                Currency TST · Minimum age 18 · Synthetic chart v1. These values
-                are part of the immutable proposal.
+                {t(
+                  "Currency TST · Minimum age 18 · Synthetic chart v1. These values are part of the immutable proposal.",
+                )}
               </p>
-              <button disabled={pending}>Save configuration proposal</button>
+              <button disabled={pending}>
+                {t("Save configuration proposal")}
+              </button>
             </div>
           </form>
         </section>
       )}
-      <section className="proposal-grid" aria-label="Configuration register">
+      <section
+        className="proposal-grid"
+        aria-label={t("Configuration register")}
+      >
         {items.length === 0 && (
           <div className="panel">
-            <h2>No configuration drafts yet.</h2>
+            <h2>{t("No configuration drafts yet.")}</h2>
             <p>
-              Published fixture versions remain available to customer journeys.
+              {t(
+                "Published fixture versions remain available to customer journeys.",
+              )}
             </p>
           </div>
         )}
@@ -256,8 +266,11 @@ export function ConfigurationView({ access }: { access: Access }) {
               </Badge>
             </div>
             <p>
-              {p.kind} · Version {p.details.version} · Maker{" "}
-              {short(p.makerPerson)}
+              {t("{kind} · Version {version} · Maker {maker}", {
+                kind: p.kind,
+                version: p.details.version,
+                maker: short(p.makerPerson),
+              })}
             </p>
             <p>
               {p.details.effectiveFrom} → {p.details.effectiveUntil}
@@ -265,31 +278,34 @@ export function ConfigurationView({ access }: { access: Access }) {
             {"flatFee" in p.details ? (
               <dl className="facts">
                 <div>
-                  <dt>Per payment</dt>
+                  <dt>{t("Per payment")}</dt>
                   <dd>{money(p.details.paymentLimit)}</dd>
                 </div>
                 <div>
-                  <dt>Daily limit</dt>
+                  <dt>{t("Daily limit")}</dt>
                   <dd>{money(p.details.dailyLimit)}</dd>
                 </div>
                 <div>
-                  <dt>Fee</dt>
+                  <dt>{t("Fee")}</dt>
                   <dd>
-                    {money(p.details.flatFee)} + {p.details.feeBasisPoints} bps
+                    {t("{fee} + {bps} bps", {
+                      fee: money(p.details.flatFee),
+                      bps: p.details.feeBasisPoints,
+                    })}
                   </dd>
                 </div>
               </dl>
             ) : (
               <details>
-                <summary>Read exact proposed terms</summary>
+                <summary>{t("Read exact proposed terms")}</summary>
                 <pre>{p.details.text}</pre>
               </details>
             )}
             <p>
               <small>
-                Proposal {p.proposalId}
+                {t("Proposal {id}", { id: p.proposalId })}
                 <br />
-                Expires {time(p.expiresAt)}
+                {t("Expires {time}", { time: time(p.expiresAt) })}
               </small>
             </p>
             {checker &&
@@ -305,11 +321,11 @@ export function ConfigurationView({ access }: { access: Access }) {
                             params: { path: { id: p.proposalId } },
                           })
                           .then(value),
-                      "Independent configuration approval recorded.",
+                      t("Independent configuration approval recorded."),
                     )
                   }
                 >
-                  Approve configuration
+                  {t("Approve configuration")}
                 </button>
               )}
             {maker && p.state === "APPROVED" && !p.publishedAt && (
@@ -323,11 +339,11 @@ export function ConfigurationView({ access }: { access: Access }) {
                           params: { path: { id: p.proposalId } },
                         })
                         .then(value),
-                    "Approved exact version published.",
+                    t("Approved exact version published."),
                   )
                 }
               >
-                Publish approved version
+                {t("Publish approved version")}
               </button>
             )}
           </article>

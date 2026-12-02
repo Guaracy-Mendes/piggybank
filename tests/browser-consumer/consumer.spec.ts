@@ -2495,6 +2495,18 @@ test("i18n: Brazilian Portuguese by default, Mexican Spanish on request, and the
   await page.getByLabel("Idioma").selectOption("en");
   await expect(page.getByText("Growing with you.")).toBeVisible();
   await expect(page.getByLabel("Language")).toHaveValue("en");
+  // The workforce portal is translated too. Cookies are per host, not per port, so on one host it follows the same
+  // saved choice (English here) until changed.
+  await page.goto(staff + "/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText("Accountable actions.")).toBeVisible();
+  await page.getByLabel("Language").selectOption("pt-BR");
+  await expect(page.getByText("Ações responsáveis.")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Entrar em operações" }),
+  ).toBeVisible();
+  await page.getByLabel("Idioma").selectOption("es-MX");
+  await expect(page.getByText("Acciones responsables.")).toBeVisible();
   await context.close();
 });
 
@@ -2521,8 +2533,15 @@ test("server-side rendering: the BFF serves server-rendered first HTML without t
     await request.get(staff + "/", { headers: { accept: "text/html" } })
   ).text();
   expect(staffWelcome).toContain('<div id="root" data-ssr="1">');
-  expect(staffWelcome).toContain("Accountable actions.");
+  expect(staffWelcome).toContain("Ações responsáveis.");
   expect(staffWelcome).toContain('<html lang="pt-BR"');
+  const staffSpanish = await (
+    await request.get(staff + "/", {
+      headers: { accept: "text/html", "accept-language": "es-MX" },
+    })
+  ).text();
+  expect(staffSpanish).toContain('<html lang="es-MX"');
+  expect(staffSpanish).toContain("Acciones responsables.");
   // Signed in: the BFF resolves the session; the renderer gets only the identity, never tokens.
   const alice = await login(browser, "alice");
   const signedIn = await (

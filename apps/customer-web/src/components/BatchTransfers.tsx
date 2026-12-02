@@ -228,7 +228,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
             </select>
           </label>
           <label>
-            Amount (TST)
+            {t("Amount (TST)")}
             <input
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
