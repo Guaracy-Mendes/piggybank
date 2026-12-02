@@ -1,0 +1,90 @@
+# ADR 0003 — Microservices, SSR/BFF, RabbitMQ events, OIDC through iam-service and i18n
+
+**Date:** 2026-12-01. **Status:** Accepted by the product owner; implementation is phased (see the [microservices program](../implementation/MICROSERVICES_PROGRAM.md)).
+**Supersedes:** the topology decision in [ADR 0002](0002-capacity-and-service-boundaries.md) ("keep the modular monolith"). ADR 0002's measurements stay valid as evidence.
+**Parent:** [ADR 0001](0001-local-implementation-baseline.md).
+
+## Context
+
+Piggybank runs as a modular monolith: `bank-api` co-locates every domain module, `bank-worker` runs every background job, and `provider-simulator` plays external providers. Each module already owns its PostgreSQL schema and login role, publishes events through a transactional outbox, and consumes them through an inbox with version checks, dead letters and audited replay. NATS JetStream is only the transport. Business rules live largely in schema-owned SQL functions, some of which read or call other schemas.
+
+The product owner asked for the whole system (code, configuration, deployment and documentation) to follow these patterns:
+- microservices;
+- server-side rendering (SSR) with single-page apps (SPA);
+- backend-for-frontend (BFF);
+- event-driven integration;
+- resilience;
+- CQRS;
+- role-based access control (RBAC);
+- API first.
+
+Two further requirements:
+- **Internationalization:** Brazilian Portuguese (pt-BR, default), English (en) and Mexican Spanish (es-MX).
+- **Kubernetes:** Kubernetes support, reusing the existing library-tools platform services (IAM, Notification, Gateway, Discovery, Configuration).
+
+The product owner also decided four questions on 2026-12-01:
+
+| Question | Decision |
+| --- | --- |
+| IAM | Extend library-tools `iam-service` into the OIDC entry point and route all sign-in through it |
+| Event broker | Move every event flow from NATS JetStream to RabbitMQ |
+| Reusing library-tools | Make library-tools a git repository and include it as a git submodule |
+| SSR | A Rust BFF per portal plus a Node renderer that server-renders React and hydrates into the SPA |
+
+## Decision
+
+1. **Microservices by bounded context.** Each domain module becomes its own deployable with its own schema, role, outbox, inbox and background jobs. Services keep one shared PostgreSQL cluster at first, with **schema-per-service ownership**. Direct cross-schema SQL is removed service by service and replaced by APIs (commands and queries) or events. Core stays the only money authority: no other service posts journal entries.
+2. **Strangler-fig migration behind a gateway.** The vendored `gateway-service` becomes the only public entry point first, routing to the existing monolith. Services are then extracted one at a time without changing public URLs, so every existing acceptance suite keeps its meaning.
+3. **BFF + SSR + SPA.**
+   - `customer-bff` and `workforce-bff` (Rust) take over sessions, sealed token custody, CSRF and response aggregation from `bank-api`.
+   - Per-portal Node SSR renderers produce the first HTML from data the BFF supplies. They never receive tokens or cookies.
+   - The browser then hydrates into the existing React SPAs.
+   - The native app uses the customer BFF's bearer mode.
+4. **RabbitMQ for events.**
+   - One durable topic exchange per producing service.
+   - Publisher confirms before the outbox row is marked published.
+   - A durable quorum queue per consumer, with a dead-letter exchange.
+   - The database outbox, inbox, version checks, dead letters and replay stay the source of truth.
+   - RabbitMQ also serves the vendored `notification-service`.
+5. **OIDC through iam-service.**
+   - The vendored `iam-service` becomes the single IAM microservice, serving:
+     - OIDC discovery, authorization (with PKCE), token, JWKS, userinfo and end-session endpoints;
+     - one issuer each for customers, workforce and partners;
+     - the user, role, recovery and password-reset administration APIs.
+   - Keycloak stays the token engine behind it, as iam-service was designed. Piggybank does not implement a new authorization server.
+   - The password-grant login (`POST /auth/login`) stays disabled for every Piggybank client. Action-bound re-authentication (`prompt=login`, `max_age=0`, nonce) and 30-second access tokens are preserved.
+6. **CQRS.** Commands go to the owning service's write model: SQL functions, the outbox and idempotency keys. Queries read service-owned read models (`<service>_read` schemas) that are projected from events and rebuildable by replay. BFFs compose queries, never writes across services.
+7. **API first.**
+   - Every service has an authored OpenAPI 3.1 contract and every event an AsyncAPI channel with a JSON Schema, all under `contracts/`, changed before code.
+   - TypeScript clients and Rust inter-service clients are generated from them.
+   - Router drift and response-schema checks fail the build.
+8. **RBAC.**
+   - Token roles give coarse access, checked at the gateway and BFF.
+   - Fine-grained decisions stay with `controls-service`: current role grants, queue membership, resource relationships and maker/checker. It is called per request through an authorization API.
+   - Service-to-service calls use iam-service client-credential tokens with per-service audiences.
+   - Kubernetes RBAC limits what the platform services may change.
+9. **Resilience.**
+   - Timeouts, bounded retries with idempotency keys, circuit breakers and bulkheads on every outbound call.
+   - At-least-once messaging with inbox deduplication.
+   - Sagas with explicit compensation for cross-service money flows; unknown outcomes keep holds.
+   - Graceful shutdown, readiness and liveness probes, and the existing resilience drills extended to each service.
+10. **Internationalization.**
+    - pt-BR is the default locale, with en and es-MX supported, covering:
+      - both portals and their SSR output;
+      - the native app and the Keycloak login themes;
+      - backend problem messages (`Accept-Language`) and notification templates;
+      - statements and PDFs, and CSV headers.
+    - Money and dates use locale formatting, and TST stays labelled synthetic.
+    - Front ends use i18next. Rust services use embedded JSON catalogues with the same flat keys as the front ends (`crates/service-kit`); the vendored library-tools services keep their own `rust-i18n` YAML.
+    - User-facing documentation is translated; engineering evidence stays in English.
+11. **Kubernetes.**
+    - Kustomize bases per service, with overlays for a local kind cluster (Podman provider) and the cloud.
+    - Probes, PodDisruptionBudgets, HPAs, NetworkPolicies and ServiceAccounts, with Secrets projected by `configuration-service` and service registration by `discovery-service`.
+    - The Podman Compose stack stays for fast local work.
+
+## Consequences
+
+- **Capacity.** ADR 0002 measured that this host is CPU- and commit-bound. Service extraction adds network hops and commits per request, so local single-host capacity is expected to get worse, and AT-18 is likely to fail by a wider margin. Capacity is re-measured only on request; the user excluded load tests from routine work.
+- **Shared code.** The submodule makes library-tools changes (the OIDC extension, RabbitMQ topology alignment) part of a second repository with its own history and review.
+- **Effort and order.** This is a multi-phase program. Each phase ends with the full gated pipeline passing and is committed separately. A phase that cannot keep an existing guarantee stops and is reported rather than weakening the guarantee.
+- **Unchanged:** synthetic data only, Core as the money authority, locked expand-only migrations, loopback-only local binding and no production claims.

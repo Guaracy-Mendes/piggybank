@@ -1,0 +1,14 @@
+{
+  "problem.bad-request": "Invalid request",
+  "problem.unauthorized": "Authentication required",
+  "problem.forbidden": "Access denied",
+  "problem.not-found": "Resource not found",
+  "problem.conflict": "Conflicts with the current state",
+  "problem.payload-too-large": "Content too large",
+  "problem.unprocessable": "The request could not be processed",
+  "problem.rate-limited": "Too many requests; try again shortly",
+  "problem.internal": "Internal error",
+  "problem.unavailable": "Service temporarily unavailable",
+  "problem.upstream-timeout": "A dependent service did not respond in time",
+  "problem.circuit-open": "A dependent service is temporarily blocked for protection"
+}

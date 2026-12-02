@@ -26,6 +26,14 @@ fi
 chmod 600 .env
 git check-ignore -q .env || { echo ".env is not git-ignored; refusing to continue." >&2; exit 1; }
 git fetch --quiet origin || echo "Fetch failed: check GITHUB_TOKEN in .env (public reads normally work without it)." >&2
+# The private library-tools submodule (platform/library-tools) uses the same .env token.
+git -c credential.helper= -c credential.helper="!$root/scripts/git-credential-env.sh" submodule update --init --recursive \
+  || echo "Submodule fetch failed: GITHUB_TOKEN needs access to Guaracy-Mendes/library-tools." >&2
+if [ -d platform/library-tools ] && git -C platform/library-tools rev-parse >/dev/null 2>&1; then
+  git -C platform/library-tools config --local --unset-all credential.https://github.com.helper 2>/dev/null || true
+  git -C platform/library-tools config --local --add credential.https://github.com.helper ""
+  git -C platform/library-tools config --local --add credential.https://github.com.helper "!$root/scripts/git-credential-env.sh"
+fi
 if git rev-parse --verify --quiet origin/main >/dev/null; then
   git branch --quiet --set-upstream-to=origin/main main 2>/dev/null || true
 fi

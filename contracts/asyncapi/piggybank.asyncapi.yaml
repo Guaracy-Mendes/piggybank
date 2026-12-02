@@ -1,0 +1,50 @@
+# API first for events (ADR 0003). Channels are authored here before producers change.
+# P0: topology and envelope. P1 adds one message per event type with its payload schema, and the transport switch.
+asyncapi: 3.0.0
+info:
+  title: Piggybank domain events
+  version: 1.0.0
+  description: >-
+    Every service publishes through its transactional outbox to its own RabbitMQ topic exchange
+    (piggybank.<producer>), with the event type as the routing key and publisher confirms before the outbox row is
+    marked published. Each consumer owns a durable quorum queue bound to the routing keys it handles, with a
+    dead-letter exchange. Delivery is at least once and may be out of order; consumers enforce inbox receipts and
+    aggregate versions. The database outbox, inbox, dead letters and audited replay remain the source of truth.
+    Synthetic local profile only.
+defaultContentType: application/json
+servers:
+  local:
+    host: 127.0.0.1:14672
+    protocol: amqp
+    protocolVersion: 0.9.1
+    description: Local RabbitMQ (provisioned in P1), loopback only.
+channels:
+  domainEvents:
+    address: 'piggybank.{producer}'
+    description: Topic exchange per producing service; routing key = eventType.
+    parameters:
+      producer:
+        enum: [platform, identity, core, controls, journeys, payments, finance, documents, data]
+        description: Owning service (matches the envelope producer and the schema that owns the outbox).
+    messages:
+      event:
+        $ref: '#/components/messages/DomainEvent'
+operations:
+  publishDomainEvent:
+    action: send
+    channel:
+      $ref: '#/channels/domainEvents'
+    summary: Relay one outbox event after commit; mark it published only after the broker confirms.
+  consumeDomainEvent:
+    action: receive
+    channel:
+      $ref: '#/channels/domainEvents'
+    summary: Durable per-consumer queue; inbox receipt, aggregate-version check, dead letter on rejection.
+components:
+  messages:
+    DomainEvent:
+      name: DomainEvent
+      title: Bank event envelope v1
+      contentType: application/json
+      payload:
+        $ref: '../events/envelope.schema.json'

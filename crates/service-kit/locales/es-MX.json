@@ -1,0 +1,14 @@
+{
+  "problem.bad-request": "Solicitud no válida",
+  "problem.unauthorized": "Se requiere autenticación",
+  "problem.forbidden": "Acceso denegado",
+  "problem.not-found": "Recurso no encontrado",
+  "problem.conflict": "Conflicto con el estado actual",
+  "problem.payload-too-large": "Contenido demasiado grande",
+  "problem.unprocessable": "No fue posible procesar la solicitud",
+  "problem.rate-limited": "Demasiadas solicitudes; inténtalo de nuevo en un momento",
+  "problem.internal": "Error interno",
+  "problem.unavailable": "Servicio temporalmente no disponible",
+  "problem.upstream-timeout": "Un servicio dependiente no respondió a tiempo",
+  "problem.circuit-open": "Un servicio dependiente está bloqueado temporalmente como protección"
+}

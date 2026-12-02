@@ -1,0 +1,66 @@
+# Microservices program
+
+This program implements [ADR 0003](../decisions/0003-microservices-architecture.md): microservices, SSR with BFF and SPA, RabbitMQ events, resilience, CQRS, RBAC, API first, pt-BR/en/es-MX internationalization and Kubernetes support. It reuses the library-tools platform services through a git submodule. It runs as a strangler-fig migration: public URLs and existing acceptance suites stay valid throughout.
+
+**Rules for every phase.**
+- **Gated pipeline.** The phase ends with `python3 scripts/ci.py --apply-local --device` passing and is committed on its own.
+- **Never weaken a guarantee.** A phase that would weaken an existing guarantee (money authority, idempotency, step-up, maker/checker, immutable migrations, synthetic-only) stops and is reported.
+- **Expand-only migrations.** Applied migrations stay locked; new ones remain expand-only.
+- **No load tests by default.** Capacity is re-measured only on request.
+
+## Target services
+
+| Service | Origin | Owns (schemas) | Notes |
+| --- | --- | --- | --- |
+| `gateway-service` | library-tools (submodule) | none | Only public entry; routes, rate limits, circuit breakers, localized errors |
+| `iam-service` | library-tools, extended | `iam` + Keycloak's own database | OIDC discovery, authorize+PKCE, token, JWKS, end-session; customer, workforce and partner issuers; user, role and recovery administration. Password-grant login stays disabled |
+| `notification-service` | library-tools | its own | Email/SMS/WhatsApp through simulated HTTP providers locally; consumes RabbitMQ |
+| `configuration-service` | library-tools | its own | Caller-encrypted configuration; ConfigMap/Secret projection in Kubernetes |
+| `discovery-service` | library-tools | none (Kubernetes objects) | Service registration and lookup in Kubernetes mode |
+| `customer-bff` | from `bank-api` (identity sessions and customer routes) | `identity` (sessions) | Cookie sessions, sealed tokens, CSRF, native bearer mode, query composition |
+| `workforce-bff` | from `bank-api` (workforce routes) | `identity` (sessions) | Staff sessions and composition |
+| `customer-ssr`, `workforce-ssr` | new (Node, React SSR) | none | Render first HTML from BFF-supplied data; no tokens or cookies |
+| `controls-service` | `crates/controls` | `controls` | Entitlements, authorization API, cases, approvals, checks, role grants |
+| `onboarding-service` | `crates/journeys` | `journeys` | Applications, journeys, audiences |
+| `ledger-service` | `crates/core` | `core` | Accounts, journal, holds, balances, consumer workspace, wealth, savings interest. Only money authority |
+| `payments-service` | `crates/payments`, `crates/rails` | `payments` | Intents, rails, routing, ATM, batch, partner-drafted payments |
+| `finance-service` | `crates/finance` | `finance` | GL, reconciliation, reporting, periodic finance |
+| `documents-service` | `crates/documents` | `documents` | Statements, retention, evidence, data requests |
+| `data-service` | `crates/data` | `data`, `analytics` | Governed warehouse, insights |
+| `provider-simulator` | `apps/provider-simulator` | `simulator` | Plays external providers (unchanged role) |
+| RabbitMQ, PostgreSQL, Keycloak | infrastructure | — | Keycloak sits behind iam-service |
+
+## Phases
+
+| Phase | Scope | Exit criteria |
+| --- | --- | --- |
+| P0 Foundations | ADR 0003 and this plan; library-tools git repository on GitHub and added as a submodule; shared service kit crate (config, health, telemetry, resilience, i18n, auth middleware); `contracts/` layout for per-service OpenAPI, AsyncAPI and event JSON Schemas | Workspace builds with the submodule; contract checks run; no runtime change |
+| P1 RabbitMQ | Replace JetStream transport in the monolith: topic exchanges, publisher confirms, quorum queues per consumer, dead-letter exchange; RabbitMQ in Compose; readiness checks RabbitMQ | All event, replay, foundation and resilience tests pass on RabbitMQ; no NATS left |
+| P2 Platform services | Gateway in front of the monolith for all traffic; notification-service consumes contact codes and security notices; configuration and discovery services in Kubernetes mode | Browser, ingress and identity suites pass through the gateway |
+| P3 OIDC via iam-service | iam-service OIDC endpoints and three issuers (Keycloak engine behind it); administration API replaces direct Keycloak admin calls; BFF, mobile, tests and fixtures switched to the iam-service issuer | Identity, security, revocation-timing, mobile and browser suites pass; password grant still refused |
+| P4 BFF + SSR | `customer-bff` and `workforce-bff` extracted from `bank-api`; Node SSR renderers; hydration into the SPAs | First HTML is server-rendered; sessions, CSRF and step-up suites pass; no token reaches a renderer |
+| P5 Domain services | Extract in this order: controls, documents, data, onboarding, finance, payments, ledger. Each gets a spec-first API, its own jobs, events, CQRS read models, and cross-schema SQL replaced by APIs/events; money flows use sagas with compensation | Per extraction: full gated pipeline passes; the service runs alone with only its own role |
+| P6 Internationalization | pt-BR default with en and es-MX for portals, SSR, mobile, Keycloak themes, backend problem messages, notifications, PDFs and CSV; locale switcher and `Accept-Language`; translated user-facing docs | Browser suites run in all three locales; no hard-coded user-facing English remains (checked) |
+| P7 Kubernetes | Kustomize bases and overlays (local kind on Podman, cloud), probes, PDB, HPA, NetworkPolicy, ServiceAccount, RBAC, RabbitMQ/PostgreSQL/Keycloak manifests; manifest validation in CI | The stack deploys to a local kind cluster and passes smoke and browser checks |
+| P8 Documentation and verification | C4/UML models, runbooks, deployment docs and completion status updated; resilience drills per service | Docs and models checks pass; final gated pipeline passes |
+
+P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
+
+## Progress
+
+**P0 Foundations (2026-12-01, complete).** Gated pipeline `.local/ci/20261202T014047Z` passed 38 of 38 steps.
+- **Submodule.** library-tools is now the private GitHub repository `Guaracy-Mendes/library-tools`, included at `platform/library-tools` (branch `main`). `scripts/setup_git_remote.sh` fetches it with the `.env` token. GitHub Actions does not check it out; the public workflow needs no access to it.
+- **Service kit.** `crates/service-kit` (`bank-service-kit`) provides:
+  - `Accept-Language` negotiation (pt-BR default, en, es-MX);
+  - RFC 9457 problem responses with titles from embedded pt-BR/en/es-MX catalogues that must define the same keys;
+  - a timeout helper, retries for idempotent calls only (capped exponential backoff with full jitter) and a circuit breaker.
+
+  It has 11 unit tests and no service uses it yet.
+- **Event contracts.** `contracts/asyncapi/piggybank.asyncapi.yaml` describes the RabbitMQ topology P1 builds and references the existing envelope schema. `contracts/openapi/services/` will hold per-service OpenAPI files. `scripts/contracts.py --check` now also fails if the envelope schema and the Rust `EventEnvelope` drift apart.
+
+## Decisions taken in this plan (change them before the phase starts if needed)
+
+- **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.
+- **One PostgreSQL cluster, schema-per-service, at first.** A database per service is possible later, once cross-schema SQL is gone.
+- **Translation scope.** User-facing documentation (README, deployment runbooks, CX walkthrough, mobile runbook) is translated into pt-BR, en and es-MX. Engineering evidence and decision records stay in English. Machine-quality translations are marked for native-speaker review.
+- **Local Kubernetes uses kind on Podman.** The Compose stack stays for day-to-day work.

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/platform", "crates/identity", "crates/controls", "crates/adapters", "crates/core", "crates/documents", "crates/journeys", "crates/data", "crates/payments", "crates/rails", "crates/finance", "apps/bank-api", "apps/bank-worker", "apps/provider-simulator"]
+members = ["crates/platform", "crates/service-kit", "crates/identity", "crates/controls", "crates/adapters", "crates/core", "crates/documents", "crates/journeys", "crates/data", "crates/payments", "crates/rails", "crates/finance", "apps/bank-api", "apps/bank-worker", "apps/provider-simulator"]
 resolver = "3"
 
 [workspace.package]
@@ -45,6 +45,7 @@ bank-finance = { path = "crates/finance" }
 bank-adapters = { path = "crates/adapters" }
 libc = "0.2"
 bank-platform = { path = "crates/platform" }
+bank-service-kit = { path = "crates/service-kit" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

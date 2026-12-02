@@ -32,6 +32,16 @@ for path,methods in actual_methods.items():
     declared=set(spec["paths"][path])&{"get","post","put","patch","delete","head","options"}
     if declared!=methods:raise SystemExit(f"Router/OpenAPI method mismatch at {path}: {methods ^ declared}")
 subprocess.run([str(ROOT/"scripts/npm.sh"),"exec","--","node","scripts/validate_openapi.mjs"],cwd=ROOT,check=True)
+# API first for events (ADR 0003): the envelope schema and the Rust EventEnvelope must describe the same fields.
+envelope=json.loads((ROOT/"contracts/events/envelope.schema.json").read_text())
+struct=re.search(r"pub struct EventEnvelope \{(.*?)\n\}",(ROOT/"crates/platform/src/domain.rs").read_text(),re.S)
+camel=lambda name:re.sub(r"_([a-z])",lambda m:m[1].upper(),name)
+fields={camel(f) for f in re.findall(r"pub (\w+):",struct[1])}
+if fields!=set(envelope["required"]) or fields!=set(envelope["properties"]):
+    raise SystemExit(f"Event envelope schema/Rust mismatch: {fields ^ set(envelope['required'])}")
+asyncapi=(ROOT/"contracts/asyncapi/piggybank.asyncapi.yaml").read_text()
+if "asyncapi: 3.0.0" not in asyncapi or "../events/envelope.schema.json" not in asyncapi:
+    raise SystemExit("AsyncAPI document must be 3.0.0 and reference the event envelope schema")
 with tempfile.TemporaryDirectory() as temporary:
     target=Path(temporary)/"schema.d.ts"
     subprocess.run([str(ROOT/"scripts/npm.sh"),"exec","--","openapi-typescript",str(SPEC),"--output",str(target)],cwd=ROOT,check=True)

@@ -9,7 +9,10 @@ while IFS= read -r line && [ -n "$line" ]; do
   case "$line" in host=*) host="${line#host=}" ;; esac
 done
 [ "$host" = "github.com" ] || exit 0
-env_file="$(git rev-parse --show-toplevel)/.env"
+# Inside the library-tools submodule, the token still comes from the Piggybank superproject's .env.
+root="$(git rev-parse --show-superproject-working-tree 2>/dev/null)"
+[ -n "$root" ] || root="$(git rev-parse --show-toplevel)"
+env_file="$root/.env"
 [ -f "$env_file" ] || exit 0
 token="$(grep -E '^GITHUB_TOKEN=' "$env_file" | tail -n 1 | cut -d= -f2- | tr -d "\"' \r")"
 [ -n "$token" ] || exit 0

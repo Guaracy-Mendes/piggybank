@@ -397,6 +397,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bank-service-kit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "getrandom 0.4.3",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "bank-worker"
 version = "0.1.0"
 dependencies = [

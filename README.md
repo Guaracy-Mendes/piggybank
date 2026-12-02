@@ -57,7 +57,7 @@ The customer portal is at `http://127.0.0.1:4300`, the workforce portal is at `h
 
 ## Remote repository
 
-The repository is hosted at <https://github.com/Guaracy-Mendes/piggybank>. After cloning, run once:
+The repository is hosted at <https://github.com/Guaracy-Mendes/piggybank>. Clone with `git clone --recurse-submodules`; the `platform/library-tools` submodule is a private repository, so your GitHub token needs access to `Guaracy-Mendes/library-tools`. After cloning, run once:
 
 ```sh
 scripts/setup_git_remote.sh   # sets origin, creates the git-ignored .env (mode 0600) and wires git credentials to it

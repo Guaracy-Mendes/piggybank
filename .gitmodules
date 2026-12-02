@@ -1,0 +1,4 @@
+[submodule "platform/library-tools"]
+	path = platform/library-tools
+	url = https://github.com/Guaracy-Mendes/library-tools.git
+	branch = main
