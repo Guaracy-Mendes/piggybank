@@ -36,12 +36,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-  nats:
-    container_name: piggybank-nats-1
-    image: docker.io/library/nats:2.12.0-alpine@sha256:72100bb9c3af46712a7ef13ab91a2245898de9c9b3269c515331bf61fe0aa516
-    command: ["-js", "-sd", "/data", "-m", "8222"]
-    ports: ["127.0.0.1:14222:4222", "127.0.0.1:18222:8222"]
-    volumes: ["nats-data:/data"]
+  rabbitmq:
+    container_name: piggybank-rabbitmq-1
+    # Fixed hostname: RabbitMQ keys its data directory on the node name, so recreation keeps queued events.
+    hostname: piggybank-rabbitmq
+    # Runs as the image's rabbitmq user (uid 100, gid 101); with :U the volume is owned by it.
+    user: "100:101"
+    image: docker.io/library/rabbitmq:4.3.6-management-alpine@sha256:3505b6096cdbc083bcc363e74366f575ecd0c1a55be4dadcbc60fa08e34647e1
+    environment:
+      RABBITMQ_DEFAULT_USER: piggybank
+      RABBITMQ_DEFAULT_PASS: synthetic-rabbitmq-only
+    ports: ["127.0.0.1:14672:5672", "127.0.0.1:14673:15672"]
+    # :U chowns the volume to the container user (rootless Podman), so RabbitMQ can read its Erlang cookie.
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq:U"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 volumes:
   postgres-data:
-  nats-data:
+  rabbitmq-data:

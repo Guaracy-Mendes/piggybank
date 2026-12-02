@@ -73,6 +73,23 @@ class DeploymentChecks(unittest.TestCase):
             (BOOT.STATE/'postgres').mkdir()
             (BOOT.STATE/'postgres/PG_VERSION').write_text('18')
             with self.assertRaises(SystemExit):BOOT.create_environment()
+    def test_nats_era_credentials_gain_rabbitmq_without_changing_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            BOOT.STATE=Path(folder)/'state';BOOT.create_environment()
+            control,runtime=BOOT.STATE/'.env',BOOT.STATE/'runtime.env'
+            # Rewrite as a pre-RabbitMQ install: no broker password, NATS_URL instead of RABBITMQ_URL.
+            control.write_text(''.join(l+'\n' for l in control.read_text().splitlines() if not l.startswith('RABBITMQ_PASSWORD=')))
+            runtime.write_text(''.join(l+'\n' for l in runtime.read_text().splitlines() if not l.startswith('RABBITMQ_URL='))+'NATS_URL=nats://127.0.0.1:14222\n')
+            before_control,before_runtime=BOOT.load_env(control),BOOT.load_env(runtime)
+            BOOT.create_environment()
+            after_control,after_runtime=BOOT.load_env(control),BOOT.load_env(runtime)
+            self.assertEqual(len(after_control['RABBITMQ_PASSWORD']),64)
+            self.assertEqual(after_runtime['RABBITMQ_URL'],f"amqp://piggybank:{after_control['RABBITMQ_PASSWORD']}@127.0.0.1:14672/%2f")
+            self.assertNotIn('NATS_URL',after_runtime)
+            self.assertEqual({k:v for k,v in after_control.items() if k!='RABBITMQ_PASSWORD'},before_control)
+            self.assertEqual({k:v for k,v in after_runtime.items() if k!='RABBITMQ_URL'},{k:v for k,v in before_runtime.items() if k!='NATS_URL'})
+            BOOT.create_environment()
+            self.assertEqual(BOOT.load_env(control),after_control,'a second run changes nothing')
     def test_compose_host_boundary_and_migration_privilege(self):
         with tempfile.TemporaryDirectory() as folder:
             BOOT.STATE=Path(folder)/'state';BOOT.create_environment()

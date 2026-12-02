@@ -12,7 +12,7 @@ System_Boundary(local,"Piggybank - loopback synthetic profile") {
  Container(provider,"provider-simulator :4182","Rust / Axum","Persistent signed controls, deduplicated rails / GL and independently signed cash observations")
  Container(iam,"Keycloak :18280","OIDC / PKCE / RS256","Separate customer and workforce realms")
  ContainerDb(db,"PostgreSQL :15432","Ten module schemas + separate IAM database","Dedicated runtime roles; guarded Core routines; immutable journals")
- ContainerQueue(bus,"NATS :14222","JetStream","Durable versioned domain facts; no financial authority")
+ ContainerQueue(bus,"RabbitMQ :14672","AMQP topic exchanges","Durable versioned domain facts; no financial authority")
  ContainerDb(objects,"Private evidence directory","Filesystem adapter","Opaque IDs; bounded reads; digest verification; no symlinks")
 }
 Rel(customer,web,"Uses","HTTP loopback")

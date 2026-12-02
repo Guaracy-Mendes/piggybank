@@ -56,9 +56,12 @@ async fn ready(State(state): State<Arc<(Config, &'static str)>>) -> (StatusCode,
         })
     };
     let broker = async {
-        let client = async_nats::connect(&config.nats_url).await?;
-        client.flush().await?;
-        async_nats::jetstream::new(client).query_account().await?;
+        // Open and close a real AMQP connection and channel; no topology is touched.
+        let connection =
+            lapin::Connection::connect(&config.broker_url, lapin::ConnectionProperties::default())
+                .await?;
+        connection.create_channel().await?;
+        connection.close(200, "readiness check".into()).await?;
         Ok::<_, anyhow::Error>(())
     };
     let issuer = async {
@@ -78,7 +81,7 @@ async fn ready(State(state): State<Arc<(Config, &'static str)>>) -> (StatusCode,
     );
     let dependencies = BTreeMap::from([
         ("postgres", matches!(database, Ok(Ok(_)))),
-        ("jetstream", matches!(broker, Ok(Ok(_)))),
+        ("rabbitmq", matches!(broker, Ok(Ok(_)))),
         ("oidc", matches!(issuer, Ok(Ok(_)))),
     ]);
     let healthy = dependencies.values().all(|value| *value);
@@ -108,7 +111,7 @@ mod tests {
         let config = Config {
             bind: "127.0.0.1:0".parse().unwrap(),
             database_url: "postgres://nobody:invalid@127.0.0.1:1/absent".into(),
-            nats_url: "nats://127.0.0.1:1".into(),
+            broker_url: "amqp://nobody:invalid@127.0.0.1:1/%2f".into(),
             issuer_url: "http://127.0.0.1:1".into(),
             dependency_timeout: Duration::from_millis(100),
         };

@@ -41,16 +41,17 @@ ln -sfn "$destination" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
 cd "$base/current/deployment"
 python3 bootstrap.py environment
-mkdir -p "$base/state/evidence" "$base/state/nats"
+mkdir -p "$base/state/evidence" "$base/state/rabbitmq"
 chown 10001:10001 "$base/state/evidence"
+chown 100:101 "$base/state/rabbitmq"
 source ./compose-tool.sh
 ensure_compose_tool
 compose up -d postgres
 wait_postgres
 python3 bootstrap.py database
 compose --profile tools run --rm -T migrate
-compose up -d nats keycloak provider
-python3 wait.py http://127.0.0.1:18222/healthz
+compose up -d rabbitmq keycloak provider
+wait_rabbitmq
 python3 wait.py http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration
 if [[ ! -f "$base/state/.initialized" ]]; then
   python3 bootstrap.py seed

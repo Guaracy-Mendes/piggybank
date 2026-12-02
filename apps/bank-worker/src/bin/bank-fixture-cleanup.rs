@@ -1,4 +1,9 @@
-//! Drop only a generated HTTP test stream after all fixture processes stop.
+//! Drop only a generated HTTP test namespace's RabbitMQ queues and exchanges after all fixture processes stop.
+use bank_platform::{
+    broker::{Broker, Subscription, broker_url},
+    database::Module,
+};
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let _ = bank_platform::config::Config::load(4181)?;
@@ -7,19 +12,21 @@ async fn main() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("HTTP test UUID required"))?;
     anyhow::ensure!(
         suffix.len() == 32 && suffix.bytes().all(|b| b.is_ascii_hexdigit()),
-        "Only generated test streams can be removed"
+        "Only generated test namespaces can be removed"
     );
     uuid::Uuid::parse_str(&suffix)?;
-    let js = async_nats::jetstream::new(async_nats::connect("nats://127.0.0.1:14222").await?);
-    let name = format!("BANK_HTTP_TEST_{suffix}");
-    match js.get_stream(&name).await {
-        Ok(_) => {
-            js.delete_stream(name).await?;
-        }
-        Err(error) => {
-            let absent = matches!(error.kind(),async_nats::jetstream::context::GetStreamErrorKind::JetStream(details) if details.error_code()==async_nats::jetstream::ErrorCode::STREAM_NOT_FOUND);
-            anyhow::ensure!(absent, "Fixture stream inspection failed");
-        }
-    }
+    let broker = Broker::connect_named(&broker_url(), &format!("bank.http_test_{suffix}")).await?;
+    // The worker's consumers (see bank-worker's subscriptions()).
+    let subscriptions = [
+        Subscription {
+            consumer: "data-operation-v1",
+            bindings: vec![(Module::Platform, "operation.changed")],
+        },
+        Subscription {
+            consumer: bank_data::CONSUMER,
+            bindings: vec![(Module::Core, "#")],
+        },
+    ];
+    broker.delete_namespace(&subscriptions).await?;
     Ok(())
 }

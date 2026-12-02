@@ -54,4 +54,4 @@ python3 scripts/local_cx.py stop
 python3 scripts/local_cx.py start
 ```
 
-Only the preview’s own processes are stopped. PostgreSQL, Keycloak, NATS, their data and unrelated applications remain intact. Logs: `.local/cx-runtime.log`. Stop the preview before automated browser suites because those suites own an isolated database and the same loopback ports.
+Only the preview’s own processes are stopped. PostgreSQL, Keycloak, RabbitMQ, their data and unrelated applications remain intact. Logs: `.local/cx-runtime.log`. Stop the preview before automated browser suites because those suites own an isolated database and the same loopback ports.

@@ -24,7 +24,7 @@ channels:
     description: Topic exchange per producing service; routing key = eventType.
     parameters:
       producer:
-        enum: [platform, identity, core, controls, journeys, payments, finance, documents, data]
+        enum: [platform, identity, core, controls, journeys, payments, finance, documents, data, simulator]
         description: Owning service (matches the envelope producer and the schema that owns the outbox).
     messages:
       event:

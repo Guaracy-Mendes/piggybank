@@ -103,7 +103,7 @@ def main():
         after.pop("unbalancedBatches")
         assert after == before, ("restored copy differs", before, after)
         # The restored database serves the same authoritative balance before financial writes resume.
-        restored_env = dict(os.environ, BANK_BIND="127.0.0.1:4198", BANK_EVENT_NAMESPACE="bank.restore_" + restored[-12:], BANK_EVENT_STREAM="BANK_RESTORE_" + restored[-12:].upper())
+        restored_env = dict(os.environ, BANK_BIND="127.0.0.1:4198", BANK_EVENT_NAMESPACE="bank.restore_" + restored[-12:].upper())
         for module in ["platform", "identity", "core", "controls", "journeys", "payments", "finance", "documents", "data", "simulator"]:
             restored_env["BANK_" + module.upper() + "_DATABASE_URL"] = f"postgres://bank_{module}:synthetic-{module}-only@127.0.0.1:15432/{restored}"
         restored_env["DATABASE_URL"] = restored_env["BANK_PLATFORM_DATABASE_URL"]

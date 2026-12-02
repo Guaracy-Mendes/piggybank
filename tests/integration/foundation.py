@@ -64,21 +64,21 @@ def main():
         ready()
         issuer_login_ready()
         assert sql(f"SELECT count(*) FROM foundation_test.probe WHERE id='{sentinel}'") == "1"
-        subprocess.run([runtime, "pause", "piggybank-nats-1"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([runtime, "pause", "piggybank-rabbitmq-1"], check=True, stdout=subprocess.DEVNULL)
         paused = True
         started = time.monotonic()
         status, body = request("/health/ready")
         elapsed = time.monotonic() - started
-        assert status == 503 and body["dependencies"]["jetstream"] is False
+        assert status == 503 and body["dependencies"]["rabbitmq"] is False
         assert elapsed < 3, elapsed
         assert request("/health/live")[0] == 200
-        subprocess.run([runtime, "unpause", "piggybank-nats-1"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([runtime, "unpause", "piggybank-rabbitmq-1"], check=True, stdout=subprocess.DEVNULL)
         paused = False
         ready()
         print(json.dumps({"result": "passed", "persistent_postgres_restart": True, "readiness_timeout_seconds": round(elapsed, 3), "liveness_during_broker_outage": True, "issuer_login_forms_after_database_restart": True}))
     finally:
         if paused:
-            subprocess.run([runtime, "unpause", "piggybank-nats-1"], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([runtime, "unpause", "piggybank-rabbitmq-1"], check=True, stdout=subprocess.DEVNULL)
         process.terminate()
         process.wait(timeout=10)
         sql("DROP SCHEMA IF EXISTS foundation_test CASCADE")

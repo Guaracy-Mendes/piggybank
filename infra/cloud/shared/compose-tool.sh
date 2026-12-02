@@ -28,3 +28,12 @@ wait_postgres() {
   done
   echo 'PostgreSQL did not become ready'; return 1
 }
+
+# The broker answers its own liveness check once its listeners are up.
+wait_rabbitmq() {
+  for _ in $(seq 1 120); do
+    compose exec -T rabbitmq rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  echo 'RabbitMQ did not become ready'; return 1
+}

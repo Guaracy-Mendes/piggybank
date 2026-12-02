@@ -167,14 +167,14 @@ def main():
                                                     "sameKeyRetriesConverged": True, "maxIntentsPerQuote": per_quote, "invariants": invariants(stack)}
         # D3: broker paused; commits stay durable; backlog drains after resume.
         before = projected()
-        subprocess.run([RUNTIME, "pause", "piggybank-nats-1"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([RUNTIME, "pause", "piggybank-rabbitmq-1"], check=True, stdout=subprocess.DEVNULL)
         try:
             for _ in range(5):
                 fund(stack, source, 100)
             time.sleep(3)
             assert int(stack.sql("SELECT count(*) FROM core.outbox WHERE delivered_at IS NULL")) >= 1
         finally:
-            subprocess.run([RUNTIME, "unpause", "piggybank-nats-1"], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([RUNTIME, "unpause", "piggybank-rabbitmq-1"], check=True, stdout=subprocess.DEVNULL)
         resumed = time.time()
         drained = wait_for(lambda: projected() == batches() and int(stack.sql("SELECT count(*) FROM core.outbox WHERE delivered_at IS NULL")) == 0, 120)
         results["D3_broker_outage"] = {"newProjected": projected() - before, "drainSeconds": round(drained - resumed, 1), "invariants": invariants(stack)}
@@ -226,7 +226,7 @@ def main():
                                                     "settlementJournalBatches": settlements, "invariants": invariants(stack)}
         print(json.dumps({"result": "passed", "scope": "local single-host process drills (not multi-zone/regional)", **results}))
     finally:
-        for c in ["piggybank-nats-1", "piggybank-keycloak-1"]:
+        for c in ["piggybank-rabbitmq-1", "piggybank-keycloak-1"]:
             subprocess.run([RUNTIME, "unpause", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         stack.close()
 

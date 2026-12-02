@@ -2,6 +2,7 @@
 """Manage only the isolated piggybank local development project."""
 from __future__ import annotations
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,11 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # --env-file /dev/null keeps the repository's secrets file (.env) out of Compose interpolation.
 COMPOSE = [str(ROOT / "scripts/podman-compose.sh"), "--env-file", os.devnull, "-p", "piggybank", "-f", str(ROOT / "infra/compose/compose.yaml")]
 
-def wait_url(url: str, seconds: int = 120) -> dict:
+def wait_url(url: str, seconds: int = 120, headers: dict | None = None) -> dict:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=3) as response:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=3) as response:
                 return json.load(response)
         except (OSError, ValueError):
             time.sleep(0.5)
@@ -31,10 +32,14 @@ def main() -> None:
     parser.add_argument("action", choices=["up", "down", "status", "run", "smoke"])
     args = parser.parse_args()
     if args.action == "up":
-        subprocess.run(COMPOSE + ["up", "-d"], cwd=ROOT, check=True)
+        # --no-recreate: podman-compose would otherwise recreate running containers on every `up`.
+        # After changing compose.yaml, run `make dev-down` first so the changed services are recreated.
+        subprocess.run(COMPOSE + ["up", "-d", "--no-recreate"], cwd=ROOT, check=True)
         wait_url("http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration")
-        wait_url("http://127.0.0.1:18222/healthz")
-        print("Persistent local PostgreSQL, Keycloak and JetStream are ready.")
+        # Synthetic local management credentials (loopback only); the health check needs an authenticated user.
+        auth = "Basic " + base64.b64encode(b"piggybank:synthetic-rabbitmq-only").decode()
+        wait_url("http://127.0.0.1:14673/api/health/checks/virtual-hosts", headers={"Authorization": auth})
+        print("Persistent local PostgreSQL, Keycloak and RabbitMQ are ready.")
     elif args.action == "down":
         subprocess.run(COMPOSE + ["down"], cwd=ROOT, check=True)
         print("Project stopped; persistent volumes retained.")

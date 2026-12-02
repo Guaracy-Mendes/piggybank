@@ -118,7 +118,7 @@ gcloud compute ssh "$GCP_INSTANCE" --project "$GCP_PROJECT" --zone "$GCP_ZONE" \
   --tunnel-through-iap --command='sudo systemctl status piggybank --no-pager; sudo piggybank status'
 ```
 
-Expected: `piggybank.service` is active and all smoke checks pass: API/worker readiness has PostgreSQL, JetStream and OIDC all true; both static portals load; provider responds; six cross-channel/canonical-path requests return 403. Download/build startup duration depends on network and package repositories. If the unit is absent or failed, use [troubleshooting](OPERATIONS.md#troubleshooting) rather than interpreting a running VM as successful deployment.
+Expected: `piggybank.service` is active and all smoke checks pass: API/worker readiness has PostgreSQL, RabbitMQ and OIDC all true; both static portals load; provider responds; six cross-channel/canonical-path requests return 403. Download/build startup duration depends on network and package repositories. If the unit is absent or failed, use [troubleshooting](OPERATIONS.md#troubleshooting) rather than interpreting a running VM as successful deployment.
 
 ## 9. Open the five operator tunnels
 

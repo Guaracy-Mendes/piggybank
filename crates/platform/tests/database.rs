@@ -234,9 +234,10 @@ async fn migrations_and_module_grants_hold_on_real_postgresql() -> anyhow::Resul
 #[tokio::test]
 async fn transactional_events_survive_redelivery_gaps_and_replay() -> anyhow::Result<()> {
     use bank_platform::{
+        broker::{Broker, Subscription, broker_url},
         database::Module,
         domain::{ActorContext, EventEnvelope, TrustContext},
-        events::{EventStore, ReplayAuthorizer, jetstream_named},
+        events::{EventStore, ReplayAuthorizer},
         operations::{Completion, JobSpec, Operations},
         testing::TestDatabase,
     };
@@ -259,29 +260,14 @@ async fn transactional_events_survive_redelivery_gaps_and_replay() -> anyhow::Re
     let producer = EventStore::new(platform.clone(), Module::Platform);
     let consumer = EventStore::new(data.clone(), Module::Data);
     let namespace = format!("bank.rust_test_{}", Uuid::new_v4().simple());
-    let stream_name = format!("BANK_RUST_TEST_{}", Uuid::new_v4().simple());
-    let js = jetstream_named(
-        &std::env::var("NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:14222".into()),
-        &stream_name,
-        &namespace,
-    )
-    .await?;
-    let stream = js.get_stream(&stream_name).await?;
     let name = format!("test_{}", Uuid::new_v4().simple());
-    let pull = stream
-        .get_or_create_consumer(
-            &name,
-            async_nats::jetstream::consumer::pull::Config {
-                durable_name: Some(name.clone()),
-                filter_subject: format!("{namespace}.platform.operation.changed"),
-                deliver_policy: async_nats::jetstream::consumer::DeliverPolicy::New,
-                ack_policy: async_nats::jetstream::consumer::AckPolicy::Explicit,
-                ack_wait: Duration::from_millis(300),
-                max_ack_pending: 4,
-                ..Default::default()
-            },
-        )
-        .await?;
+    let consumer_name: &'static str = Box::leak(name.clone().into_boxed_str());
+    let subscription = Subscription {
+        consumer: consumer_name,
+        bindings: vec![(Module::Platform, "operation.changed")],
+    };
+    let broker = Broker::connect_named(&broker_url(), &namespace).await?;
+    broker.declare(std::slice::from_ref(&subscription)).await?;
     let actor = ActorContext {
         issuer: "urn:event-test".into(),
         subject: Uuid::new_v4().to_string(),
@@ -338,37 +324,42 @@ async fn transactional_events_survive_redelivery_gaps_and_replay() -> anyhow::Re
             .await
             .is_err()
     );
-    assert!(producer.publish_one_to(&js, &namespace).await?);
-    let mut messages = pull.stream().max_messages_per_batch(1).messages().await?;
-    let message = tokio::time::timeout(Duration::from_secs(5), messages.next())
+    assert!(producer.publish_one(&broker).await?);
+    // A separate consumer connection, so closing it simulates a consumer crash.
+    let crashing = Broker::connect_named(&broker_url(), &namespace).await?;
+    let mut deliveries = crashing.subscribe(&subscription).await?;
+    let message = tokio::time::timeout(Duration::from_secs(5), deliveries.next())
         .await?
         .unwrap()?;
-    let delivered: EventEnvelope = serde_json::from_slice(&message.payload)?;
+    let delivered: EventEnvelope = serde_json::from_slice(&message.data)?;
     assert_eq!(delivered.event_id, first.event_id);
+    assert_eq!(
+        message
+            .properties
+            .message_id()
+            .as_ref()
+            .map(|m| m.as_str().to_owned()),
+        Some(first.event_id.to_string())
+    );
     assert!(consumer.consume_operation(&name, &delivered).await?);
     // Crash after local commit and before ACK: broker redelivery applies no second effect.
-    drop(message);
-    drop(messages);
-    let mut messages = pull.stream().max_messages_per_batch(1).messages().await?;
-    let duplicate = tokio::time::timeout(Duration::from_secs(5), messages.next())
+    crashing.close().await?;
+    let mut deliveries = broker.subscribe(&subscription).await?;
+    let duplicate = tokio::time::timeout(Duration::from_secs(5), deliveries.next())
         .await?
         .unwrap()?;
     assert!(
-        duplicate
-            .info()
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?
-            .delivered
-            >= 2
+        duplicate.redelivered,
+        "the unacknowledged event must be redelivered"
     );
     assert!(
         consumer
-            .consume_operation(&name, &serde_json::from_slice(&duplicate.payload)?)
+            .consume_operation(&name, &serde_json::from_slice(&duplicate.data)?)
             .await?
     );
     duplicate
-        .double_ack()
-        .await
-        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        .ack(lapin::options::BasicAckOptions::default())
+        .await?;
     assert!(
         consumer
             .replay(&name, future.event_id.0, &actor, &Authorization(true))
@@ -405,8 +396,9 @@ async fn transactional_events_survive_redelivery_gaps_and_replay() -> anyhow::Re
             .await?,
         3
     );
-    stream.delete_consumer(&name).await?;
-    js.delete_stream(&stream_name).await?;
+    broker
+        .delete_namespace(std::slice::from_ref(&subscription))
+        .await?;
     platform.close().await;
     data.close().await;
     db.close().await?;

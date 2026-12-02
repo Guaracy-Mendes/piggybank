@@ -58,6 +58,27 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   It has 11 unit tests and no service uses it yet.
 - **Event contracts.** `contracts/asyncapi/piggybank.asyncapi.yaml` describes the RabbitMQ topology P1 builds and references the existing envelope schema. `contracts/openapi/services/` will hold per-service OpenAPI files. `scripts/contracts.py --check` now also fails if the envelope schema and the Rust `EventEnvelope` drift apart.
 
+**P1 RabbitMQ (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T023441Z` passed 38 of 38 steps.
+- **Transport.** `crates/platform/src/broker.rs` (lapin 4.10.0) replaces NATS JetStream:
+  - one durable topic exchange per producing module, `piggybank.<module>`, with the routing key = event type;
+  - an alternate exchange and queue, `piggybank.unrouted`, so an event without a subscriber is kept, not dropped;
+  - one quorum queue per consumer, with a dead-letter exchange and unlimited redelivery.
+- **Delivery guarantees.**
+  - The outbox row is marked delivered only after the broker's publisher confirm.
+  - Consumers use prefetch 1 and retry a failed event in place, never requeueing it behind later events, which keeps per-aggregate order.
+  - The worker declares every consumer queue before relaying, because RabbitMQ, unlike JetStream, does not keep events that no queue receives.
+- **Readiness.** `/health/ready` reports `rabbitmq` instead of `jetstream`. `RABBITMQ_URL` replaces `NATS_URL`; `BANK_EVENT_NAMESPACE` (default `piggybank`) prefixes exchange and queue names, and `BANK_EVENT_STREAM` is gone.
+- **Local stack.**
+  - RabbitMQ 4.3.6 (pinned digest) replaces NATS in Compose: AMQP on `127.0.0.1:14672`, management on `127.0.0.1:14673`.
+  - It runs as uid 100 with a `:U` volume, because rootless Podman otherwise leaves the Erlang cookie unreadable.
+  - The pinned `podman-compose` is installed; the three containers were recreated with their volumes kept. The old `piggybank_nats-data` volume is left on disk.
+  - `make dev-up` uses `--no-recreate`.
+- **Cloud package.**
+  - RabbitMQ runs on host networking with every listener (AMQP, management, epmd, Erlang distribution) on loopback, and node name `rabbit@localhost`.
+  - Its password is generated per install, and a NATS-era credential set gains RabbitMQ credentials on upgrade without other changes (tested).
+  - `nats.conf` is removed.
+- **Tests.** The platform event test now checks publisher confirm, crash-before-ack redelivery and replay on RabbitMQ. The event, foundation and cloud checks (7) pass; the foundation and resilience drills pause RabbitMQ.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

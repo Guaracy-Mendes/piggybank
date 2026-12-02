@@ -25,13 +25,14 @@ def create_environment():
     if control.exists() != runtime.exists():
         raise SystemExit('Incomplete credential set: restore both files together; do not regenerate against existing data')
     if control.exists():
+        add_broker_credentials(control, runtime)
         return
     # Refuse to create new keys/passwords over an existing, restored data directory.
     if (STATE / 'postgres').exists() and any((STATE / 'postgres').iterdir()):
         raise SystemExit('Existing PostgreSQL without credentials: restore the original state backup')
     secret = lambda: secrets.token_hex(32)
     admin = {name: secret() for name in ['POSTGRES_PASSWORD', 'MIGRATOR_PASSWORD', 'KEYCLOAK_DB_PASSWORD',
-                                        'KEYCLOAK_ADMIN_PASSWORD', 'BANK_FIXTURE_PASSWORD']}
+                                        'KEYCLOAK_ADMIN_PASSWORD', 'BANK_FIXTURE_PASSWORD', 'RABBITMQ_PASSWORD']}
     admin['MIGRATION_DATABASE_URL'] = f"postgres://bank_migrator:{admin['MIGRATOR_PASSWORD']}@127.0.0.1:15432/piggybank"
     app = {'BANK_PROFILE': 'local', 'BANK_EVIDENCE_DIR': '/evidence',
            'BANK_CUSTOMER_WEB_ORIGIN': 'http://127.0.0.1:4300',
@@ -39,7 +40,7 @@ def create_environment():
            'BANK_PUBLIC_BASE': 'http://127.0.0.1:4180',
            'BANK_ISSUER_BASE': 'http://127.0.0.1:18280',
            'OIDC_ISSUER': 'http://127.0.0.1:18280/realms/customers',
-           'NATS_URL': 'nats://127.0.0.1:14222', 'RUST_LOG': 'info'}
+           'RABBITMQ_URL': f"amqp://piggybank:{admin['RABBITMQ_PASSWORD']}@127.0.0.1:14672/%2f", 'RUST_LOG': 'info'}
     for module in MODULES:
         app[f'BANK_{module.upper()}_DATABASE_URL'] = f'postgres://bank_{module}:{secret()}@127.0.0.1:15432/piggybank'
     app['DATABASE_URL'] = app['BANK_PLATFORM_DATABASE_URL']
@@ -51,6 +52,20 @@ def create_environment():
         with os.fdopen(descriptor, 'w') as stream:
             stream.write(''.join(f'{key}={value}\n' for key, value in values.items()))
     print('Generated persistent per-install credentials; values withheld.')
+
+def add_broker_credentials(control, runtime):
+    """Upgrades a credential set created before RabbitMQ (NATS era): adds a generated broker password and URL,
+    removes NATS_URL, and leaves every existing credential unchanged."""
+    admin = load_env(control)
+    if 'RABBITMQ_PASSWORD' in admin:
+        return
+    password = secrets.token_hex(32)
+    with open(control, 'a') as stream:
+        stream.write(f'RABBITMQ_PASSWORD={password}\n')
+    lines = [line for line in runtime.read_text().splitlines() if not line.startswith('NATS_URL=')]
+    lines.append(f'RABBITMQ_URL=amqp://piggybank:{password}@127.0.0.1:14672/%2f')
+    runtime.write_text('\n'.join(lines) + '\n')
+    print('Added generated RabbitMQ credentials to the existing set; other values unchanged.')
 
 def compose(*args, data=None, capture=False):
     # Podman only: the pinned podman-compose installed by install-release.sh (one env file; RELEASE_ID via environment).

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Explicit maintenance restore: original PG+NATS+evidence+keys together, matching release.
+# Explicit maintenance restore: original PG+RabbitMQ+evidence+keys together, matching release.
 set -euo pipefail
 umask 077
 backup=${1:?backup .tgz path}

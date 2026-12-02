@@ -1,28 +1,40 @@
 use bank_platform::{
+    broker::{Broker, Subscription},
     config::Config,
     database::Module,
     domain::EventEnvelope,
-    events::{EventStore, jetstream},
+    events::EventStore,
     health, init_tracing,
     operations::{Completion, Operations},
     shutdown_signal,
 };
 use futures_util::StreamExt;
+use lapin::options::BasicAckOptions;
 use std::time::Duration;
 use tokio::{sync::watch, task::JoinSet};
 use uuid::Uuid;
 
-async fn relay(
-    stores: Vec<EventStore>,
-    js: async_nats::jetstream::Context,
-    mut stop: watch::Receiver<bool>,
-) {
+/// Queues the worker's consumers own. They are declared before the relay publishes (see `broker::Broker::declare`).
+fn subscriptions() -> Vec<Subscription> {
+    vec![
+        Subscription {
+            consumer: "data-operation-v1",
+            bindings: vec![(Module::Platform, "operation.changed")],
+        },
+        Subscription {
+            consumer: bank_data::CONSUMER,
+            bindings: vec![(Module::Core, "#")],
+        },
+    ]
+}
+
+async fn relay(stores: Vec<EventStore>, broker: Broker, mut stop: watch::Receiver<bool>) {
     loop {
         for store in &stores {
             if *stop.borrow() {
                 return;
             }
-            if store.publish_one(&js).await.is_err() {
+            if store.publish_one(&broker).await.is_err() {
                 tracing::warn!(
                     module = store.module.name(),
                     code = "OUTBOX_RETRY",
@@ -33,122 +45,92 @@ async fn relay(
         tokio::select! { _ = stop.changed() => return, _ = tokio::time::sleep(Duration::from_millis(100)) => {} }
     }
 }
-async fn project(
-    store: EventStore,
-    js: async_nats::jetstream::Context,
+
+/// Ordered consumption: prefetch 1, and a failed event is retried in place (never requeued behind later events)
+/// until it applies. Stopping leaves it unacknowledged, so the broker redelivers it to the next consumer.
+async fn consume<F, Fut>(
+    broker: Broker,
+    subscription: Subscription,
     mut stop: watch::Receiver<bool>,
-) -> anyhow::Result<()> {
-    let stream = js.get_stream(bank_platform::events::stream_name()?).await?;
-    let consumer = stream
-        .get_or_create_consumer(
-            "data-operation-v1",
-            async_nats::jetstream::consumer::pull::Config {
-                durable_name: Some("data-operation-v1".into()),
-                filter_subject: format!(
-                    "{}.platform.operation.changed",
-                    bank_platform::events::subject_prefix()?
-                ),
-                ack_policy: async_nats::jetstream::consumer::AckPolicy::Explicit,
-                ack_wait: Duration::from_secs(10),
-                max_ack_pending: 32,
-                max_batch: 32,
-                ..Default::default()
-            },
-        )
-        .await?;
-    let mut messages = consumer
-        .stream()
-        .max_messages_per_batch(16)
-        .messages()
-        .await?;
+    retry_code: &'static str,
+    handle: F,
+) -> anyhow::Result<()>
+where
+    F: Fn(Vec<u8>) -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<()>>,
+{
+    let mut consumer = broker.subscribe(&subscription).await?;
     loop {
         let next =
-            tokio::select! { _ = stop.changed() => return Ok(()), next = messages.next() => next };
-        let Some(message) = next else {
+            tokio::select! { _ = stop.changed() => return Ok(()), next = consumer.next() => next };
+        let Some(delivery) = next else {
             anyhow::bail!("Consumer stream ended")
         };
-        let message = message?;
-        let applied = match serde_json::from_slice::<EventEnvelope>(&message.payload) {
-            Ok(event) if event.validate().is_ok() => store
-                .consume_operation("data-operation-v1", &event)
-                .await
-                .map(|_| ()),
-            _ => {
-                store
-                    .quarantine_raw("data-operation-v1", &message.payload)
-                    .await
-            }
-        };
-        if applied.is_ok() {
-            message
-                .double_ack()
-                .await
-                .map_err(|_| anyhow::anyhow!("Broker acknowledgement pending"))?;
-        } else {
-            tracing::warn!(
-                code = "PROJECTION_RETRY",
-                "projection remains unacknowledged"
-            );
+        let delivery = delivery?;
+        while handle(delivery.data.clone()).await.is_err() {
+            tracing::warn!(code = retry_code, "event remains unacknowledged");
+            tokio::select! { _ = stop.changed() => return Ok(()), _ = tokio::time::sleep(Duration::from_secs(1)) => {} }
         }
+        delivery
+            .ack(BasicAckOptions::default())
+            .await
+            .map_err(|_| anyhow::anyhow!("Broker acknowledgement pending"))?;
     }
 }
+
+async fn project(
+    store: EventStore,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(0);
+    consume(broker, subscription, stop, "PROJECTION_RETRY", |payload| {
+        let store = store.clone();
+        async move {
+            match serde_json::from_slice::<EventEnvelope>(&payload) {
+                Ok(event) if event.validate().is_ok() => store
+                    .consume_operation("data-operation-v1", &event)
+                    .await
+                    .map(|_| ()),
+                _ => store.quarantine_raw("data-operation-v1", &payload).await,
+            }
+        }
+    })
+    .await
+}
+
 async fn project_core(
     data: std::sync::Arc<bank_data::Data>,
-    js: async_nats::jetstream::Context,
-    mut stop: watch::Receiver<bool>,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
-    let stream = js.get_stream(bank_platform::events::stream_name()?).await?;
-    let consumer = stream
-        .get_or_create_consumer(
-            bank_data::CONSUMER,
-            async_nats::jetstream::consumer::pull::Config {
-                durable_name: Some(bank_data::CONSUMER.into()),
-                filter_subject: format!("{}.core.>", bank_platform::events::subject_prefix()?),
-                ack_policy: async_nats::jetstream::consumer::AckPolicy::Explicit,
-                ack_wait: Duration::from_secs(10),
-                max_ack_pending: 32,
-                max_batch: 32,
-                ..Default::default()
-            },
-        )
-        .await?;
-    let mut messages = consumer
-        .stream()
-        .max_messages_per_batch(16)
-        .messages()
-        .await?;
-    loop {
-        let next = tokio::select! {_=stop.changed()=>return Ok(()),next=messages.next()=>next};
-        let Some(message) = next else {
-            anyhow::bail!("Core consumer ended")
-        };
-        let message = message?;
-        let result = match serde_json::from_slice::<EventEnvelope>(&message.payload) {
-            Ok(event) if event.validate().is_ok() => data.consume(&event).await.map(|_| ()),
-            _ => {
-                EventStore::new(data.pool.clone(), Module::Data)
-                    .quarantine_raw(bank_data::CONSUMER, &message.payload)
-                    .await
+    let subscription = subscriptions().remove(1);
+    consume(
+        broker,
+        subscription,
+        stop,
+        "CORE_PROJECTION_RETRY",
+        |payload| {
+            let data = data.clone();
+            async move {
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event) if event.validate().is_ok() => data.consume(&event).await.map(|_| ()),
+                    _ => {
+                        EventStore::new(data.pool.clone(), Module::Data)
+                            .quarantine_raw(bank_data::CONSUMER, &payload)
+                            .await
+                    }
+                }
             }
-        };
-        if result.is_ok() {
-            message
-                .double_ack()
-                .await
-                .map_err(|_| anyhow::anyhow!("Core projection acknowledgement pending"))?;
-        } else {
-            tracing::warn!(
-                code = "CORE_PROJECTION_RETRY",
-                "Core fact remains unacknowledged"
-            );
-        }
-    }
+        },
+    )
+    .await
 }
 async fn work(
     operations: Operations,
     payments: std::sync::Arc<bank_payments::Payments>,
     finance: std::sync::Arc<bank_finance::Finance>,
-    js: async_nats::jetstream::Context,
+    broker: Broker,
     journeys: std::sync::Arc<bank_journeys::LocalJourneys>,
     mut stop: watch::Receiver<bool>,
 ) {
@@ -161,8 +143,8 @@ async fn work(
             Ok(Some(lease)) => {
                 // Handlers must be registered explicitly. A diagnostic probe has no financial effects.
                 let result = if lease.kind == "platform.probe" {
-                    match js.query_account().await {
-                        Ok(_) => {
+                    match broker.connected() {
+                        true => {
                             operations
                                 .complete(
                                     &lease,
@@ -170,7 +152,7 @@ async fn work(
                                 )
                                 .await
                         }
-                        Err(_) => operations.retry(&lease, "DEPENDENCY_PENDING", 2).await,
+                        false => operations.retry(&lease, "DEPENDENCY_PENDING", 2).await,
                     }
                 } else if lease.kind == "finance.periodic" {
                     let id = lease
@@ -683,7 +665,8 @@ async fn partner_callback_work(
 async fn main() -> anyhow::Result<()> {
     init_tracing();
     let config = Config::load(4181)?;
-    let js = jetstream(&config.nats_url).await?;
+    let broker = Broker::connect(&config.broker_url).await?;
+    broker.declare(&subscriptions()).await?;
     let modules = [
         Module::Platform,
         Module::Identity,
@@ -732,20 +715,20 @@ async fn main() -> anyhow::Result<()> {
         warehouse,
         receiver.clone(),
     ));
-    tasks.spawn(relay(stores, js.clone(), receiver.clone()));
+    tasks.spawn(relay(stores, broker.clone(), receiver.clone()));
     tasks.spawn(work(
         Operations::new(platform),
         payments.clone(),
         finance,
-        js.clone(),
+        broker.clone(),
         journeys,
         receiver.clone(),
     ));
-    let core_js = js.clone();
+    let core_broker = broker.clone();
     let core_stop = receiver.clone();
     tasks.spawn(async move {
         loop {
-            if project_core(core_data.clone(), core_js.clone(), core_stop.clone())
+            if project_core(core_data.clone(), core_broker.clone(), core_stop.clone())
                 .await
                 .is_ok()
                 || *core_stop.borrow()
@@ -761,7 +744,7 @@ async fn main() -> anyhow::Result<()> {
     });
     tasks.spawn(async move {
         loop {
-            if project(data.clone(), js.clone(), receiver.clone())
+            if project(data.clone(), broker.clone(), receiver.clone())
                 .await
                 .is_ok()
                 || *receiver.borrow()

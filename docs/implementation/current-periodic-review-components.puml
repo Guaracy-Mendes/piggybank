@@ -10,7 +10,7 @@ Container_Boundary(api,"bank-api") {
  Component(documents,"Preview review capability","Documents","Immutable material, attributable review, original request mappings; no money authority")
 }
 ContainerDb_Ext(db,"PostgreSQL","Owned Core / Controls / Documents schemas","Atomic receipt + scoped request + redacted outbox fact; frozen private attribution")
-Container_Ext(events,"Durable event publisher","Documents outbox / JetStream","Original receipt event identity; no financial consumer implied")
+Container_Ext(events,"Durable event publisher","Documents outbox / RabbitMQ","Original receipt event identity; no financial consumer implied")
 Rel(customer,http,"Read exact material; explicitly acknowledge its digest")
 Rel(http,authority,"Authenticate and authorize current owner")
 Rel(http,documents,"Original actor/key/account/policy/digest; no caller material")

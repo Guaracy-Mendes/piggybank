@@ -62,15 +62,9 @@ impl EventStore {
         );
         Ok(())
     }
-    pub async fn publish_one(&self, jetstream: &async_nats::jetstream::Context) -> Result<bool> {
-        self.publish_one_to(jetstream, &subject_prefix()?).await
-    }
-    pub async fn publish_one_to(
-        &self,
-        jetstream: &async_nats::jetstream::Context,
-        prefix: &str,
-    ) -> Result<bool> {
-        validate_transport(prefix)?;
+    /// Relays the oldest deliverable outbox event (per-aggregate order) and marks it delivered only after the
+    /// broker confirms. Returns false when nothing is pending.
+    pub async fn publish_one(&self, broker: &crate::broker::Broker) -> Result<bool> {
         let lease = Uuid::new_v4();
         let mut tx = self.pool.begin().await?;
         let row=sqlx::query(self.sql("WITH candidate AS (SELECT o.event_id FROM {schema}.outbox o WHERE o.delivered_at IS NULL AND (o.lease_until IS NULL OR o.lease_until<now()) AND NOT EXISTS(SELECT 1 FROM {schema}.outbox prior WHERE prior.aggregate_id=o.aggregate_id AND prior.aggregate_version<o.aggregate_version AND prior.delivered_at IS NULL) ORDER BY o.created_at,o.event_id LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE {schema}.outbox o SET lease_id=$1,lease_until=now()+interval '10 seconds' FROM candidate WHERE o.event_id=candidate.event_id RETURNING o.document"))
@@ -78,17 +72,8 @@ impl EventStore {
         tx.commit().await?;
         let Some(row) = row else { return Ok(false) };
         let event: EventEnvelope = serde_json::from_value(row.get("document"))?;
-        let mut headers = async_nats::HeaderMap::new();
-        headers.insert("Nats-Msg-Id", event.event_id.to_string());
-        // Publish and broker acknowledgement occur outside a database transaction.
-        jetstream
-            .publish_with_headers(
-                format!("{prefix}.{}.{}", event.producer, event.event_type),
-                headers,
-                serde_json::to_vec(&event)?.into(),
-            )
-            .await?
-            .await?;
+        // Publish and broker confirmation occur outside a database transaction.
+        broker.publish(&event).await?;
         sqlx::query(self.sql("UPDATE {schema}.outbox SET delivered_at=now(),lease_until=NULL WHERE event_id=$1 AND lease_id=$2"))
             .bind(event.event_id.0).bind(lease).execute(&self.pool).await?;
         Ok(true)
@@ -262,52 +247,4 @@ pub async fn operation_fact(
     EventStore::new(pool.clone(), Module::Platform)
         .stage(tx, &event)
         .await
-}
-
-fn validate_transport(value: &str) -> Result<()> {
-    ensure!(
-        !value.is_empty()
-            && value.len() <= 128
-            && value.split('.').all(|s| !s.is_empty())
-            && value
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
-        "Invalid local event namespace"
-    );
-    Ok(())
-}
-pub fn stream_name() -> Result<String> {
-    let value = std::env::var("BANK_EVENT_STREAM").unwrap_or_else(|_| "BANK_EVENTS".into());
-    validate_transport(&value)?;
-    ensure!(!value.contains('.'), "Stream name cannot contain a dot");
-    Ok(value)
-}
-pub fn subject_prefix() -> Result<String> {
-    let value = std::env::var("BANK_EVENT_NAMESPACE").unwrap_or_else(|_| "bank.events".into());
-    validate_transport(&value)?;
-    Ok(value)
-}
-pub async fn jetstream(url: &str) -> Result<async_nats::jetstream::Context> {
-    jetstream_named(url, &stream_name()?, &subject_prefix()?).await
-}
-pub async fn jetstream_named(
-    url: &str,
-    name: &str,
-    prefix: &str,
-) -> Result<async_nats::jetstream::Context> {
-    validate_transport(name)?;
-    validate_transport(prefix)?;
-    ensure!(!name.contains('.'), "Invalid stream name");
-    let context = async_nats::jetstream::new(async_nats::connect(url).await?);
-    context
-        .get_or_create_stream(async_nats::jetstream::stream::Config {
-            name: name.into(),
-            subjects: vec![format!("{prefix}.>")],
-            storage: async_nats::jetstream::stream::StorageType::File,
-            max_bytes: 128 * 1024 * 1024,
-            max_age: std::time::Duration::from_secs(7 * 86400),
-            ..Default::default()
-        })
-        .await?;
-    Ok(context)
 }

@@ -5,7 +5,7 @@ use std::{env, net::SocketAddr, time::Duration};
 pub struct Config {
     pub bind: SocketAddr,
     pub database_url: String,
-    pub nats_url: String,
+    pub broker_url: String,
     pub issuer_url: String,
     pub dependency_timeout: Duration,
 }
@@ -26,7 +26,7 @@ impl Config {
             database_url: env::var("DATABASE_URL").unwrap_or_else(|_| {
                 "postgres://bank_platform:synthetic-platform-only@127.0.0.1:15432/piggybank".into()
             }),
-            nats_url: env::var("NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:14222".into()),
+            broker_url: crate::broker::broker_url(),
             issuer_url: env::var("OIDC_ISSUER")
                 .unwrap_or_else(|_| "http://127.0.0.1:18280/realms/customers".into()),
             dependency_timeout: Duration::from_millis(1500),

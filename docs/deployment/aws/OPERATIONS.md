@@ -36,7 +36,7 @@ done
 piggybank status
 ```
 
-Expected: all services stop before the archive cut; the exit trap starts them; readiness returns; four private encrypted/versioned S3 objects exist. The archive contains PostgreSQL/Keycloak, JetStream, evidence, original HMAC keys and passwords. Retain its checksum/manifest and the matching release artifact under restricted access. Define retention and backup frequency with the environment owner; neither is automated by this package. Stop-state backup creates a maintenance window.
+Expected: all services stop before the archive cut; the exit trap starts them; readiness returns; four private encrypted/versioned S3 objects exist. The archive contains PostgreSQL/Keycloak, RabbitMQ, evidence, original HMAC keys and passwords. Retain its checksum/manifest and the matching release artifact under restricted access. Define retention and backup frequency with the environment owner; neither is automated by this package. Stop-state backup creates a maintenance window.
 
 A local archive on the same EBS volume is not disaster protection. EBS snapshots are a separate backup option; copying live subsystem files or taking an uncoordinated snapshot does not replace the documented stopped consistency cut. AWS makes the customer responsible for snapshot/backup scheduling. [Amazon EBS snapshot guidance](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html).
 

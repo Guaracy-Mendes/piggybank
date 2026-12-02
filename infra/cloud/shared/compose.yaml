@@ -31,12 +31,24 @@ services:
       retries: 60
     stop_grace_period: 60s
     logging: *logs
-  nats:
-    image: docker.io/library/nats:2.12.0-alpine@sha256:72100bb9c3af46712a7ef13ab91a2245898de9c9b3269c515331bf61fe0aa516
+  rabbitmq:
+    image: docker.io/library/rabbitmq:4.3.6-management-alpine@sha256:3505b6096cdbc083bcc363e74366f575ecd0c1a55be4dadcbc60fa08e34647e1
     network_mode: host
     restart: unless-stopped
-    command: [-c, /etc/nats/cloud.conf]
-    volumes: [/srv/piggybank/state/nats:/data, ./nats.conf:/etc/nats/cloud.conf:ro]
+    user: "100:101"
+    environment:
+      RABBITMQ_DEFAULT_USER: piggybank
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?required}
+      # Host networking uses the VM hostname; a fixed node name keeps the data directory stable.
+      RABBITMQ_NODENAME: rabbit@localhost
+      ERL_EPMD_ADDRESS: 127.0.0.1
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -kernel inet_dist_use_interface {127,0,0,1}
+    volumes: [/srv/piggybank/state/rabbitmq:/var/lib/rabbitmq, ./rabbitmq.conf:/etc/rabbitmq/conf.d/90-piggybank.conf:ro]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 60
     logging: *logs
   keycloak:
     image: quay.io/keycloak/keycloak:26.5.0@sha256:24896bcb632fa37445c8ca979886f5b2370651335b92ed72724369f8e5f56b4f

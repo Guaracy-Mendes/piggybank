@@ -7,8 +7,8 @@ source ./compose-tool.sh
 case "${1:-status}" in
   start)
     mountpoint -q "$base" || { echo 'Persistent disk is not mounted'; exit 1; }
-    compose up -d postgres nats
-    python3 wait.py http://127.0.0.1:18222/healthz
+    compose up -d postgres rabbitmq
+    wait_rabbitmq
     compose up -d keycloak
     python3 wait.py http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration
     compose up -d provider api worker web
@@ -27,8 +27,8 @@ case "${1:-status}" in
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     target="$base/backups/$stamp.tgz"
     compose stop
-    # Include PG, Keycloak, NATS, evidence, keys and fixture credentials at one stopped cut.
-    trap 'compose up -d postgres nats keycloak provider api worker web' EXIT
+    # Include PG, Keycloak, RabbitMQ, evidence, keys and fixture credentials at one stopped cut.
+    trap 'compose up -d postgres rabbitmq keycloak provider api worker web' EXIT
     sync
     tar --numeric-owner --acls --xattrs -czf "$target" -C "$base" state
     sha256sum "$target" > "$target.sha256"

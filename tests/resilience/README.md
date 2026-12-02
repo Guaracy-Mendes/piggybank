@@ -1,7 +1,7 @@
 # Resilience drills (WP-30)
 
 `tests/resilience/drills.py` starts its own disposable database and runs the API, worker and provider simulator as
-separate processes on ports 4180–4182, so each process can be killed on its own. NATS and Keycloak are paused and
+separate processes on ports 4180–4182, so each process can be killed on its own. RabbitMQ and Keycloak are paused and
 resumed through podman, and are always resumed in `finally`.
 
 ```sh
@@ -13,7 +13,7 @@ make test-resilience
 | --- | --- | --- |
 | D1 | Worker SIGKILL while Core keeps committing | Events wait in the outbox. After restart they publish and are projected exactly once. |
 | D2 | API SIGKILL during 20 concurrent payment commands | Every acknowledged command is still queryable. Same-key retries return the same payment. At most one intent exists per quote. |
-| D3 | NATS paused | Core commits stay durable and the outbox backlog drains after resume. |
+| D3 | RabbitMQ paused | Core commits stay durable and the outbox backlog drains after resume. |
 | D4 | Keycloak paused | The API stays live. Protected calls fail closed with the standard error envelope only. Sign-in recovers. |
 | D5 | Rail provider SIGKILL before an approved payment is submitted | The payment never reports SETTLED while the provider is down. After restart, recovery settles it once. |
 

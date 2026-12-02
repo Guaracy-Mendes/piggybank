@@ -1,7 +1,7 @@
 @startuml
 title UML sequence - durable event to one economic alert, owned data defect and safe message
 participant "Core" as Core
-participant "Relay / JetStream" as Relay
+participant "Relay / RabbitMQ" as Relay
 participant "Data consumer" as Data
 participant "Worker" as Worker
 participant "Controls monitoring" as Mon

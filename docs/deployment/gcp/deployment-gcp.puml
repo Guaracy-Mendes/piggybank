@@ -17,7 +17,7 @@ Deployment_Node(gcp,"GCP evaluation project","Dedicated IAM / budget") {
    Container(web,"Compiled React portals","NGINX","Loopback 4300 / 4301; channel filters")
    Container(api,"API / worker","Rust containers","Loopback 4180 / 4181; separate module DB roles")
    Container(provider,"Synthetic provider","Rust container","Loopback only; signed controls / rails / GL / cash / clearing files")
-   Container(deps,"PostgreSQL + Keycloak + NATS","Pinned containers","Loopback; owned schemas and durable transport")
+   Container(deps,"PostgreSQL + Keycloak + RabbitMQ","Pinned containers","Loopback; owned schemas and durable transport")
    ContainerDb(disk,"Protected encrypted Persistent Disk","/srv/piggybank","PG / broker / evidence / original keys; releases and backups")
   }
  }

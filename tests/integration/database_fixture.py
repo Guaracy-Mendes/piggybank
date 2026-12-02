@@ -14,7 +14,6 @@ class Database:
         self.object_root=ROOT/'.local'/('http_test_'+suffix)
         self.env['BANK_EVIDENCE_DIR']=str(self.object_root/'evidence')
         self.env['BANK_EVENT_NAMESPACE']='bank.http_test_'+suffix
-        self.env['BANK_EVENT_STREAM']='BANK_HTTP_TEST_'+suffix
         self.env['BANK_SEED_DATABASE']=self.name
         for module in ['platform','identity','core','controls','journeys','payments','finance','documents','data','simulator']:
             url=f'postgres://bank_{module}:synthetic-{module}-only@127.0.0.1:15432/{self.name}'

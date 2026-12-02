@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory(prefix='cloud-runtime-',dir=ROOT/'.local') as d
     app=bootstrap.load_env(directory/'state/runtime.env')
     try:
         ports=[]
-        for port in [4180,4181,4182,4300,4301,18280,18222]:
+        for port in [4180,4181,4182,4300,4301,18280,14673]:
             ports+=['-p',f'127.0.0.1:{port+20000}:{port+10000}']
         run('pod','create','--name',name,*ports,stdout=subprocess.DEVNULL)
         # The app stays on pod loopback. A test-only HTTP bridge represents the
@@ -211,12 +211,12 @@ with tempfile.TemporaryDirectory(prefix='cloud-runtime-',dir=ROOT/'.local') as d
         proxy=directory/'test-proxy.conf'
         proxy.write_text('events {}\nhttp {\n'+''.join(
             f'server {{ listen {port+10000}; location / {{ proxy_pass http://127.0.0.1:{port}; }} }}\n'
-            for port in [4180,4181,4182,4300,4301,18280,18222])+'}\n')
+            for port in [4180,4181,4182,4300,4301,18280,14673])+'}\n')
         run('run','-d','--pod',name,'--name',name+'-bridge','-v',str(proxy)+':/test-proxy.conf:ro',
             f'piggybank-web:{args.release}','nginx','-c','/test-proxy.conf','-g','daemon off;',stdout=subprocess.DEVNULL)
         run('volume','create',name+'-pg',stdout=subprocess.DEVNULL)
         run('volume','create',name+'-evidence',stdout=subprocess.DEVNULL)
-        run('volume','create',name+'-nats',stdout=subprocess.DEVNULL)
+        run('volume','create',name+'-rabbitmq',stdout=subprocess.DEVNULL)
         run('run','-d','--pod',name,'--name',name+'-pg',
             '-e','POSTGRES_USER=bank_admin','-e','POSTGRES_DB=piggybank',
             '-e','POSTGRES_PASSWORD='+control['POSTGRES_PASSWORD'],
@@ -231,14 +231,16 @@ with tempfile.TemporaryDirectory(prefix='cloud-runtime-',dir=ROOT/'.local') as d
         def compose(*command,data=None,capture=False):
             if command[:3]==('exec','-T','postgres'):
                 return run('exec','-i',name+'-pg',*command[3:],input=data,text=True,capture_output=capture)
-            if command==('run','--rm','-T','seed'):
+            if command==('--profile','tools','run','--rm','-T','seed'):
                 return run('run','--rm','-i','--pod',name,'--env-file',str(directory/'state/runtime.env'),f'piggybank-runtime:{args.release}','bank-seed',input=data,text=True,capture_output=capture)
             raise AssertionError(command)
         bootstrap.compose=compose
         bootstrap.database()
         run('run','--rm','--pod',name,'-e','MIGRATION_DATABASE_URL='+control['MIGRATION_DATABASE_URL'],f'piggybank-runtime:{args.release}','bank-migrate')
-        run('run','-d','--pod',name,'--name',name+'-nats','-v',name+'-nats:/data',
-            '-v',str(deployment/'nats.conf')+':/etc/nats/cloud.conf:ro',images['nats'],'-c','/etc/nats/cloud.conf',stdout=subprocess.DEVNULL)
+        run('run','-d','--pod',name,'--name',name+'-rabbitmq','--user','100:101','-v',name+'-rabbitmq:/var/lib/rabbitmq:U',
+            '-e','RABBITMQ_DEFAULT_USER=piggybank','-e','RABBITMQ_DEFAULT_PASS='+control['RABBITMQ_PASSWORD'],
+            '-e','RABBITMQ_NODENAME=rabbit@localhost','-e','ERL_EPMD_ADDRESS=127.0.0.1',
+            '-v',str(deployment/'rabbitmq.conf')+':/etc/rabbitmq/conf.d/90-piggybank.conf:ro',images['rabbitmq'],stdout=subprocess.DEVNULL)
         run('run','-d','--pod',name,'--name',name+'-keycloak',
             '-e','KC_DB=postgres','-e','KC_DB_URL=jdbc:postgresql://127.0.0.1:15432/keycloak',
             '-e','KC_DB_USERNAME=keycloak','-e','KC_DB_PASSWORD='+control['KEYCLOAK_DB_PASSWORD'],
@@ -270,10 +272,10 @@ with tempfile.TemporaryDirectory(prefix='cloud-runtime-',dir=ROOT/'.local') as d
         bootstrap.seed()
         print('Cloud image migration, randomized identity setup, approved fixture publication and repeated seed passed.')
     except BaseException:
-        for service in ['pg','keycloak','nats','provider','api','worker','web']:
+        for service in ['pg','keycloak','rabbitmq','provider','api','worker','web']:
             subprocess.run(['podman','logs','--tail','40',name+'-'+service],check=False)
         raise
     finally:
         subprocess.run(['podman','pod','rm','--force',name],check=False,stdout=subprocess.DEVNULL)
-        for suffix in ['pg','nats','evidence']:
+        for suffix in ['pg','rabbitmq','evidence']:
             subprocess.run(['podman','volume','rm','--force',name+'-'+suffix],check=False,stdout=subprocess.DEVNULL)

@@ -1,6 +1,6 @@
 # Local deployment runbook
 
-This runbook takes a Linux workstation from nothing to a running Piggybank stack: the API, the worker, the provider simulator, the customer and workforce portals, and their PostgreSQL, Keycloak and NATS dependencies. It also covers checks, daily operation, upgrades, tests, troubleshooting and teardown.
+This runbook takes a Linux workstation from nothing to a running Piggybank stack: the API, the worker, the provider simulator, the customer and workforce portals, and their PostgreSQL, Keycloak and RabbitMQ dependencies. It also covers checks, daily operation, upgrades, tests, troubleshooting and teardown.
 
 **This is not a production deployment.** Everything runs on `127.0.0.1` with synthetic data, synthetic TST money and fixture credentials published in this repository. The binaries refuse any profile other than `local`. Real providers, production hosting and launch qualification are separate work, tracked in [COMPLETION_STATUS.md](../implementation/COMPLETION_STATUS.md). For cloud packages see [docs/deployment](../deployment/README.md).
 
@@ -25,14 +25,14 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
    Containers (Compose project "piggybank"):
      127.0.0.1:15432  PostgreSQL 18.4   (databases: piggybank, keycloak)
      127.0.0.1:18280  Keycloak 26.5.0   (realms: customers, workforce, partners)
-     127.0.0.1:14222  NATS 2.12 JetStream, monitoring on 127.0.0.1:18222
+     127.0.0.1:14672  RabbitMQ 4.3 (AMQP), management API on 127.0.0.1:14673
 ```
 
 | Component | Port | Runs as | Notes |
 | --- | --- | --- | --- |
 | PostgreSQL | 15432 | container `piggybank-postgres-1`, volume `postgres-data` | Admin `dev_admin` / `synthetic-admin-only`. Migrator `bank_migrator` / `synthetic-local-only`. One login role per module: `bank_<module>` / `synthetic-<module>-only`. |
 | Keycloak | 18280 | container `piggybank-keycloak-1` | Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
-| NATS JetStream | 14222, 18222 | container `piggybank-nats-1`, volume `nats-data` | Event stream `BANK_EVENTS`, subjects `bank.events.*`. |
+| RabbitMQ | 14672, 14673 | container `piggybank-rabbitmq-1`, volume `rabbitmq-data` | Login `piggybank` / `synthetic-rabbitmq-only`. One topic exchange per producing module (`piggybank.<module>`, routing key = event type), one quorum queue per consumer, plus `piggybank.unrouted` and `piggybank.dead-letter`. See `contracts/asyncapi/piggybank.asyncapi.yaml`. |
 | bank-api | 4180 | host process `target/debug/bank-api` | Public API, BFF sessions, OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready`. |
 | bank-worker | 4181 | host process `target/debug/bank-worker` | Outbox relays, jobs, consumer and savings ticks, control polling. Health on 4181. |
 | provider-simulator | 4182 | host process `target/debug/provider-simulator` | Synthetic controls, rail, GL and liquidity providers. Refuses to bind anything other than loopback. |
@@ -55,13 +55,13 @@ Two rules apply throughout this runbook:
 | OS | Linux x86_64. The reference workstation runs Ubuntu. Scripts assume GNU userland and `/proc`. macOS and Windows are untested. |
 | CPU and memory | 4+ cores and 16 GB RAM is a workable minimum. The reference machine has 8 cores and 62 GB, and full Rust builds are CPU-heavy. |
 | Disk | At least 40 GB free. `target/` grows with every test build; 77 GB was observed on the reference workstation. `scripts/cargo.sh clean` reclaims it. |
-| Free ports | 4180, 4181, 4182, 4300, 4301, 14222, 15432, 18222, 18280, all on loopback. |
+| Free ports | 4180, 4181, 4182, 4300, 4301, 14672, 14673, 15432, 18280, all on loopback. |
 | Network | Needed for the first image pull, Rust crates, npm packages, Playwright Chromium and the PlantUML JAR. After that, everything runs offline. |
 
 Check the ports before you start. Empty output means they are free:
 
 ```sh
-ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4300|4301|14222|15432|18222|18280)\b'
+ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4300|4301|14672|14673|15432|18280)\b'
 ```
 
 ### 2.2 Tools
@@ -136,20 +136,20 @@ All six names should be listed. The mobile app has its own lockfile and is not i
 make dev-up
 ```
 
-This runs `scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml up -d`, installing the pinned `podman-compose` first if needed. The containers have fixed names (`piggybank-postgres-1`, `piggybank-keycloak-1`, `piggybank-nats-1`) and the volumes are `piggybank_postgres-data` and `piggybank_nats-data`. It then waits up to 120 seconds each for Keycloak's customers-realm discovery document and the NATS health endpoint.
+This runs `scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml up -d --no-recreate`, installing the pinned `podman-compose` first if needed. `--no-recreate` leaves running containers alone; after changing `compose.yaml`, run `make dev-down` first. The containers have fixed names (`piggybank-postgres-1`, `piggybank-keycloak-1`, `piggybank-rabbitmq-1`) and the volumes are `piggybank_postgres-data` and `piggybank_rabbitmq-data`. RabbitMQ runs as its own user (uid 100) with the volume chowned to it (`:U`). The script then waits up to 120 seconds each for Keycloak's customers-realm discovery document and RabbitMQ's management health check.
 
 - **On first start**, PostgreSQL runs `infra/compose/bootstrap.sql`. That creates `bank_migrator`, makes it owner of `piggybank`, creates the `keycloak` role and database, and revokes `CREATE` on `public`.
 - **On first start**, Keycloak imports `infra/identity/customers-realm.json` and `workforce-realm.json`, plus the `piggybank` login theme. The import only runs when a realm is missing, so later restarts keep existing users.
 - **Image pinning.** All images are pinned by digest; see `infra/versions.json`.
 
-Expected last line: `Persistent local PostgreSQL, Keycloak and JetStream are ready.`
+Expected last line: `Persistent local PostgreSQL, Keycloak and RabbitMQ are ready.`
 
 Check:
 
 ```sh
 python3 scripts/dev.py status        # three containers, all "Up"
 podman exec piggybank-postgres-1 pg_isready -U dev_admin -d piggybank
-curl -fsS http://127.0.0.1:18222/healthz && echo
+curl -fsS -u piggybank:synthetic-rabbitmq-only http://127.0.0.1:14673/api/health/checks/virtual-hosts && echo
 curl -fsS http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration | head -c 120; echo
 ```
 
@@ -284,14 +284,14 @@ Run these checks after every first deployment and every upgrade.
 
 ```sh
 curl -fsS http://127.0.0.1:4180/health/live;  echo   # {"status":"alive"...}
-curl -fsS http://127.0.0.1:4180/health/ready; echo   # {"status":"ready","dependencies":{"postgres":true,"jetstream":true,"oidc":true}...}
+curl -fsS http://127.0.0.1:4180/health/ready; echo   # {"status":"ready","dependencies":{"oidc":true,"postgres":true,"rabbitmq":true}...}
 curl -fsS http://127.0.0.1:4181/health/ready; echo   # worker, same shape
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4300   # 200
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4301   # 200
 curl -fsS http://127.0.0.1:4180/openapi.json | head -c 80; echo
 ```
 
-- **Readiness checks.** `/health/ready` checks PostgreSQL, JetStream and OIDC discovery in parallel, with a 1.5-second deadline. If any dependency is down it returns HTTP 503 with `"status":"degraded"` and the failed dependency set to `false`.
+- **Readiness checks.** `/health/ready` checks PostgreSQL, RabbitMQ (a real AMQP connection and channel) and OIDC discovery in parallel, with a 1.5-second deadline. If any dependency is down it returns HTTP 503 with `"status":"degraded"` and the failed dependency set to `false`.
 - **What readiness does not mean.** A ready response says the dependencies are reachable. It does not mean the system is financially or legally ready for anything real.
 
 **Automated smoke test.** `make dev-smoke` builds the workspace, starts the API, worker and simulator, and asserts liveness and readiness on 4180 and 4181. Expected output: `API and worker liveness/readiness passed with real local dependencies.` It needs the ports free, so stop Mode A or B first.
@@ -390,9 +390,9 @@ Starting after a reboot: `make dev-up`, then `make dev` or `python3 scripts/loca
 | --- | --- |
 | Apps in Mode A | Your terminal |
 | Apps in Mode B | `.local/cx-runtime.log`; follow it with `tail -f .local/cx-runtime.log` |
-| PostgreSQL, Keycloak, NATS | `podman logs --tail 200 piggybank-postgres-1`, and likewise for `piggybank-keycloak-1` and `piggybank-nats-1` |
+| PostgreSQL, Keycloak, RabbitMQ | `podman logs --tail 200 piggybank-postgres-1`, and likewise for `piggybank-keycloak-1` and `piggybank-rabbitmq-1` |
 | Keycloak user and admin events | Admin console → realm → Events |
-| JetStream state | `curl -s http://127.0.0.1:18222/jsz?streams=1` |
+| RabbitMQ queues | `curl -s -u piggybank:synthetic-rabbitmq-only http://127.0.0.1:14673/api/queues`, or open `http://127.0.0.1:14673` in a browser |
 | Private evidence objects | `.local/evidence/`, set by `BANK_EVIDENCE_DIR` |
 | CI evidence | `.local/ci/<UTC timestamp>/evidence.json` plus one log per step |
 
@@ -438,7 +438,7 @@ Follow the [mobile development runbook](mobile-development.md). It uses the same
 
 ## 7. Running tests against a local deployment
 
-Most suites create their own disposable PostgreSQL database and NATS stream on the shared containers, then remove them. They still bind the shared ports and share the server's connection budget, so:
+Most suites create their own disposable PostgreSQL database and RabbitMQ namespace (exchanges and queues prefixed `bank.http_test_…`) on the shared containers, then remove them. They still bind the shared ports and share the server's connection budget, so:
 
 1. Stop Mode A or Mode B first: `python3 scripts/local_cx.py stop`.
 2. Run HTTP and browser suites one at a time.
@@ -451,7 +451,7 @@ Most suites create their own disposable PostgreSQL database and NATS stream on t
 | `make test-integration` | Rust database suites (two threads) against disposable databases | No (creates `piggybank_test_*`) |
 | `make test-customer`, `test-staff`, `test-payments`, `test-consumer` | Playwright Chromium journeys | No (isolated fixture database) |
 | `make test-lifecycle`, `test-identity`, `test-events`, `test-ingress`, `test-security` | HTTP and process suites | No |
-| `make test-foundation` | Restarts the PostgreSQL container and pauses NATS to check degraded readiness and fresh issuer logins | Data is kept, but the shared containers restart and pause |
+| `make test-foundation` | Restarts the PostgreSQL container and pauses RabbitMQ to check degraded readiness and fresh issuer logins | Data is kept, but the shared containers restart and pause |
 | `make test-mobile-api`, `make test-mobile` | Native contract and Android emulator | No |
 | `python3 scripts/ci.py` | The whole gated pipeline, stopping at the first failure | No |
 | `python3 scripts/ci.py --apply-local --device` | Also migrates the persistent database, runs the port-bound suites and the Android journey (38 steps) | **Yes** (forward migration and seed only) |
@@ -483,8 +483,8 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | `BANK_<MODULE>_DATABASE_URL` | `postgres://bank_<module>:synthetic-<module>-only@127.0.0.1:15432/piggybank` | each module | Per-module role, for example `BANK_CORE_DATABASE_URL` |
 | `MIGRATION_DATABASE_URL` | `postgres://bank_migrator:synthetic-local-only@127.0.0.1:15432/piggybank` | bank-migrate | The only principal that can change the schema |
 | `BANK_DB_POOL_MAX` | `5` (1 to 32) | all | Connection pool ceiling per URL; pools are lazy |
-| `NATS_URL` | `nats://127.0.0.1:14222` | api, worker | JetStream |
-| `BANK_EVENT_STREAM` / `BANK_EVENT_NAMESPACE` | `BANK_EVENTS` / `bank.events` | api, worker | Stream and subject prefix |
+| `RABBITMQ_URL` | `amqp://piggybank:synthetic-rabbitmq-only@127.0.0.1:14672/%2f` | api, worker | Event broker (AMQP) |
+| `BANK_EVENT_NAMESPACE` | `piggybank` | api, worker | Prefix for RabbitMQ exchange and queue names |
 | `OIDC_ISSUER` | `http://127.0.0.1:18280/realms/customers` | health | Issuer probed by readiness |
 | `BANK_CUSTOMER_WEB_ORIGIN` / `BANK_WORKFORCE_WEB_ORIGIN` | `http://127.0.0.1:4300` / `:4301` (set by `make dev`) | api | Allowed browser origins (CSRF and origin checks) |
 | `BANK_CUSTOMER_WEB_PORT` / `BANK_WORKFORCE_WEB_PORT` | `4300` / `4301` | Vite | Portal ports |
@@ -549,7 +549,7 @@ tail -n 100 .local/cx-runtime.log
 
 ```sh
 python3 scripts/local_cx.py stop   # or Ctrl-C on make dev
-make dev-down                      # containers removed; postgres-data and nats-data volumes kept
+make dev-down                      # containers removed; postgres-data and rabbitmq-data volumes kept
 ```
 
 `make dev-up` brings back the same data, users and balances.
@@ -560,7 +560,7 @@ This permanently deletes every account, journal, receipt, Keycloak user change a
 
 ```sh
 python3 scripts/local_cx.py stop
-scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml down -v   # removes postgres-data and nats-data
+scripts/podman-compose.sh -p piggybank -f infra/compose/compose.yaml down -v   # removes postgres-data and rabbitmq-data
 podman volume ls | grep piggybank                                   # expect no output
 ```
 
