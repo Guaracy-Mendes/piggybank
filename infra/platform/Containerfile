@@ -1,0 +1,25 @@
+# Image for one library-tools platform service (ADR 0003), built with Podman from the submodule:
+#   podman build -f infra/platform/Containerfile --build-arg SERVICE=iam-service \
+#     -t localhost/piggybank-iam-service:local platform/library-tools/rust
+# Cache mounts keep the Cargo registry and target directory between builds, so a small change does not recompile
+# the whole workspace. Base images are pinned by digest; the toolchain matches the submodule's rust-toolchain.toml.
+FROM docker.io/library/rust:1.96.0-bookworm@sha256:5e2214abe154fe26e39f64488952e5c991eeed1d6d6da7cc8381ae83927f0cfc AS builder
+ARG SERVICE
+WORKDIR /workspace
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/workspace/target \
+    test -n "$SERVICE" \
+    && cargo build --locked --release -p "$SERVICE" \
+    && install -D "target/release/$SERVICE" "/out/service"
+
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+ARG SERVICE
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app app
+COPY --from=builder /out/service /usr/local/bin/service
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/service"]

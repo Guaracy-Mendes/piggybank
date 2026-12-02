@@ -95,6 +95,27 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   Codes never enter domain events. A new opt-in in library-tools (`metadata.sensitive`) makes the notification service store such messages with the body redacted; verified after a real registration journey (inbox body `[redacted: sensitive]`, no stored 6-digit code). The service has its own database `piggybank_notifications`. Without `BANK_NOTIFICATION_URL`, the 0079 direct path remains.
 - **Build and CI.** `make platform-build` builds both services with the submodule's pinned toolchain, and the gated pipeline adds platform build and test steps.
 
+**P3 OIDC via iam-service (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T042158Z` passed 40 of 40 steps.
+- **Public entry.** The library-tools `iam-service` is now the public OIDC/IAM entry on 127.0.0.1:18280, as container `piggybank-iam-1` built from the submodule with `infra/platform/Containerfile` (pinned bases, cache mounts, non-root). Keycloak moved behind it, on loopback 18290 for diagnostics, and stays the token engine, as planned.
+- **No client changes.** Issuer URLs, tokens and every client configuration are unchanged (`KC_HOSTNAME` is the iam-service address). bank-api, the native app, `scripts/identity.py` and the tests all reach sign-in, discovery, JWKS and administration through iam-service without modification.
+- **Opt-in exposure options added in library-tools** (defaults unchanged):
+  - password-login and tenant-management APIs can be switched off (both off here);
+  - the permissive CORS layer can be switched off (off; Keycloak answers CORS per client);
+  - `PROXY_ALLOWED_REALMS` (master, customers, workforce, partners; others get 404);
+  - `PROXY_BLOCK_PASSWORD_GRANT_REALMS` (the three application realms answer `unauthorized_client` at the proxy as well as in Keycloak; master stays usable by bootstrap tooling).
+- **Fixed while testing** (now covered by tests):
+  - the proxy followed Keycloak's redirects;
+  - it forwarded only the first `Set-Cookie` header, so re-login after logout failed with "Restart login cookie not found" in the customer browser journey;
+  - it ignored SIGTERM as a container's PID 1 (now a graceful shutdown).
+- **Verified through iam-service:**
+  - issuer and identity suite (PKCE, refresh and revocation, logout, signing-key rotation, action-bound step-up);
+  - security recovery;
+  - revocation timing (grant 0.23 s, customer 32.8 s, staff 31.9 s);
+  - native-app contract;
+  - customer and staff browser journeys;
+  - `make identity-setup`.
+- **Not changed yet.** The cloud VM package still runs Keycloak directly; it is updated in P7 with the other images.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

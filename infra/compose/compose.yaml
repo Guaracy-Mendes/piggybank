@@ -29,13 +29,52 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: local-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: synthetic-keycloak-admin-only
-    ports: ["127.0.0.1:18280:8080"]
+    # Keycloak is the token engine behind iam-service (ADR 0003, P3). The issuer URL stays the public
+    # iam-service address (KC_HOSTNAME); 18290 is a loopback-only diagnostic port.
+    ports: ["127.0.0.1:18290:8080"]
     volumes:
       - ../identity:/opt/keycloak/data/import:ro,Z
       - ../identity/themes/piggybank:/opt/keycloak/themes/piggybank:ro,Z
     depends_on:
       postgres:
         condition: service_healthy
+  iam:
+    # library-tools iam-service: the public OIDC/IAM entry (issuers customers, workforce, partners and the master
+    # administration realm). It proxies Keycloak with redirects returned to the browser, refuses the password grant
+    # on the three application realms, and keeps its own password-login and tenant-management APIs off.
+    container_name: piggybank-iam-1
+    image: localhost/piggybank-iam-service:local
+    build:
+      context: ../../platform/library-tools/rust
+      dockerfile: ../../../infra/platform/Containerfile
+      args:
+        SERVICE: iam-service
+    environment:
+      APP_ENV: local
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "9191"
+      DATABASE_URL: postgres://iam_service:synthetic-iam-only@postgres:5432/piggybank_iam
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_PUBLIC_URL: http://127.0.0.1:18280
+      KEYCLOAK_REALM: customers
+      # The password-grant and tenant APIs these secrets serve are disabled below; synthetic placeholders.
+      KEYCLOAK_AUTOMATION_CLIENT_SECRET: unused-password-api-disabled
+      KEYCLOAK_LOGIN_CLIENT_SECRET: unused-password-api-disabled
+      NOTIFICATION_INTERNAL_TOKEN: unused-password-api-disabled
+      PASSWORD_LOGIN_ENABLED: "false"
+      MANAGEMENT_API_ENABLED: "false"
+      CORS_ENABLED: "false"
+      PROXY_ALLOWED_REALMS: master,customers,workforce,partners
+      PROXY_BLOCK_PASSWORD_GRANT_REALMS: customers,workforce,partners
+      DEFAULT_LOCALE: pt-BR
+      RUST_LOG: iam_service=warn
+    ports: ["127.0.0.1:18280:9191"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    restart: on-failure
   rabbitmq:
     container_name: piggybank-rabbitmq-1
     # Fixed hostname: RabbitMQ keys its data directory on the node name, so recreation keeps queued events.

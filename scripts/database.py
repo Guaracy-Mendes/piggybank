@@ -19,8 +19,17 @@ statements.append("""DO $$ BEGIN
     CREATE ROLE notification_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'synthetic-notification-only';
   END IF;
 END $$;""")
+# P3: iam-service owns its own database and login role too.
+statements.append("""DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='iam_service') THEN
+    CREATE ROLE iam_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'synthetic-iam-only';
+  END IF;
+END $$;""")
 psql("piggybank","\n".join(statements))
 exists=subprocess.run(["podman","exec","piggybank-postgres-1","psql","-U","dev_admin","-d","postgres","-At","-c","SELECT 1 FROM pg_database WHERE datname='piggybank_notifications'"],capture_output=True,text=True,check=True).stdout.strip()
 if exists!="1":
     psql("postgres","CREATE DATABASE piggybank_notifications OWNER notification_service;")
-print("Synthetic module runtime roles and the notification service database provisioned; no schema ownership granted.")
+exists=subprocess.run(["podman","exec","piggybank-postgres-1","psql","-U","dev_admin","-d","postgres","-At","-c","SELECT 1 FROM pg_database WHERE datname='piggybank_iam'"],capture_output=True,text=True,check=True).stdout.strip()
+if exists!="1":
+    psql("postgres","CREATE DATABASE piggybank_iam OWNER iam_service;")
+print("Synthetic module runtime roles and the notification and IAM service databases provisioned; no schema ownership granted.")

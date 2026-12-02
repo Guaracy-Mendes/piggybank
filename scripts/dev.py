@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -37,7 +38,14 @@ def main() -> None:
     if args.action == "up":
         # --no-recreate: podman-compose would otherwise recreate running containers on every `up`.
         # After changing compose.yaml, run `make dev-down` first so the changed services are recreated.
-        subprocess.run(COMPOSE + ["up", "-d", "--no-recreate"], cwd=ROOT, check=True)
+        subprocess.run(COMPOSE + ["up", "-d", "--no-recreate", "postgres", "rabbitmq", "keycloak"], cwd=ROOT, check=True)
+        # iam-service needs its own database and role before it starts (P3).
+        for _ in range(60):
+            if subprocess.run(["podman", "exec", "piggybank-postgres-1", "pg_isready", "-U", "dev_admin", "-d", "piggybank"], capture_output=True).returncode == 0:
+                break
+            time.sleep(1)
+        subprocess.run([sys.executable, str(ROOT / "scripts/database.py")], cwd=ROOT, check=True)
+        subprocess.run(COMPOSE + ["up", "-d", "--no-recreate", "iam"], cwd=ROOT, check=True)
         wait_url("http://127.0.0.1:18280/realms/customers/.well-known/openid-configuration")
         # Synthetic local management credentials (loopback only); the health check needs an authenticated user.
         auth = "Basic " + base64.b64encode(b"piggybank:synthetic-rabbitmq-only").decode()

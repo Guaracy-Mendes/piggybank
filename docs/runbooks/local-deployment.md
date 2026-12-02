@@ -27,14 +27,16 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
                                                                  ▼
    Containers (Compose project "piggybank"):
      127.0.0.1:15432  PostgreSQL 18.4   (databases: piggybank, keycloak)
-     127.0.0.1:18280  Keycloak 26.5.0   (realms: customers, workforce, partners)
+     127.0.0.1:18280  iam-service       (public OIDC/IAM entry; proxies Keycloak)
+     127.0.0.1:18290  Keycloak 26.5.0   (token engine behind iam-service; realms customers, workforce, partners)
      127.0.0.1:14672  RabbitMQ 4.3 (AMQP), management API on 127.0.0.1:14673
 ```
 
 | Component | Port | Runs as | Notes |
 | --- | --- | --- | --- |
 | PostgreSQL | 15432 | container `piggybank-postgres-1`, volume `postgres-data` | Admin `dev_admin` / `synthetic-admin-only`. Migrator `bank_migrator` / `synthetic-local-only`. One login role per module: `bank_<module>` / `synthetic-<module>-only`. |
-| Keycloak | 18280 | container `piggybank-keycloak-1` | Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
+| iam-service | 18280 | container `piggybank-iam-1`, image `localhost/piggybank-iam-service:local` (`make platform-images`) | The public OIDC/IAM entry (ADR 0003). Serves the customers, workforce and partners issuers and the master administration realm by proxying Keycloak, with redirects returned to the browser. Refuses the password grant on the three application realms and 404s any other realm; its own password-login and tenant APIs are off. Own database `piggybank_iam` (role `iam_service`). Health at `/health`. |
+| Keycloak | 18290 (diagnostic) | container `piggybank-keycloak-1` | Token engine behind iam-service; the issuer stays `http://127.0.0.1:18280/realms/<realm>`. Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
 | RabbitMQ | 14672, 14673 | container `piggybank-rabbitmq-1`, volume `rabbitmq-data` | Login `piggybank` / `synthetic-rabbitmq-only`. One topic exchange per producing module (`piggybank.<module>`, routing key = event type), one quorum queue per consumer, plus `piggybank.unrouted` and `piggybank.dead-letter`. See `contracts/asyncapi/piggybank.asyncapi.yaml`. |
 | gateway-service | 4180 | host process `platform/library-tools/rust/target/debug/gateway-service` | The only public API entry (ADR 0003). Routes every path to bank-api; its own health is at `/gateway/health` and `/gateway/ready`. Routes come from `infra/gateway/routes.yaml`. |
 | bank-api | 4190 (internal) | host process `target/debug/bank-api` | API and BFF sessions behind the gateway; OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready` (reachable through the gateway on 4180). |
@@ -60,13 +62,13 @@ Two rules apply throughout this runbook:
 | OS | Linux x86_64. The reference workstation runs Ubuntu. Scripts assume GNU userland and `/proc`. macOS and Windows are untested. |
 | CPU and memory | 4+ cores and 16 GB RAM is a workable minimum. The reference machine has 8 cores and 62 GB, and full Rust builds are CPU-heavy. |
 | Disk | At least 40 GB free. `target/` grows with every test build; 77 GB was observed on the reference workstation. `scripts/cargo.sh clean` reclaims it. |
-| Free ports | 4180, 4181, 4182, 4183, 4190, 4300, 4301, 14672, 14673, 15432, 18280, all on loopback. |
+| Free ports | 4180, 4181, 4182, 4183, 4190, 4300, 4301, 14672, 14673, 15432, 18280, 18290, all on loopback. |
 | Network | Needed for the first image pull, Rust crates, npm packages, Playwright Chromium and the PlantUML JAR. After that, everything runs offline. |
 
 Check the ports before you start. Empty output means they are free:
 
 ```sh
-ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4183|4190|4300|4301|14672|14673|15432|18280)\b'
+ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4183|4190|4300|4301|14672|14673|15432|18280|18290)\b'
 ```
 
 ### 2.2 Tools

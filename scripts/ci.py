@@ -36,7 +36,7 @@ STAGES = [
         ("api-binary", ["scripts/cargo.sh", "test", "--locked", "-p", "bank-api", "--bin", "bank-api"]),
         ("build", ["scripts/cargo.sh", "build", "--workspace", "--locked"]),
         ("platform-build", ["make", "platform-build"]),
-        ("platform-tests", ["scripts/platform.sh", "test", "--locked", "-p", "gateway-service", "-p", "notification-service"]),
+        ("platform-tests", ["scripts/platform.sh", "test", "--locked", "-p", "gateway-service", "-p", "notification-service", "-p", "iam-service"]),
     ]),
     ("isolated-runtime", [
         ("config-failure", ["python3", "tests/integration/deployment/config_failure.py"]),

@@ -163,10 +163,15 @@ test-revocation:
 	scripts/cargo.sh build --workspace --locked
 	python3 tests/acceptance/security/revocation_timing.py
 
-.PHONY: platform-build
+.PHONY: platform-build platform-images
 # library-tools platform services (submodule), built with their own pinned toolchain and lockfile.
 platform-build:
-	scripts/platform.sh build --locked -p gateway-service -p notification-service
+	scripts/platform.sh build --locked -p gateway-service -p notification-service -p iam-service
+
+# Container images for platform services that run in the Compose stack (iam-service). Rebuild after changing the
+# submodule, then recreate the container: podman rm -f piggybank-iam-1 && make dev-up
+platform-images:
+	podman build -f infra/platform/Containerfile --build-arg SERVICE=iam-service -t localhost/piggybank-iam-service:local platform/library-tools/rust
 
 .PHONY: migrations-check migrations-lock test-deployment ci
 migrations-check:
