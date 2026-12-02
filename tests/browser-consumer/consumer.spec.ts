@@ -2462,3 +2462,57 @@ test("spending trend: six months with month and category drilldown, a table view
   await alice.context.close();
   await bob.context.close();
 });
+
+test("server-side rendering: the BFF serves server-rendered first HTML without tokens, and the SPA hydrates cleanly", async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  // Signed out: the welcome page is rendered on the server, in the requested locale.
+  const anonymous = await request.get(customer + "/", {
+    headers: { accept: "text/html", "accept-language": "es-MX,es;q=0.9" },
+  });
+  expect(anonymous.status()).toBe(200);
+  const welcome = await anonymous.text();
+  expect(welcome).toContain('<div id="root" data-ssr="1">');
+  expect(welcome).toContain('<html lang="es-MX"');
+  expect(welcome).toContain("Growing with you.");
+  expect(welcome).toContain('window.__PB_SSR__={"identity":null}');
+  // Sign-in works before hydration: a plain GET form to the BFF's login.
+  expect(welcome).toMatch(/<form[^>]*action="\/auth\/customer\/login"/);
+  const staffWelcome = await (
+    await request.get(staff + "/", { headers: { accept: "text/html" } })
+  ).text();
+  expect(staffWelcome).toContain('<div id="root" data-ssr="1">');
+  expect(staffWelcome).toContain("Accountable actions.");
+  expect(staffWelcome).toContain('<html lang="pt-BR"');
+  // Signed in: the BFF resolves the session; the renderer gets only the identity, never tokens.
+  const alice = await login(browser, "alice");
+  const signedIn = await (
+    await alice.page.request.get(customer + "/", {
+      headers: { accept: "text/html" },
+    })
+  ).text();
+  expect(signedIn).toContain('data-testid="signed-in-shell"');
+  expect(signedIn).toMatch(/window\.__PB_SSR__=\{"identity":\{"actor":/);
+  expect(signedIn).toContain('"trust":"CUSTOMER"');
+  for (const secret of ["access_token", "refresh_token", "id_token", "eyJ"])
+    expect(signedIn).not.toContain(secret);
+  // The browser hydrates the server markup and the routed workspace takes over, with no hydration mismatch.
+  const problems: string[] = [];
+  alice.page.on("console", (m) => {
+    if (m.type() === "error" && /hydrat/i.test(m.text()))
+      problems.push(m.text());
+  });
+  alice.page.on("pageerror", (e) => problems.push(e.message));
+  await alice.page.goto(customer + "/#/home");
+  await expect(
+    alice.page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await expect(alice.page.getByTestId("signed-in-shell")).toHaveCount(0);
+  expect(problems).toEqual([]);
+  expect(
+    await alice.page.evaluate(() => Boolean(window.__PB_SSR__?.identity)),
+  ).toBe(true);
+  await alice.context.close();
+});

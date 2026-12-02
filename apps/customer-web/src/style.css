@@ -1625,3 +1625,8 @@
     font-size: 23px;
   }
 }
+
+/* A form that only wraps one action button for no-JavaScript navigation; it adds no box of its own. */
+.inline-action {
+  display: contents;
+}

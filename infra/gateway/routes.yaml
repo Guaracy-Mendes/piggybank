@@ -1,11 +1,128 @@
-# Gateway routes (strangler fig, ADR 0003): every public path goes to the monolith (bank-api) until a service is
-# extracted, which then gets a more specific route here. {{API_UPSTREAM}} is filled in by scripts/gateway.py.
-# - authentication NONE: bank-api's BFF verifies cookie sessions and bearer tokens itself.
-# - no retries: a non-idempotent request must never be sent twice; idempotent retries stay with clients' keys.
-# - circuit.countServerErrors false: bank-api's 503 (degraded readiness, quota store unavailable) is an answer,
-#   not an outage; connection failures and timeouts still open the circuit.
+# Gateway routes (strangler fig, ADR 0003). Placeholders are filled in by scripts/gateway.py.
+# - /ssr/<channel> is the portal's server-rendered first document, produced by that channel's BFF and SSR renderer.
+# - Browser channels go to their backend-for-frontend (P4): it owns the session cookie, CSRF checks and the sealed
+#   tokens, and calls bank-api with a bearer token. /api/v1/staff and /api/v1/providers are more specific than /api/v1.
+# - Everything else (service sign-in, partner and network channels, signed provider callbacks, customer-issued scoped
+#   read tokens at /api/v1/consumer/integrations, health, OpenAPI) goes straight to bank-api.
+# - authentication NONE: the BFFs and bank-api verify sessions and tokens themselves.
+# - no retries: a non-idempotent request must never be sent twice.
+# - circuit.countServerErrors false: a deliberate 503 (degraded readiness, quota store unavailable) is an answer, not
+#   an outage; connection failures and timeouts still open the circuit.
 # - a client-supplied X-Forwarded-For is dropped; the gateway sets its own.
+# Every field is written out per route: the gateway's YAML parser does not support merge keys.
 routes:
+  - id: customer-document
+    pathPrefix: /ssr/customer
+    upstream: "{{CUSTOMER_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: [GET]
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: workforce-document
+    pathPrefix: /ssr/workforce
+    upstream: "{{WORKFORCE_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: [GET]
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: customer-auth
+    pathPrefix: /auth/customer
+    upstream: "{{CUSTOMER_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: workforce-auth
+    pathPrefix: /auth/workforce
+    upstream: "{{WORKFORCE_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: workforce-api
+    pathPrefix: /api/v1/staff
+    upstream: "{{WORKFORCE_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: consumer-integrations
+    pathPrefix: /api/v1/consumer/integrations
+    upstream: "{{API_UPSTREAM}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: provider-callbacks
+    pathPrefix: /api/v1/providers
+    upstream: "{{API_UPSTREAM}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
+  - id: customer-api
+    pathPrefix: /api/v1
+    upstream: "{{CUSTOMER_BFF}}"
+    stripPrefix: false
+    upstreamPathPrefix: ""
+    allowedMethods: []
+    authentication: NONE
+    requireTenant: false
+    cache: { enabled: false }
+    retry: { methods: [] }
+    circuit: { countServerErrors: false }
+    requestHeaders: {}
+    responseHeaders: {}
+    removeRequestHeaders: [x-forwarded-for]
   - id: bank-api
     pathPrefix: /
     upstream: "{{API_UPSTREAM}}"

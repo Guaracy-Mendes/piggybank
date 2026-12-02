@@ -18,3 +18,4 @@ test-results/
 infra/cloud/*/backend.hcl
 infra/cloud/*/terraform.tfvars
 /mock/
+**/dist-ssr/

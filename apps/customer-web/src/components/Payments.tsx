@@ -96,6 +96,9 @@ export function PaymentsView({
   const referenceInput = useRef<HTMLInputElement>(null);
   const [codeInfo, setCodeInfo] = useState("");
   const [savedQuote, setSavedQuote] = useState<Schema["PaymentQuote"]>();
+  // A failed load and an action error are separate: a background load finishing must never wipe the message from
+  // something the customer just did (for example an invalid payment code).
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     try {
       const [p, b] = await Promise.all([
@@ -104,9 +107,9 @@ export function PaymentsView({
       ]);
       setPayments(p);
       setBeneficiaries(b);
-      setError("");
+      setLoadError("");
     } catch (e) {
-      setError(message(e));
+      setLoadError(message(e));
     }
   }, [client]);
   useEffect(() => {
@@ -135,6 +138,7 @@ export function PaymentsView({
         title="Move money, with a clear view."
         description="Review the recipient, exact fee and total before you approve a TST payment."
       />
+      {loadError && <Alert>{loadError}</Alert>}
       {error && <Alert>{error}</Alert>}
       {notice && (
         <p className="notice" role="status">

@@ -6,6 +6,7 @@ import {
   Icon,
   message,
   short,
+  useHydrated,
   useSession,
   value,
 } from "@piggybank/web-core";
@@ -42,6 +43,7 @@ import { DocumentsPage } from "./consumer/Documents";
 
 export function Root() {
   const session = useSession();
+  const hydrated = useHydrated();
   useEffect(() => {
     if (session.identity) {
       const saved = sessionStorage.getItem("pb:return");
@@ -70,12 +72,25 @@ export function Root() {
         <button onClick={() => void session.refresh()}>Try again</button>
       </div>
     );
+  // Server-rendered pages (P4) show the route-independent signed-in shell until hydration completes; the routed
+  // workspace (hash routes and data) mounts right after, so server markup and the first client render match.
+  if (session.identity && !hydrated) return <SignedInShell />;
   return session.identity ? (
     <Bank
       key={session.identity.actor.issuer + session.identity.actor.subject}
     />
   ) : (
     <Welcome />
+  );
+}
+
+export function SignedInShell() {
+  return (
+    <div className="center" data-testid="signed-in-shell">
+      <Wordmark />
+      <p>Your secure session is open.</p>
+      <Busy label="Loading your workspace…" />
+    </div>
   );
 }
 

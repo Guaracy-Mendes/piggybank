@@ -242,7 +242,8 @@ impl Finance {
         ensure!(!key.is_nil(), "Report request identity required");
         let request_digest = fingerprint(&range)?;
         if let Some(row)=sqlx::query("SELECT id,request_digest FROM finance.reports WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4").bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).fetch_optional(&self.pool).await? {
-            ensure!(row.get::<String,_>("request_digest")==request_digest,ReportKeyConflict);return self.report_detail(actor,row.get("id")).await;
+            // A replay can arrive between the original's commit and its case linking; linking is idempotent.
+            ensure!(row.get::<String,_>("request_digest")==request_digest,ReportKeyConflict);self.recover_report_cases().await?;return self.report_detail(actor,row.get("id")).await;
         }
         let core = self.core.snapshot(range).await?;
         let ids = core
@@ -376,7 +377,7 @@ impl Finance {
             .await?;
         self.authorize_staff(actor, true).await?;
         if let Some(row)=sqlx::query("SELECT id,request_digest FROM finance.reports WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4").bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).fetch_optional(&mut *tx).await? {
-            ensure!(row.get::<String,_>("request_digest")==request_digest,ReportKeyConflict);let id=row.get("id");tx.commit().await?;return self.report_detail(actor,id).await;
+            ensure!(row.get::<String,_>("request_digest")==request_digest,ReportKeyConflict);let id=row.get("id");tx.commit().await?;self.recover_report_cases().await?;return self.report_detail(actor,id).await;
         }
         sqlx::query("INSERT INTO finance.reports(id,issuer,subject,client_id,request_key,request_digest,document,digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8)").bind(summary.id).bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).bind(request_digest).bind(serde_json::to_value(&summary)?).bind(fingerprint(&summary)?).execute(&mut *tx).await?;
         for (item, packet) in items.iter().zip(packets) {

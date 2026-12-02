@@ -397,6 +397,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bank-bff"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bank-controls",
+ "bank-identity",
+ "bank-platform",
+ "bank-service-kit",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "bank-controls"
 version = "0.1.0"
 dependencies = [

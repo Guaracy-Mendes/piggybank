@@ -202,6 +202,28 @@ impl IdentityService {
         trust: Trust,
         mutating: bool,
     ) -> Result<Identity, StatusCode> {
+        self.resolve(headers, trust, mutating)
+            .await
+            .map(|(identity, _)| identity)
+    }
+    /// BFF (ADR 0003, P4): the same checks as `authenticate` (origin, session cookie, CSRF and origin for mutations,
+    /// token refresh), returning the bearer token to forward to the API. A request that already carries a bearer token
+    /// (the native app) is verified and forwarded with that token; a browser session yields its current sealed access
+    /// token, refreshed if it expired. The token never leaves the server side.
+    pub async fn session_bearer(
+        &self,
+        headers: &HeaderMap,
+        trust: Trust,
+        mutating: bool,
+    ) -> Result<(Identity, String), StatusCode> {
+        self.resolve(headers, trust, mutating).await
+    }
+    async fn resolve(
+        &self,
+        headers: &HeaderMap,
+        trust: Trust,
+        mutating: bool,
+    ) -> Result<(Identity, String), StatusCode> {
         if let Some(origin) = headers.get(header::ORIGIN).and_then(|s| s.to_str().ok()) {
             let web_origin = std::env::var(format!(
                 "BANK_{}_WEB_ORIGIN",
@@ -218,7 +240,11 @@ impl IdentityService {
                 .ok()
                 .and_then(|s| s.strip_prefix("Bearer "))
                 .ok_or(StatusCode::UNAUTHORIZED)?;
-            return self.verifier.verify(token, trust).await;
+            return self
+                .verifier
+                .verify(token, trust)
+                .await
+                .map(|identity| (identity, token.to_owned()));
         }
         if trust == Trust::Service {
             return Err(StatusCode::UNAUTHORIZED);
@@ -266,7 +292,7 @@ impl IdentityService {
                 {
                     return Err(StatusCode::UNAUTHORIZED);
                 }
-                Ok(identity)
+                Ok((identity, access))
             }
             Err(StatusCode::UNAUTHORIZED) => self.refresh(&id_hash, trust, &row).await,
             Err(error) => Err(error),
@@ -277,7 +303,7 @@ impl IdentityService {
         id_hash: &str,
         trust: Trust,
         row: &sqlx::postgres::PgRow,
-    ) -> Result<Identity, StatusCode> {
+    ) -> Result<(Identity, String), StatusCode> {
         let lease = uuid::Uuid::new_v4();
         let claimed=sqlx::query("UPDATE identity.sessions SET refresh_lease=$2,refresh_until=now()+interval '10 seconds' WHERE id_hash=$1 AND (refresh_until IS NULL OR refresh_until<now()) RETURNING id_hash")
             .bind(id_hash).bind(lease).fetch_optional(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
@@ -317,7 +343,7 @@ impl IdentityService {
             let updated=sqlx::query("UPDATE identity.sessions SET access_token=$3,refresh_token=$4,refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2")
                 .bind(id_hash).bind(lease).bind(ring.seal(&tokens.access_token,&format!("{id_hash}:access"))).bind(ring.seal(&tokens.refresh_token.unwrap_or(refresh),&format!("{id_hash}:refresh"))).execute(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
             if updated.rows_affected()!=1 {return Err(StatusCode::UNAUTHORIZED);}
-            Ok(identity)
+            Ok((identity,tokens.access_token))
         }.await;
         if result.is_err() {
             if matches!(result, Err(StatusCode::UNAUTHORIZED)) {

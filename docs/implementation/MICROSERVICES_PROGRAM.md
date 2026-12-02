@@ -116,6 +116,32 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   - `make identity-setup`.
 - **Not changed yet.** The cloud VM package still runs Keycloak directly; it is updated in P7 with the other images.
 
+**P4 BFF + SSR (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T074743Z` passed 40 of 40 steps. The six earlier runs each exposed one problem, all fixed below except the sixth: an Android emulator timeout waiting for a balance on screen, which passed when rerun alone and in the final run (recorded as emulator timing, not a defect).
+- **BFFs.** `apps/bank-bff` runs as `customer-bff` (4191) and `workforce-bff` (4192). Each owns its channel's sign-in endpoints and server-side session (from the identity crate) and forwards its own API paths to bank-api:
+  - customer: `/api/v1/...` except staff and provider callbacks;
+  - workforce: `/api/v1/staff/...`.
+
+  It forwards with the session's current access token as a bearer token, via a new `IdentityService::session_bearer` that shares `authenticate`'s origin, CSRF and refresh logic. Cookies, CSRF tokens and origins never reach the API; tokens never reach the browser; the API never sets cookies through it. The native app's bearer requests pass through the customer BFF. The gateway routes `/auth/<channel>`, `/ssr/<channel>`, `/api/v1/staff` and `/api/v1` to the BFFs, and everything else (service sign-in, partner and network channels, provider callbacks, health, OpenAPI) straight to bank-api. `make dev-smoke` asserts the routing through each response's `x-bff` marker.
+- **SSR.** Each portal has `src/entry-server.tsx`, and the Node renderer (`apps/ssr-renderer`, 4310/4311) renders it from `{ session: { identity }, locale }` posted by its BFF, never tokens or cookies:
+  - signed-out pages are fully server-rendered;
+  - signed-in pages get a route-independent shell, because hash routes never reach a server;
+  - the embedded session (`window.__PB_SSR__`, escaped for inline script) starts `SessionProvider` without a second `/me` request;
+  - `hydrateRoot` takes over, and `useHydrated()` mounts the routed workspace right after hydration, so server markup and the first client render always match.
+
+  The portal Vite servers fetch `/` from the BFF and fall back to the client-rendered page on any failure. `make web-build` also builds `dist-ssr`, which the renderer's build mode serves with hashed assets.
+- **Tests.** A new browser test checks:
+  - server-rendered signed-out pages for both portals, with `lang` from `Accept-Language`;
+  - a signed-in shell with the identity and no token of any kind;
+  - hydration with no mismatch or page errors.
+
+  BFF unit tests cover path ownership and header stripping. The customer, staff, native-app and security suites pass through the BFFs.
+- **Not changed yet.** bank-api still serves `/auth/*` for suites that start it directly; those routes leave it when the suites move to the BFFs.
+- **Gaps found by the full consumer suite.** The browser step-up start (`/auth/<channel>/step-up/{challenge}`) lived in bank-api, not the identity router, so the BFF now serves it, with read access to controls for the pending challenge. Customer-issued scoped read tokens (`/api/v1/consumer/integrations`) are not issuer tokens, so the gateway sends them straight to bank-api. The consumer suite then passed 23 of 23.
+- **API first in the BFF.** The payments suite expected 405 for an undeclared method, which bank-api's router returns before authentication, but the BFF answered 403 from its CSRF check. The BFF now embeds the implemented OpenAPI contract at build time and answers 404 for unknown paths and 405 for undeclared methods before any session work, so the contract decides and the BFF cannot drift from the API build.
+- **Payments screen race fixed.** With server rendering the session is known at once, which changed timing enough to expose a race in the customer payments screen: its background load cleared every error when it finished, so a message the customer had just triggered (an invalid payment code) could vanish. Load errors and action errors are now separate; the QR payment-code journey passed 3 of 3 repeated runs afterwards.
+- **Sign-in before hydration.** The customer journey clicked "Sign in" on the server-rendered welcome page before the scripts had loaded, so the click was lost. The welcome page's Sign in and Create account are now plain GET forms to the BFF, which work without JavaScript, and their submit handlers still remember the return route once hydrated. The customer journey passed 3 of 3 repeated runs, and the SSR test asserts the form is in the server HTML.
+- **Finance race fixed.** The first P4 run failed one finance integration test about one run in three: a replayed report request (same idempotency key, arriving between the original's commit and its case linking) returned issues without case links. Both replay paths now run the idempotent case linking first. The test passed 6 of 6 repeated runs afterwards.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

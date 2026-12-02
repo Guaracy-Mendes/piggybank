@@ -19,7 +19,10 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
  Browser ──► 127.0.0.1:4301  staff-web    (Vite) ──┤  proxies /api/v1/staff, /auth/workforce
                                                    ▼
                               127.0.0.1:4180  gateway-service (public entry)
-                                                   ▼
+                                       ▼ /auth/customer, /api/v1, /ssr/customer      ▼ /auth/workforce, /api/v1/staff, /ssr/workforce
+                              127.0.0.1:4191  customer-bff ──► 4310 customer SSR renderer (Node)
+                              127.0.0.1:4192  workforce-bff ─► 4311 workforce SSR renderer (Node)
+                                                   ▼ bearer token
                               127.0.0.1:4190  bank-api ──────────┐
                               127.0.0.1:4181  bank-worker ───────┤
                               127.0.0.1:4182  provider-simulator ┤  (also the simulated email provider)
@@ -39,7 +42,9 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
 | Keycloak | 18290 (diagnostic) | container `piggybank-keycloak-1` | Token engine behind iam-service; the issuer stays `http://127.0.0.1:18280/realms/<realm>`. Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
 | RabbitMQ | 14672, 14673 | container `piggybank-rabbitmq-1`, volume `rabbitmq-data` | Login `piggybank` / `synthetic-rabbitmq-only`. One topic exchange per producing module (`piggybank.<module>`, routing key = event type), one quorum queue per consumer, plus `piggybank.unrouted` and `piggybank.dead-letter`. See `contracts/asyncapi/piggybank.asyncapi.yaml`. |
 | gateway-service | 4180 | host process `platform/library-tools/rust/target/debug/gateway-service` | The only public API entry (ADR 0003). Routes every path to bank-api; its own health is at `/gateway/health` and `/gateway/ready`. Routes come from `infra/gateway/routes.yaml`. |
-| bank-api | 4190 (internal) | host process `target/debug/bank-api` | API and BFF sessions behind the gateway; OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready` (reachable through the gateway on 4180). |
+| customer-bff, workforce-bff | 4191, 4192 | host processes `target/debug/bank-bff` (`BANK_BFF_TRUST=customer` or `workforce`) | Backend-for-frontend per browser channel (ADR 0003, P4). Owns that channel's sign-in endpoints and server-side session (HttpOnly cookie, CSRF and origin checks, sealed tokens), forwards API calls to bank-api with a bearer token, and serves the server-rendered first document at `/ssr/<channel>`. The native app's bearer requests pass through the customer BFF unchanged. Every response carries `x-bff: <channel>`; health at `/bff/health/live` and `/bff/health/ready`. |
+| customer and workforce SSR renderers | 4310, 4311 | Node, `apps/ssr-renderer/server.mjs` (`SSR_PORTAL`) | Render each portal's React app on the server from the identity the BFF supplies (never tokens or cookies). The portal's Vite dev server asks the BFF for `/` and falls back to the client-rendered page if anything fails. The browser hydrates the markup; the routed workspace mounts right after. |
+| bank-api | 4190 (internal) | host process `target/debug/bank-api` | API behind the gateway and BFFs (bearer tokens); also serves service sign-in, partner and network channels and provider callbacks directly. OpenAPI at `/openapi.json`, health at `/health/live` and `/health/ready` (reachable through the gateway on 4180). |
 | bank-worker | 4181 | host process `target/debug/bank-worker` | Outbox relays, jobs, consumer and savings ticks, control polling. Health on 4181. |
 | provider-simulator | 4182 | host process `target/debug/provider-simulator` | Synthetic controls, rail, GL and liquidity providers, and the simulated email provider (`/notifications/email`). Refuses to bind anything other than loopback. |
 | notification-service | 4183 | host process `platform/library-tools/rust/target/debug/notification-service` | Delivers one-time contact codes through RabbitMQ to the simulated email provider. Own database `piggybank_notifications` (role `notification_service`). Stores sensitive messages with the body redacted. |
@@ -62,13 +67,13 @@ Two rules apply throughout this runbook:
 | OS | Linux x86_64. The reference workstation runs Ubuntu. Scripts assume GNU userland and `/proc`. macOS and Windows are untested. |
 | CPU and memory | 4+ cores and 16 GB RAM is a workable minimum. The reference machine has 8 cores and 62 GB, and full Rust builds are CPU-heavy. |
 | Disk | At least 40 GB free. `target/` grows with every test build; 77 GB was observed on the reference workstation. `scripts/cargo.sh clean` reclaims it. |
-| Free ports | 4180, 4181, 4182, 4183, 4190, 4300, 4301, 14672, 14673, 15432, 18280, 18290, all on loopback. |
+| Free ports | 4180, 4181, 4182, 4183, 4190, 4191, 4192, 4300, 4301, 4310, 4311, 14672, 14673, 15432, 18280, 18290, all on loopback. |
 | Network | Needed for the first image pull, Rust crates, npm packages, Playwright Chromium and the PlantUML JAR. After that, everything runs offline. |
 
 Check the ports before you start. Empty output means they are free:
 
 ```sh
-ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4183|4190|4300|4301|14672|14673|15432|18280|18290)\b'
+ss -ltn | grep -E '127\.0\.0\.1:(4180|4181|4182|4183|419[0-2]|4300|4301|431[01]|14672|14673|15432|18280|18290)\b'
 ```
 
 ### 2.2 Tools

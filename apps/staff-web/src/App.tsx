@@ -6,6 +6,7 @@ import {
   Icon,
   message,
   short,
+  useHydrated,
   useSession,
   value,
   type Schema,
@@ -35,6 +36,7 @@ import { RoutingView } from "./Routing";
 export type Access = Schema["StaffAccess"];
 export function Root() {
   const { identity, loading, problem, refresh } = useSession();
+  const hydrated = useHydrated();
   if (loading)
     return (
       <main className="center">
@@ -46,6 +48,13 @@ export function Root() {
       <main className="center">
         <Alert>{problem}</Alert>
         <button onClick={() => void refresh()}>Retry session</button>
+      </main>
+    );
+  // Server-rendered pages (P4) show the route-independent signed-in shell until hydration completes.
+  if (identity && !hydrated)
+    return (
+      <main className="center" data-testid="signed-in-shell">
+        <Busy label="Opening your workbench…" />
       </main>
     );
   if (!identity)

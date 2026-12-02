@@ -10,7 +10,12 @@ import {
   value,
 } from "@piggybank/web-core";
 import type { Product } from "../types";
-import { login, register } from "../lib/navigation";
+import {
+  login,
+  register,
+  rememberLoginReturn,
+  rememberRegistrationReturn,
+} from "../lib/navigation";
 
 export function Wordmark() {
   return (
@@ -49,12 +54,28 @@ export function Welcome() {
         <Wordmark />
         <div className="row">
           <Badge>Synthetic demo</Badge>
-          <button className="secondary" onClick={register}>
-            Create account
-          </button>
-          <button className="secondary" onClick={login}>
-            Sign in <Icon name="arrow" />
-          </button>
+          {/* Server-rendered (P4): plain GET forms work before the app hydrates; once it has, the submit handler also
+              remembers where to return. */}
+          <form
+            className="inline-action"
+            method="get"
+            action="/auth/customer/register"
+            onSubmit={rememberRegistrationReturn}
+          >
+            <button className="secondary" type="submit">
+              Create account
+            </button>
+          </form>
+          <form
+            className="inline-action"
+            method="get"
+            action="/auth/customer/login"
+            onSubmit={rememberLoginReturn}
+          >
+            <button className="secondary" type="submit">
+              Sign in <Icon name="arrow" />
+            </button>
+          </form>
         </div>
       </header>
       <main id="main" tabIndex={-1}>

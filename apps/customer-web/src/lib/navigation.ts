@@ -42,15 +42,23 @@ export function useRoute() {
   return current;
 }
 
-export function login() {
+export function rememberLoginReturn() {
   sessionStorage.setItem("pb:return", route());
+}
+
+export function login() {
+  rememberLoginReturn();
   window.location.assign("/auth/customer/login");
 }
 
 /** UI-02: create a sign-in at the issuer; the password is entered only on the issuer's page. New customers then
     land on Profile & security to verify their email (UI-03) before applying. */
-export function register() {
+export function rememberRegistrationReturn() {
   sessionStorage.setItem("pb:return", "/profile");
+}
+
+export function register() {
+  rememberRegistrationReturn();
   window.location.assign("/auth/customer/register");
 }
 

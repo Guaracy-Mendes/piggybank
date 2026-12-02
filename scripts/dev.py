@@ -70,6 +70,12 @@ def main() -> None:
         command, notification_env = notification.launch(4182, runtime_env)
         processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True))
         processes+=[subprocess.Popen([str(ROOT/f"target/debug/{name}")],cwd=ROOT,env=runtime_env,start_new_session=True) for name in ["bank-worker","provider-simulator"]]
+        for trust in ["customer", "workforce"]:
+            command, renderer_env = gateway.renderer_command(trust, gateway.renderer_port(trust), runtime_env)
+            processes.append(subprocess.Popen(command,cwd=ROOT,env=renderer_env,start_new_session=True))
+        for trust, port in zip(["customer", "workforce"], gateway.bff_ports(4180)):
+            command, bff_env = gateway.bff_command(trust, port, api_internal, runtime_env)
+            processes.append(subprocess.Popen(command,cwd=ROOT,env=bff_env,start_new_session=True))
         command, gateway_env = gateway.launch(4180, api_internal, runtime_env)
         processes.append(subprocess.Popen(command,cwd=ROOT,env=gateway_env,start_new_session=True))
         try:
@@ -93,7 +99,14 @@ def main() -> None:
                 wait_url("http://127.0.0.1:4180/gateway/health", 10)
                 with urllib.request.urlopen("http://127.0.0.1:4180/health/live", timeout=3) as response:
                     assert response.headers.get("x-gateway-cache") == "MISS", "public port must be served by the gateway"
-                print("Gateway, API and worker liveness/readiness passed with real local dependencies.")
+                # Browser channels are served by their BFFs (P4): sign-in and API paths carry the BFF marker.
+                for path, channel in [("/auth/customer/me", "customer"), ("/api/v1/consumer", "customer"),
+                                      ("/auth/workforce/me", "workforce"), ("/api/v1/staff/me", "workforce")]:
+                    try:
+                        urllib.request.urlopen("http://127.0.0.1:4180" + path, timeout=3)
+                    except urllib.error.HTTPError as error:
+                        assert error.code == 401 and error.headers.get("x-bff") == channel, (path, error.code)
+                print("Gateway, BFFs, API and worker liveness/readiness passed with real local dependencies.")
         except KeyboardInterrupt:
             pass
         finally:

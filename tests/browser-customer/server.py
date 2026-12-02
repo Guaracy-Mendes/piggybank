@@ -24,6 +24,7 @@ if offset not in (0,200):raise SystemExit('Supported isolated browser offsets ar
 api,worker,provider,customer,staff=[x+offset for x in [4180,4181,4182,4300,4301]]
 # The gateway owns the public API port; bank-api listens behind it (ADR 0003, P2).
 api_internal=gateway.internal_port(api)
+customer_bff,workforce_bff=gateway.bff_ports(api)
 # Add only the isolated loopback callback; retain every existing issuer client setting.
 if offset:
     sys.path.insert(0,str(ROOT/'scripts'))
@@ -37,7 +38,8 @@ if offset:
             current['redirectUris']=current.get('redirectUris',[])+[uri]
             call(token,realm+'/clients/'+client['id'],'PUT',current)
 notification_port=notification.PORT+offset
-for port in [api,api_internal,worker,provider,customer,staff,notification_port]:
+renderers={trust:gateway.renderer_port(trust,offset) for trust in ['customer','workforce']}
+for port in [api,api_internal,customer_bff,workforce_bff,worker,provider,customer,staff,notification_port,*renderers.values()]:
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         probe.bind(('127.0.0.1',port))
@@ -60,6 +62,13 @@ try:
         processes.append(subprocess.Popen(command,cwd=ROOT,env=dict(env,BANK_BIND=f'127.0.0.1:{port}'),start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
     command,notification_env=notification.launch(provider,env,notification_port)
     processes.append(subprocess.Popen(command,cwd=ROOT,env=notification_env,start_new_session=True,stdout=subprocess.DEVNULL))
+    for trust,port in renderers.items():
+        command,renderer_env=gateway.renderer_command(trust,port,env)
+        processes.append(subprocess.Popen(command,cwd=ROOT,env=renderer_env,start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
+    for trust,port in [('customer',customer_bff),('workforce',workforce_bff)]:
+        command,bff_env=gateway.bff_command(trust,port,api_internal,env,renderers[trust])
+        sink=open(Path(log_dir)/f'{trust}-bff.log','w') if log_dir else subprocess.DEVNULL
+        processes.append(subprocess.Popen(command,cwd=ROOT,env=bff_env,start_new_session=True,stdout=sink,stderr=subprocess.STDOUT if log_dir else None))
     command,gateway_env=gateway.launch(api,api_internal,env)
     log_dir=os.environ.get('BANK_FIXTURE_LOG_DIR')
     sink=open(Path(log_dir)/'gateway-service.log','w') if log_dir else subprocess.DEVNULL

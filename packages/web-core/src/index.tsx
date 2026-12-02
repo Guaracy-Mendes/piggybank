@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { createBankClient, type components } from "@piggybank/api-client";
@@ -32,6 +33,26 @@ export function message(error: unknown): string {
     ? error.message
     : "We could not reach the service. Your saved work can be resumed when the connection returns.";
 }
+/**
+ * Server-side rendering (ADR 0003, P4): false on the server and during hydration of server-rendered HTML, true from
+ * the first commit after it. Without server rendering it is true from the start, so client-only pages do not flash.
+ * Route- and data-dependent views render only when this is true, so the server markup and the browser's first render
+ * always match.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+function noSubscription() {
+  return () => {};
+}
+
+/** The session the BFF resolved while rendering the page; embedded as `window.__PB_SSR__`. */
+export type ServerSession = { identity: Schema["Identity"] | null };
+
 export function sessionClient(trust: Trust) {
   const client = createBankClient();
   client.use({
@@ -87,22 +108,30 @@ const Session = createContext<{
 } | null>(null);
 export function SessionProvider({
   trust,
+  initial,
   children,
 }: {
   trust: Trust;
+  /** Session already resolved by the BFF for a server-rendered page; skips the first /me request. */
+  initial?: ServerSession;
   children: ReactNode;
 }) {
   const client = useMemo(() => sessionClient(trust), [trust]);
-  const [identity, setIdentity] = useState<Schema["Identity"] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [identity, setIdentity] = useState<Schema["Identity"] | null>(
+    initial?.identity ?? null,
+  );
+  const [loading, setLoading] = useState(initial === undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const sequence = useRef(0);
-  const known = useRef<Schema["Identity"] | null>(null);
+  const known = useRef<Schema["Identity"] | null>(initial?.identity ?? null);
+  const resolved = useRef(initial !== undefined);
+  // After a server-supplied session, every check is a background revalidation (no "opening session" flash).
+  const settled = useRef(initial !== undefined);
   const refresh = useCallback(async () => {
     const run = ++sequence.current;
     // With a signed-in identity this is a background revalidation (e.g. on window focus): keep the workspace
     // mounted so page state survives. A 401 still signs out at once; any other failure surfaces on the next call.
-    const background = known.current !== null;
+    const background = known.current !== null || settled.current;
     if (!background) {
       setLoading(true);
       setProblem(null);
@@ -130,7 +159,9 @@ export function SessionProvider({
     }
   }, [client, trust]);
   useEffect(() => {
-    void refresh();
+    // A server-rendered page arrives with the session the BFF just resolved; revalidation still runs on focus.
+    if (resolved.current) resolved.current = false;
+    else void refresh();
     const expired = () => {
       ++sequence.current;
       known.current = null;
