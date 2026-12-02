@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  useSession,
+  value,
+  t,
+  msg,
+  formattingTag,
+} from "@piggybank/web-core";
 import { Box, Head } from "./components";
 import { amount } from "./model";
 import { stableKey, doneKey } from "../lib/navigation";
@@ -90,7 +98,7 @@ type Documents = {
 };
 
 export const month = (day: string) =>
-  new Date(day + "T00:00:00Z").toLocaleDateString("en", {
+  new Date(day + "T00:00:00Z").toLocaleDateString(formattingTag(), {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
@@ -98,35 +106,36 @@ export const month = (day: string) =>
 export const kindLabel = (kind: string) =>
   kind.charAt(0) + kind.slice(1).toLowerCase().replaceAll("_", " ");
 const reasonText: Record<string, string> = {
-  PERIOD_OPEN: "Available after the month closes (UTC).",
-  PERIODIC_FINALIZATION_PENDING:
+  PERIOD_OPEN: msg("Available after the month closes (UTC)."),
+  PERIODIC_FINALIZATION_PENDING: msg(
     "Waiting for this month’s fees or interest to be finalized.",
+  ),
 };
 const versionText: Record<Version["reason"], string> = {
-  INITIAL: "Original",
-  LINKED_CORRECTION: "Reissued with a later correction noted",
-  SOURCE_CHANGED: "Reissued after a source change",
+  INITIAL: msg("Original"),
+  LINKED_CORRECTION: msg("Reissued with a later correction noted"),
+  SOURCE_CHANGED: msg("Reissued after a source change"),
 };
 const outcomeText: Record<string, string> = {
-  INCLUDED: "Included",
-  DISPOSED: "Deleted",
-  ALREADY_DISPOSED: "Already deleted",
-  RESTRICTED_RETENTION: "Kept: retention period applies",
-  RESTRICTED_LEGAL_HOLD: "Kept: legal hold applies",
-  RESTRICTED_FINANCIAL_RECORD: "Kept: financial records can’t be edited",
-  RESTRICTED_POLICY: "Kept: policy does not permit deletion",
-  APPLIED: "Applied",
-  RESTRICTED_LEGAL_BASIS: "Still sent: needed to run your account",
-  RESTRICTED_EVIDENCE: "Available through a support review",
+  INCLUDED: msg("Included"),
+  DISPOSED: msg("Deleted"),
+  ALREADY_DISPOSED: msg("Already deleted"),
+  RESTRICTED_RETENTION: msg("Kept: retention period applies"),
+  RESTRICTED_LEGAL_HOLD: msg("Kept: legal hold applies"),
+  RESTRICTED_FINANCIAL_RECORD: msg("Kept: financial records can’t be edited"),
+  RESTRICTED_POLICY: msg("Kept: policy does not permit deletion"),
+  APPLIED: msg("Applied"),
+  RESTRICTED_LEGAL_BASIS: msg("Still sent: needed to run your account"),
+  RESTRICTED_EVIDENCE: msg("Available through a support review"),
 };
 
 const recordName: Record<string, string> = {
-  CORE_JOURNAL: "Account transaction history",
-  MARKETING_USE: "Marketing messages",
-  ANALYTICS_USE: "Analytics use",
-  SERVICE_AND_SECURITY_NOTICES: "Service and security notices",
-  PERSONAL_DATA: "Profile, contacts, consents and preferences",
-  IDENTITY_EVIDENCE: "Identity evidence",
+  CORE_JOURNAL: msg("Account transaction history"),
+  MARKETING_USE: msg("Marketing messages"),
+  ANALYTICS_USE: msg("Analytics use"),
+  SERVICE_AND_SECURITY_NOTICES: msg("Service and security notices"),
+  PERSONAL_DATA: msg("Profile, contacts, consents and preferences"),
+  IDENTITY_EVIDENCE: msg("Identity evidence"),
 };
 export function DocumentsPage() {
   const { client } = useSession(),
@@ -182,7 +191,9 @@ export function DocumentsPage() {
       };
       if (r.state === "NOT_READY")
         setNotice(
-          (r.readiness?.reasons ?? []).map((x) => reasonText[x] ?? x).join(" "),
+          (r.readiness?.reasons ?? [])
+            .map((x) => t(reasonText[x] ?? x))
+            .join(" "),
         );
       else setNotice(month(periodStart) + " statement is ready.");
       await load();
@@ -222,15 +233,17 @@ export function DocumentsPage() {
         .then(value);
       doneKey(scope);
       form.reset();
-      setNotice("Request received. We’ll show the outcome here.");
+      setNotice(t("Request received. We’ll show the outcome here."));
       await load();
     });
   }
   return (
     <>
       <Head
-        title="Statements & documents"
-        sub="Monthly statements built from your posted transactions, with every version kept."
+        title={t("Statements & documents")}
+        sub={t(
+          "Monthly statements built from your posted transactions, with every version kept.",
+        )}
       />
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -240,18 +253,18 @@ export function DocumentsPage() {
       )}
       {open && <StatementView s={open} close={() => setOpen(undefined)} />}
       {!data ? (
-        <p className="ui-caption">Loading statements…</p>
+        <p className="ui-caption">{t("Loading statements…")}</p>
       ) : !data.accounts.length ? (
-        <Box title="No statements yet">
-          <p>Statements appear here once you have an open account.</p>
+        <Box title={t("No statements yet")}>
+          <p>{t("Statements appear here once you have an open account.")}</p>
         </Box>
       ) : (
         data.accounts.map((a) => (
           <Box
             key={a.accountId}
-            title={"Account •••• " + a.accountId.slice(-4)}
+            title={t("Account •••• {last4}", { last4: a.accountId.slice(-4) })}
           >
-            <ul className="ui-statements" aria-label="Monthly statements">
+            <ul className="ui-statements" aria-label={t("Monthly statements")}>
               {a.periods
                 .filter(
                   (p) =>
@@ -267,15 +280,17 @@ export function DocumentsPage() {
                         {current ? (
                           <span className="ui-pill">
                             {current.disposed
-                              ? "Deleted under retention policy"
-                              : "Version " + current.version}
+                              ? t("Deleted under retention policy")
+                              : t("Version {version}", {
+                                  version: current.version,
+                                })}
                           </span>
                         ) : (
                           <span className="ui-caption">
                             {p.readiness.ready
-                              ? "Ready to create"
+                              ? t("Ready to create")
                               : p.readiness.reasons
-                                  .map((x) => reasonText[x] ?? x)
+                                  .map((x) => t(reasonText[x] ?? x))
                                   .join(" ")}
                           </span>
                         )}
@@ -283,21 +298,21 @@ export function DocumentsPage() {
                       {current && !current.disposed && current.totals && (
                         <dl className="ui-statement-figures">
                           <div>
-                            <dt>Opening</dt>
+                            <dt>{t("Opening")}</dt>
                             <dd>{amount(current.openingMinor ?? "0")}</dd>
                           </div>
                           <div>
-                            <dt>Money in</dt>
+                            <dt>{t("Money in")}</dt>
                             <dd className="ui-positive">
                               {amount(current.totals.creditsMinor)}
                             </dd>
                           </div>
                           <div>
-                            <dt>Money out</dt>
+                            <dt>{t("Money out")}</dt>
                             <dd>{amount(current.totals.debitsMinor)}</dd>
                           </div>
                           <div>
-                            <dt>Closing</dt>
+                            <dt>{t("Closing")}</dt>
                             <dd>
                               <strong>
                                 {amount(current.closingMinor ?? "0")}
@@ -308,8 +323,9 @@ export function DocumentsPage() {
                       )}
                       {current && current.reason !== "INITIAL" && (
                         <p className="ui-caption">
-                          {versionText[current.reason]}. Earlier versions are
-                          kept below.
+                          {t("{reason}. Earlier versions are kept below.", {
+                            reason: t(versionText[current.reason]),
+                          })}
                         </p>
                       )}
                       <div className="ui-actions">
@@ -319,19 +335,21 @@ export function DocumentsPage() {
                               className="secondary"
                               disabled={!!busy}
                               onClick={() => void view(current.id)}
-                              aria-label={"View " + month(p.periodStart)}
+                              aria-label={t("View {month}", {
+                                month: month(p.periodStart),
+                              })}
                             >
-                              View
+                              {t("View")}
                             </button>
                             <button
                               className="quiet"
                               disabled={!!busy}
                               onClick={() => void pdf(current.id)}
-                              aria-label={
-                                "Download " + month(p.periodStart) + " PDF"
-                              }
+                              aria-label={t("Download {month} PDF", {
+                                month: month(p.periodStart),
+                              })}
                             >
-                              Download PDF
+                              {t("Download PDF")}
                             </button>
                           </>
                         ) : (
@@ -342,42 +360,52 @@ export function DocumentsPage() {
                               onClick={() =>
                                 void generate(a.accountId, p.periodStart)
                               }
-                              aria-label={
-                                "Create " + month(p.periodStart) + " statement"
-                              }
+                              aria-label={t("Create {month} statement", {
+                                month: month(p.periodStart),
+                              })}
                             >
                               {busy === "generate:" + p.periodStart
-                                ? "Creating…"
-                                : "Create statement"}
+                                ? t("Creating…")
+                                : t("Create statement")}
                             </button>
                           )
                         )}
                       </div>
                       {older.length > 0 && (
                         <details>
-                          <summary>Earlier versions ({older.length})</summary>
+                          <summary>
+                            {t("Earlier versions ({count})", {
+                              count: older.length,
+                            })}
+                          </summary>
                           <ul className="ui-version-list">
                             {older.map((v) => (
                               <li key={v.id}>
                                 <span>
-                                  Version {v.version} · {versionText[v.reason]}{" "}
-                                  · {v.createdAt.slice(0, 10)}
+                                  {t("Version {version} · {reason} · {date}", {
+                                    version: v.version,
+                                    reason: t(versionText[v.reason]),
+                                    date: v.createdAt.slice(0, 10),
+                                  })}
                                 </span>
                                 {v.disposed ? (
-                                  <span className="ui-caption">Deleted</span>
+                                  <span className="ui-caption">
+                                    {t("Deleted")}
+                                  </span>
                                 ) : (
                                   <button
                                     className="quiet"
                                     disabled={!!busy}
                                     onClick={() => void view(v.id)}
-                                    aria-label={
-                                      "View " +
-                                      month(p.periodStart) +
-                                      " version " +
-                                      v.version
-                                    }
+                                    aria-label={t(
+                                      "View {month} version {version}",
+                                      {
+                                        month: month(p.periodStart),
+                                        version: v.version,
+                                      },
+                                    )}
                                   >
-                                    View
+                                    {t("View")}
                                   </button>
                                 )}
                               </li>
@@ -393,7 +421,7 @@ export function DocumentsPage() {
         ))
       )}
       <div className="ui-grid two">
-        <Box title="Your data requests">
+        <Box title={t("Your data requests")}>
           <form
             className="ui-form"
             onSubmit={(e) => {
@@ -402,14 +430,16 @@ export function DocumentsPage() {
             }}
           >
             <label>
-              Request
+              {t("Request")}
               <select name="kind" defaultValue="ACCESS">
-                <option value="ACCESS">Get a copy of my statements</option>
-                <option value="CORRECTION">Correct a statement</option>
-                <option value="DELETION">Delete my statements</option>
-                <option value="EXPORT">Export my personal data</option>
+                <option value="ACCESS">
+                  {t("Get a copy of my statements")}
+                </option>
+                <option value="CORRECTION">{t("Correct a statement")}</option>
+                <option value="DELETION">{t("Delete my statements")}</option>
+                <option value="EXPORT">{t("Export my personal data")}</option>
                 <option value="RESTRICTION">
-                  Stop marketing and analytics use
+                  {t("Stop marketing and analytics use")}
                 </option>
               </select>
             </label>
@@ -417,7 +447,7 @@ export function DocumentsPage() {
               Details (optional)
               <textarea name="detail" maxLength={500} rows={2} />
             </label>
-            <button disabled={!!busy}>Submit request</button>
+            <button disabled={!!busy}>{t("Submit request")}</button>
           </form>
           <p className="ui-caption">
             Signed-in requests count as verified. Some records must be kept by
@@ -428,20 +458,22 @@ export function DocumentsPage() {
               <strong>
                 {
                   {
-                    ACCESS: "Copy of statements",
-                    CORRECTION: "Correction",
-                    DELETION: "Deletion",
-                    RESTRICTION: "Restriction",
-                    EXPORT: "Personal data export",
+                    ACCESS: t("Copy of statements"),
+                    CORRECTION: t("Correction"),
+                    DELETION: t("Deletion"),
+                    RESTRICTION: t("Restriction"),
+                    EXPORT: t("Personal data export"),
                   }[r.kind]
                 }
               </strong>{" "}
               <span className="ui-pill">
                 {r.state === "SUBMITTED"
-                  ? "In review"
+                  ? t("In review")
                   : (r.outcome ?? "").replaceAll("_", " ").toLowerCase()}
               </span>
-              <p>Submitted {r.submittedAt.slice(0, 10)}</p>
+              <p>
+                {t("Submitted {date}", { date: r.submittedAt.slice(0, 10) })}
+              </p>
               {r.items && (
                 <ul className="ui-version-list">
                   {r.items.map((i, n) => (
@@ -450,10 +482,10 @@ export function DocumentsPage() {
                         {i.recordClass === "STATEMENT"
                           ? month(i.periodStart ?? "") + " v" + i.version
                           : (recordName[i.recordClass] ??
-                            "Account transaction history")}
+                            t("Account transaction history"))}
                       </span>
                       <span className="ui-caption">
-                        {outcomeText[i.status] ?? i.status}
+                        {t(outcomeText[i.status] ?? i.status)}
                       </span>
                     </li>
                   ))}
@@ -461,24 +493,35 @@ export function DocumentsPage() {
               )}
               {r.export && (
                 <p>
-                  Copy lists {r.export.statements.length} statement
-                  {r.export.statements.length === 1 ? "" : "s"}; available until{" "}
-                  {r.exportRetainUntil}.
+                  {r.export.statements.length === 1
+                    ? t("Copy lists 1 statement; available until {date}.", {
+                        date: r.exportRetainUntil ?? "",
+                      })
+                    : t(
+                        "Copy lists {count} statements; available until {date}.",
+                        {
+                          count: r.export.statements.length,
+                          date: r.exportRetainUntil ?? "",
+                        },
+                      )}
                 </p>
               )}
-              {r.exportDisposed && <p>The copy has expired and was deleted.</p>}
+              {r.exportDisposed && (
+                <p>{t("The copy has expired and was deleted.")}</p>
+              )}
             </div>
           ))}
         </Box>
-        <Box title="How we keep documents">
+        <Box title={t("How we keep documents")}>
           <p>
-            Statements cover one UTC calendar month. If a transaction is
-            corrected later, we issue a new version that notes the correction
-            and keep the original. Figures for a closed month never change.
+            {t(
+              "Statements cover one UTC calendar month. If a transaction is corrected later, we issue a new version that notes the correction and keep the original. Figures for a closed month never change.",
+            )}
           </p>
           <p>
-            Each download link works once and expires after two minutes. We
-            record every view and download.
+            {t(
+              "Each download link works once and expires after two minutes. We record every view and download.",
+            )}
           </p>
           <p className="ui-caption">
             Synthetic fixture policy: statements are kept seven years after the
@@ -494,39 +537,42 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
   const d = s.document;
   return (
     <Box
-      title={month(d.periodStart) + " statement"}
+      title={t("{month} statement", { month: month(d.periodStart) })}
       className="ui-statement-view"
     >
       <div className="ui-statement-head">
         <span className="ui-pill">
-          Version {d.version}
-          {s.supersededBy ? " · replaced by a newer version" : " · current"}
+          {s.supersededBy
+            ? t("Version {version} · replaced by a newer version", {
+                version: d.version,
+              })
+            : t("Version {version} · current", { version: d.version })}
         </span>
         <button className="quiet" onClick={close}>
-          Close statement
+          {t("Close statement")}
         </button>
       </div>
       <dl className="ui-statement-figures">
         <div>
-          <dt>Opening balance</dt>
+          <dt>{t("Opening balance")}</dt>
           <dd>{amount(d.openingMinor)}</dd>
         </div>
         <div>
-          <dt>Money in</dt>
+          <dt>{t("Money in")}</dt>
           <dd className="ui-positive">{amount(d.totals.creditsMinor)}</dd>
         </div>
         <div>
-          <dt>Money out</dt>
+          <dt>{t("Money out")}</dt>
           <dd>{amount(d.totals.debitsMinor)}</dd>
         </div>
         <div>
-          <dt>Fees · interest</dt>
+          <dt>{t("Fees · interest")}</dt>
           <dd>
             {amount(d.totals.feesMinor)} · {amount(d.totals.interestMinor)}
           </dd>
         </div>
         <div>
-          <dt>Closing balance</dt>
+          <dt>{t("Closing balance")}</dt>
           <dd>
             <strong>{amount(d.closingMinor)}</strong>
           </dd>
@@ -535,13 +581,13 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
       <div className="ui-table-scroll">
         <table className="ui-table">
           <caption className="visually-hidden">
-            Transactions in {month(d.periodStart)}
+            {t("Transactions in {month}", { month: month(d.periodStart) })}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Type</th>
-              <th scope="col">Amount</th>
+              <th scope="col">{t("Date")}</th>
+              <th scope="col">{t("Type")}</th>
+              <th scope="col">{t("Amount")}</th>
             </tr>
           </thead>
           <tbody>
@@ -550,7 +596,7 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
                 <td>{i.businessDate}</td>
                 <td>
                   {kindLabel(i.kind)}
-                  {i.originalBatchId ? " (correction)" : ""}
+                  {i.originalBatchId ? " " + t("(correction)") : ""}
                 </td>
                 <td className={BigInt(i.deltaMinor) < 0n ? "" : "ui-positive"}>
                   {amount(i.deltaMinor)}
@@ -559,7 +605,7 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
             ))}
             {!d.items.length && (
               <tr>
-                <td colSpan={3}>No transactions this month.</td>
+                <td colSpan={3}>{t("No transactions this month.")}</td>
               </tr>
             )}
           </tbody>
@@ -567,10 +613,11 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
       </div>
       {d.linkedCorrections.length > 0 && (
         <div className="ui-mini-card">
-          <strong>Corrections booked after this month</strong>
+          <strong>{t("Corrections booked after this month")}</strong>
           <p>
-            These appear in a later month’s statement and don’t change the
-            figures above.
+            {t(
+              "These appear in a later month’s statement and don’t change the figures above.",
+            )}
           </p>
           <ul className="ui-version-list">
             {d.linkedCorrections.map((i) => (
@@ -582,10 +629,17 @@ function StatementView({ s, close }: { s: Statement; close: () => void }) {
           </ul>
         </div>
       )}
-      <p className="ui-code">Content SHA-256 {s.contentDigest}</p>
+      <p className="ui-code">
+        {t("Content SHA-256 {digest}", { digest: s.contentDigest })}
+      </p>
       <p className="ui-caption">
-        Created {d.generatedAt.slice(0, 10)} · kept until{" "}
-        {d.retention.retainUntil} · synthetic TST, not a tax form
+        {t(
+          "Created {date} · kept until {until} · synthetic TST, not a tax form",
+          {
+            date: d.generatedAt.slice(0, 10),
+            until: d.retention.retainUntil,
+          },
+        )}
       </p>
     </Box>
   );

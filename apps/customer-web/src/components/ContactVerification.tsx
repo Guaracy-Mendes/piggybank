@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Badge, message, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  Badge,
+  message,
+  useSession,
+  value,
+  t as tr,
+  msg,
+  formattingTag,
+} from "@piggybank/web-core";
 
 /* UI-03 local template: prove you own the email held by the sign-in service with a 6-digit code. Delivery is
    simulated (a local synthetic outbox); no real email or SMS is sent. */
@@ -18,9 +27,11 @@ type State = {
 };
 const path = { params: { path: { trust: "customer" as const } } };
 const reasons: Record<number, string> = {
-  409: "This email is already verified, or it changed since the code was sent.",
-  422: "No email is held for this sign-in.",
-  429: "Please wait before asking for another code.",
+  409: msg(
+    "This email is already verified, or it changed since the code was sent.",
+  ),
+  422: msg("No email is held for this sign-in."),
+  429: msg("Please wait before asking for another code."),
 };
 
 export function ContactVerification() {
@@ -34,7 +45,7 @@ export function ContactVerification() {
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const fail = (e: unknown) => {
     const status = (e as { status?: number })?.status;
-    setError((status && reasons[status]) || message(e));
+    setError((status && reasons[status] && tr(reasons[status])) || message(e));
   };
   const load = useCallback(
     () =>
@@ -70,7 +81,10 @@ export function ContactVerification() {
       setState(s as State);
       setDigits(Array(6).fill(""));
       setNotice(
-        `Code sent to ${state!.destination} (simulated outbox). It expires in 10 minutes.`,
+        tr(
+          "Code sent to {destination} (simulated outbox). It expires in 10 minutes.",
+          { destination: state!.destination },
+        ),
       );
       boxes.current[0]?.focus();
     } catch (e) {
@@ -91,12 +105,16 @@ export function ContactVerification() {
         })
         .then(value)) as State;
       setState(s);
-      if (s.result === "VERIFIED") setNotice("Email verified.");
+      if (s.result === "VERIFIED") setNotice(tr("Email verified."));
       else if (s.result === "MISMATCH")
-        setError(`That code did not match. ${s.attemptsLeft} attempt(s) left.`);
+        setError(
+          tr("That code did not match. {count} attempt(s) left.", {
+            count: s.attemptsLeft,
+          }),
+        );
       else if (s.result === "LOCKED")
-        setError("Too many attempts. Ask for a new code.");
-      else setError("That code has expired. Ask for a new code.");
+        setError(tr("Too many attempts. Ask for a new code."));
+      else setError(tr("That code has expired. Ask for a new code."));
       if (s.result !== "VERIFIED") setDigits(Array(6).fill(""));
     } catch (e) {
       fail(e);
@@ -121,7 +139,7 @@ export function ContactVerification() {
   }
   return (
     <section className="card" aria-labelledby="contact-verification-heading">
-      <h2 id="contact-verification-heading">Verify your email</h2>
+      <h2 id="contact-verification-heading">{tr("Verify your email")}</h2>
       {error && <Alert>{error}</Alert>}
       {notice && (
         <p className="notice" role="status">
@@ -131,17 +149,19 @@ export function ContactVerification() {
       {state.verified ? (
         <p>
           <strong>{state.destination}</strong>{" "}
-          <Badge tone="good">Verified</Badge>
+          <Badge tone="good">{tr("Verified")}</Badge>
         </p>
       ) : (
         <>
           <p>
-            We send a 6-digit code to <strong>{state.destination}</strong>, the
-            email held by the sign-in service.
+            {tr("We send a 6-digit code to")}{" "}
+            <strong>{state.destination}</strong>
+            {tr(", the email held by the sign-in service.")}
           </p>
           <p className="muted">
-            Local demo: the code is delivered to a simulated outbox, not a real
-            inbox. No email or SMS is sent.
+            {tr(
+              "Local demo: the code is delivered to a simulated outbox, not a real inbox. No email or SMS is sent.",
+            )}
           </p>
           {usable && (
             <form
@@ -151,14 +171,14 @@ export function ContactVerification() {
               }}
             >
               <fieldset className="otp" disabled={busy}>
-                <legend>Verification code</legend>
+                <legend>{tr("Verification code")}</legend>
                 {digits.map((d, i) => (
                   <input
                     key={i}
                     ref={(el) => {
                       boxes.current[i] = el;
                     }}
-                    aria-label={`Digit ${i + 1} of 6`}
+                    aria-label={tr("Digit {n} of 6", { n: i + 1 })}
                     inputMode="numeric"
                     autoComplete={i === 0 ? "one-time-code" : "off"}
                     maxLength={i === 0 ? 6 : 1}
@@ -172,11 +192,15 @@ export function ContactVerification() {
                 ))}
               </fieldset>
               <p className="muted">
-                {pending!.attemptsLeft} attempt(s) left · expires{" "}
-                {new Date(pending!.expiresAt).toLocaleTimeString()}
+                {tr("{count} attempt(s) left · expires {time}", {
+                  count: pending!.attemptsLeft,
+                  time: new Date(pending!.expiresAt).toLocaleTimeString(
+                    formattingTag(),
+                  ),
+                })}
               </p>
               <button disabled={busy || !digits.every(Boolean)}>
-                Verify code
+                {tr("Verify code")}
               </button>
             </form>
           )}
@@ -187,9 +211,9 @@ export function ContactVerification() {
           >
             {pending
               ? wait > 0
-                ? `Resend code in ${wait}s`
-                : "Resend code"
-              : "Send code"}
+                ? tr("Resend code in {seconds}s", { seconds: wait })
+                : tr("Resend code")
+              : tr("Send code")}
           </button>
         </>
       )}

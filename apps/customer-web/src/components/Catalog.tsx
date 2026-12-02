@@ -8,6 +8,8 @@ import {
   money,
   useSession,
   value,
+  t,
+  LanguageSwitcher,
 } from "@piggybank/web-core";
 import type { Product } from "../types";
 import {
@@ -19,7 +21,7 @@ import {
 
 export function Wordmark() {
   return (
-    <a className="wordmark" href="#/home" aria-label="Piggybank home">
+    <a className="wordmark" href="#/home" aria-label={t("Piggybank home")}>
       <span className="mark" aria-hidden="true">
         <svg
           viewBox="0 0 24 24"
@@ -53,7 +55,8 @@ export function Welcome() {
       <header className="welcome-header">
         <Wordmark />
         <div className="row">
-          <Badge>Synthetic demo</Badge>
+          <LanguageSwitcher />
+          <Badge>{t("Synthetic demo")}</Badge>
           {/* Server-rendered (P4): plain GET forms work before the app hydrates; once it has, the submit handler also
               remembers where to return. */}
           <form
@@ -63,7 +66,7 @@ export function Welcome() {
             onSubmit={rememberRegistrationReturn}
           >
             <button className="secondary" type="submit">
-              Create account
+              {t("Create account")}
             </button>
           </form>
           <form
@@ -73,7 +76,7 @@ export function Welcome() {
             onSubmit={rememberLoginReturn}
           >
             <button className="secondary" type="submit">
-              Sign in <Icon name="arrow" />
+              {t("Sign in")} <Icon name="arrow" />
             </button>
           </form>
         </div>
@@ -81,33 +84,36 @@ export function Welcome() {
       <main id="main" tabIndex={-1}>
         <div className="welcome-hero">
           <div>
-            <span className="eyebrow">A little more possibility</span>
+            <span className="eyebrow">{t("A little more possibility")}</span>
             <h1>
-              Your everyday.
+              {t("Your everyday.")}
               <br />
-              <span>Growing with you.</span>
+              <span>{t("Growing with you.")}</span>
             </h1>
             <p>
-              A clear view of your money, an account that feels simple, and a
-              place to pick up where you left off.
+              {t(
+                "A clear view of your money, an account that feels simple, and a place to pick up where you left off.",
+              )}
             </p>
             <WelcomeSlides />
             <button onClick={login}>
-              Start your application <Icon name="arrow" />
+              {t("Start your application")} <Icon name="arrow" />
             </button>
             <div className="welcome-note">
               <Icon name="shield" />
               <span>
-                A synthetic banking demonstration. TST has no monetary value.
+                {t(
+                  "A synthetic banking demonstration. TST has no monetary value.",
+                )}
               </span>
             </div>
           </div>
           <div className="welcome-art" aria-hidden="true">
             <div className="art-orbit" />
             <div className="art-card">
-              <span>piggybank.</span>
+              <span>{t("piggybank.")}</span>
               <div className="art-emblem">p</div>
-              <small>A little room to grow.</small>
+              <small>{t("A little room to grow.")}</small>
             </div>
             <div className="art-leaf" />
           </div>
@@ -115,15 +121,15 @@ export function Welcome() {
         <section className="welcome-products">
           <div className="section-title">
             <div>
-              <span className="eyebrow">Make space for your plans</span>
-              <h2>Your next chapter starts here</h2>
+              <span className="eyebrow">{t("Make space for your plans")}</span>
+              <h2>{t("Your next chapter starts here")}</h2>
             </div>
           </div>
           {error ? (
             <>
               <Alert>{error}</Alert>
               <button className="secondary" onClick={load}>
-                Refresh products
+                {t("Refresh products")}
               </button>
             </>
           ) : products ? (
@@ -142,8 +148,8 @@ export function Welcome() {
         </section>
       </main>
       <footer>
-        Simple by design. Synthetic by purpose.
-        <span>© Piggybank · Local demonstration</span>
+        {t("Simple by design. Synthetic by purpose.")}
+        <span>{t("© Piggybank · Local demonstration")}</span>
       </footer>
     </div>
   );
@@ -165,21 +171,24 @@ export function ProductCard({
           <Icon name="accounts" />
         </span>
         <Badge>
-          Synthetic · {product.label === "SYNTHETIC" ? "TST" : "Account"}
+          {t("Synthetic · {kind}", {
+            kind: product.label === "SYNTHETIC" ? "TST" : t("Account"),
+          })}
         </Badge>
       </div>
       <h3>{product.name.replace("Piggybank synthetic ", "")}</h3>
       <p className="muted">
-        An everyday account with clear balances, saved applications and support
-        when you need it.
+        {t(
+          "An everyday account with clear balances, saved applications and support when you need it.",
+        )}
       </p>
       <dl className="product-facts">
         <div>
-          <dt>Eligibility</dt>
-          <dd>Ages {product.minimumAge} and over</dd>
+          <dt>{t("Eligibility")}</dt>
+          <dd>{t("Ages {age} and over", { age: product.minimumAge })}</dd>
         </div>
         <div>
-          <dt>Payment fee</dt>
+          <dt>{t("Payment fee")}</dt>
           <dd>
             {money(product.flatFee)}
             {product.feeBasisPoints
@@ -188,12 +197,12 @@ export function ProductCard({
           </dd>
         </div>
         <div>
-          <dt>Offer</dt>
-          <dd>Version {product.version}</dd>
+          <dt>{t("Offer")}</dt>
+          <dd>{t("Version {version}", { version: product.version })}</dd>
         </div>
       </dl>
       <button className="secondary" disabled={busy} onClick={onApply}>
-        Open an account <Icon name="arrow" />
+        {t("Open an account")} <Icon name="arrow" />
       </button>
     </article>
   );
@@ -218,7 +227,7 @@ function WelcomeSlides() {
   return (
     <section
       className="ui-welcome-slides"
-      aria-label="Piggybank features"
+      aria-label={t("Piggybank features")}
       aria-roledescription="carousel"
     >
       <div aria-live="polite">
@@ -230,7 +239,7 @@ function WelcomeSlides() {
           <button
             key={title}
             className="secondary"
-            aria-label={"Show " + title}
+            aria-label={t("Show {title}", { title })}
             aria-pressed={index === i}
             onClick={() => setIndex(i)}
           >

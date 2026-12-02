@@ -1,5 +1,12 @@
 import { useEffect, useState, useRef } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  useSession,
+  value,
+  t,
+  formattingTag,
+} from "@piggybank/web-core";
 import { useConsumer } from "./context";
 import { Box, Head, Chart, Allocation } from "./components";
 import {
@@ -73,12 +80,16 @@ export function Investments({ route }: { route: string }) {
     return asset ? (
       <AssetDetail asset={asset} />
     ) : (
-      <Alert>Asset unavailable.</Alert>
+      <Alert>{t("Asset unavailable.")}</Alert>
     );
   }
   if (part === "trade" && symbol) {
     const asset = w.assets.find((a) => a.symbol === symbol);
-    return asset ? <Trade asset={asset} /> : <Alert>Asset unavailable.</Alert>;
+    return asset ? (
+      <Trade asset={asset} />
+    ) : (
+      <Alert>{t("Asset unavailable.")}</Alert>
+    );
   }
   if (part === "review" && symbol) return <ReviewAction id={symbol} />;
   if (part === "automate") return <Automation />;
@@ -87,22 +98,25 @@ export function Investments({ route }: { route: string }) {
       <Head
         title={
           part === "watchlist"
-            ? "Watchlist & Income"
+            ? t("Watchlist & Income")
             : part === "analytics"
-              ? "Portfolio Analytics"
-              : "Investment Portfolio"
+              ? t("Portfolio Analytics")
+              : t("Investment Portfolio")
         }
         sub={
           w.account
-            ? `Individual brokerage •••• ${w.account.id.slice(-4)} · Buying power: ${amount(w.account.buyingPowerMinor)}`
-            : "A dedicated place for your cash and investments."
+            ? t("Individual brokerage •••• {last4} · Buying power: {power}", {
+                last4: w.account.id.slice(-4),
+                power: amount(w.account.buyingPowerMinor),
+              })
+            : t("A dedicated place for your cash and investments.")
         }
       >
         <a className="ui-pill" href="#/invest/automate">
-          Automated wealth →
+          {t("Automated wealth →")}
         </a>
       </Head>
-      <nav className="ui-tabs" aria-label="Investment navigation">
+      <nav className="ui-tabs" aria-label={t("Investment navigation")}>
         {[
           ["", "Portfolio"],
           ["watchlist", "Watchlist & income"],
@@ -121,10 +135,11 @@ export function Investments({ route }: { route: string }) {
       <p className="ui-safe-notice">{w.notice}</p>
       {error && <Alert>{error}</Alert>}
       {!w.account && (
-        <Box title="Start your investment journey">
+        <Box title={t("Start your investment journey")}>
           <p>
-            Open a simulated individual brokerage, fund its cash balance from an
-            account you own, then review and authorize your first order.
+            {t(
+              "Open a simulated individual brokerage, fund its cash balance from an account you own, then review and authorize your first order.",
+            )}
           </p>
           <label className="review-checkbox">
             <input
@@ -139,7 +154,7 @@ export function Investments({ route }: { route: string }) {
             disabled={!accepted || c.busy}
             onClick={() => void act("BROKER_OPEN", { accepted: true })}
           >
-            Open simulated brokerage
+            {t("Open simulated brokerage")}
           </button>
         </Box>
       )}
@@ -147,7 +162,7 @@ export function Investments({ route }: { route: string }) {
         <div className="ui-invest-layout">
           <Box>
             <div className="spread">
-              <p className="ui-kicker">TOTAL PORTFOLIO VALUE</p>
+              <p className="ui-kicker">{t("TOTAL PORTFOLIO VALUE")}</p>
               <div className="ui-segment">
                 {["1D", "1W", "1M", "3M", "1Y", "ALL"].map((r) => (
                   <button
@@ -166,13 +181,16 @@ export function Investments({ route }: { route: string }) {
                 : amount(equity + BigInt(w.account.cashMinor))}
             </div>
             <p className={gain < 0n ? "ui-negative" : "ui-positive"}>
-              {gain < 0n ? "▼" : "▲"} {amount(gain)} unrealized return · Cash{" "}
-              {amount(w.account.cashMinor)}
+              {gain < 0n ? "▼" : "▲"}{" "}
+              {t("{gain} unrealized return · Cash {cash}", {
+                gain: amount(gain),
+                cash: amount(w.account.cashMinor),
+              })}
             </p>
             <Chart points={observations} />
           </Box>
-          <Box title="Asset Allocation">
-            <div className="ui-tabs" aria-label="Allocation grouping">
+          <Box title={t("Asset Allocation")}>
+            <div className="ui-tabs" aria-label={t("Allocation grouping")}>
               {[
                 ["class", "Asset class"],
                 ["sector", "Sector"],
@@ -190,15 +208,15 @@ export function Investments({ route }: { route: string }) {
             </div>
             <Allocation items={classes} />
           </Box>
-          <Box className="ui-wide" title="Your Holdings">
+          <Box className="ui-wide" title={t("Your Holdings")}>
             <div className="spread">
               <p className="ui-caption">
-                Native positions and synthetic valuations
+                {t("Native positions and synthetic valuations")}
               </p>
               <input
                 className="ui-search"
-                aria-label="Filter holdings"
-                placeholder="Filter ticker or name…"
+                aria-label={t("Filter holdings")}
+                placeholder={t("Filter ticker or name…")}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
@@ -216,7 +234,9 @@ export function Investments({ route }: { route: string }) {
                       <span className="ui-asset-mark">{p.symbol}</span>
                       <span>
                         <strong>{a.name}</strong>
-                        <small>{shares(p.units)} shares</small>
+                        <small>
+                          {t("{count} shares", { count: shares(p.units) })}
+                        </small>
                       </span>
                     </span>
                     <span>
@@ -239,18 +259,18 @@ export function Investments({ route }: { route: string }) {
             <div
               className="ui-wide-scroll ui-desktop-holdings"
               role="region"
-              aria-label="Financial records"
+              aria-label={t("Financial records")}
               tabIndex={0}
             >
               <table className="ui-table">
                 <thead>
                   <tr>
-                    <th>Asset</th>
-                    <th>Shares</th>
-                    <th>Avg cost</th>
-                    <th>Current price</th>
-                    <th>Total value</th>
-                    <th>Total return</th>
+                    <th>{t("Asset")}</th>
+                    <th>{t("Shares")}</th>
+                    <th>{t("Avg cost")}</th>
+                    <th>{t("Current price")}</th>
+                    <th>{t("Total value")}</th>
+                    <th>{t("Total return")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -297,31 +317,35 @@ export function Investments({ route }: { route: string }) {
             </div>
             {!positions.length && (
               <p className="ui-caption">
-                No matching positions. Explore assets below to review a first
-                investment.
+                {t(
+                  "No matching positions. Explore assets below to review a first investment.",
+                )}
               </p>
             )}
           </Box>
-          <Box title="Move brokerage cash">
+          <Box title={t("Move brokerage cash")}>
             <MoneyTransfer />
           </Box>
-          <Box title="Income & dividends">
-            <p className="ui-kicker">Recorded dividends</p>
+          <Box title={t("Income & dividends")}>
+            <p className="ui-kicker">{t("Recorded dividends")}</p>
             <div className="ui-number">
               {amount(
                 w.dividends.reduce((n, d) => n + BigInt(d.amountMinor), 0n),
               )}
             </div>
             <p className="ui-caption">
-              Payouts require a declared synthetic corporate action and actual
-              holdings at its record time. Projected income is not cash.
+              {t(
+                "Payouts require a declared synthetic corporate action and actual holdings at its record time. Projected income is not cash.",
+              )}
             </p>
             {w.dividends.map((d) => (
               <p key={d.id}>
                 {d.symbol} · {d.recordDate} · {amount(d.amountMinor)}
               </p>
             ))}
-            <a href="#/invest/watchlist">Manage dividend reinvestment →</a>
+            <a href="#/invest/watchlist">
+              {t("Manage dividend reinvestment →")}
+            </a>
           </Box>
         </div>
       )}
@@ -329,16 +353,18 @@ export function Investments({ route }: { route: string }) {
       <div className="ui-grid">
         <Box
           className="ui-wide"
-          title={part === "watchlist" ? "Watched assets" : "Explore assets"}
+          title={
+            part === "watchlist" ? t("Watched assets") : t("Explore assets")
+          }
         >
           <div className="spread">
             <p className="ui-caption">
-              Synthetic catalogue · no live exchange feed
+              {t("Synthetic catalogue · no live exchange feed")}
             </p>
             <input
               className="ui-search"
-              aria-label="Search assets"
-              placeholder="Search stocks, ETFs, bonds…"
+              aria-label={t("Search assets")}
+              placeholder={t("Search stocks, ETFs, bonds…")}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
@@ -354,7 +380,9 @@ export function Investments({ route }: { route: string }) {
                 </div>
                 <button
                   className="secondary"
-                  aria-label={(a.watched ? "Unwatch " : "Watch ") + a.symbol}
+                  aria-label={
+                    (a.watched ? t("Unwatch ") : t("Watch ")) + a.symbol
+                  }
                   onClick={() =>
                     void act("WATCHLIST", {
                       symbol: a.symbol,
@@ -367,7 +395,7 @@ export function Investments({ route }: { route: string }) {
               </div>
             ))}
           {part === "watchlist" && !assets.some((a) => a.watched) && (
-            <p>No watchlist entries. Open an asset to add it.</p>
+            <p>{t("No watchlist entries. Open an asset to add it.")}</p>
           )}
         </Box>
       </div>
@@ -399,14 +427,14 @@ function PortfolioInsights() {
       .sort((a, b) => a.payAt.localeCompare(b.payAt))[0];
   return (
     <div className="ui-grid two">
-      <Box title="Position performance">
+      <Box title={t("Position performance")}>
         <dl className="ui-stats">
           <div>
-            <dt>Realized return</dt>
+            <dt>{t("Realized return")}</dt>
             <dd>{amount(w.realizedMinor ?? "0")}</dd>
           </div>
           <div>
-            <dt>Unrealized return</dt>
+            <dt>{t("Unrealized return")}</dt>
             <dd>
               {amount(
                 w.positions.reduce((n, p) => n + BigInt(p.returnMinor), 0n),
@@ -437,24 +465,25 @@ function PortfolioInsights() {
           contributions; a market benchmark feed has not been supplied.
         </p>
       </Box>
-      <Box title="Income outlook">
-        <p className="ui-kicker">Indicative annual income</p>
+      <Box title={t("Income outlook")}>
+        <p className="ui-kicker">{t("Indicative annual income")}</p>
         <div className="ui-number">{amount(projected)}</div>
         <p className="ui-caption">
-          Uses current synthetic values and fixture yields. This estimate is not
-          a promised return or a cash entitlement.
+          {t(
+            "Uses current synthetic values and fixture yields. This estimate is not a promised return or a cash entitlement.",
+          )}
         </p>
         {next ? (
           <p>
             Next declared fixture payout: {next.symbol} ·{" "}
-            {new Date(next.payAt).toLocaleDateString()}
+            {new Date(next.payAt).toLocaleDateString(formattingTag())}
             <br />
             <small>
-              Actual entitlement depends on holdings at its record time.
+              {t("Actual entitlement depends on holdings at its record time.")}
             </small>
           </p>
         ) : (
-          <p>No upcoming declared payout for current positions.</p>
+          <p>{t("No upcoming declared payout for current positions.")}</p>
         )}
       </Box>
     </div>
@@ -497,11 +526,14 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
       {error && <Alert>{error}</Alert>}
       <div className="ui-invest-layout">
         <Box>
-          <span className="ui-pill">Synthetic price fixture</span>
+          <span className="ui-pill">{t("Synthetic price fixture")}</span>
           <div className="ui-price">{amount(a.priceMinor)}</div>
           <p className="ui-caption">
-            Observed {new Date(c.wealth.quoteObservedAt).toLocaleString()} · not
-            a live market price
+            {t("Observed {time} · not a live market price", {
+              time: new Date(c.wealth.quoteObservedAt).toLocaleString(
+                formattingTag(),
+              ),
+            })}
           </p>
           <Chart
             points={(c.wealth.priceHistory ?? [])
@@ -510,27 +542,27 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
           />
           <div className="ui-actions">
             <a className="text-link" href={"#/invest/trade/" + a.symbol}>
-              Buy {a.symbol} →
+              {t("Buy {symbol} →", { symbol: a.symbol })}
             </a>
             {p && (
               <a className="text-link" href={"#/invest/trade/" + a.symbol}>
-                Sell position →
+                {t("Sell position →")}
               </a>
             )}
           </div>
         </Box>
-        <Box title="Your position">
+        <Box title={t("Your position")}>
           <dl className="ui-stats">
             <div>
-              <dt>Shares owned</dt>
+              <dt>{t("Shares owned")}</dt>
               <dd>{p ? shares(p.units) : "0"}</dd>
             </div>
             <div>
-              <dt>Market value</dt>
+              <dt>{t("Market value")}</dt>
               <dd>{amount(p?.valueMinor ?? "0")}</dd>
             </div>
             <div>
-              <dt>Average cost</dt>
+              <dt>{t("Average cost")}</dt>
               <dd>
                 {p && BigInt(p.units) > 0n
                   ? amount((BigInt(p.costMinor) * 1000000n) / BigInt(p.units))
@@ -538,25 +570,27 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
               </dd>
             </div>
             <div>
-              <dt>Unrealized return</dt>
+              <dt>{t("Unrealized return")}</dt>
               <dd>{amount(p?.returnMinor ?? "0")}</dd>
             </div>
           </dl>
           <p>{a.description}</p>
           <p className="ui-caption">
-            Fundamentals and analyst ratings are not supplied by this synthetic
-            feed.
+            {t(
+              "Fundamentals and analyst ratings are not supplied by this synthetic feed.",
+            )}
           </p>
         </Box>
-        <Box title="Income & reinvestment">
+        <Box title={t("Income & reinvestment")}>
           <p>
             Declared fixture yield: {(a.dividendBps / 100).toFixed(2)}%
             annualized. Indicative income at current synthetic value:{" "}
             {amount(estimated)} / year.
           </p>
           <p className="ui-caption">
-            This estimate is not an entitlement, a promised return or a cash
-            receipt.
+            {t(
+              "This estimate is not an entitlement, a promised return or a cash receipt.",
+            )}
           </p>
           <button
             className="secondary"
@@ -568,10 +602,12 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
                 .catch((e) => setError(message(e)))
             }
           >
-            {a.drip ? "Disable" : "Enable"} dividend reinvestment
+            {a.drip
+              ? t("Disable dividend reinvestment")
+              : t("Enable dividend reinvestment")}
           </button>
         </Box>
-        <Box title="Price alerts">
+        <Box title={t("Price alerts")}>
           <form
             className="ui-form"
             onSubmit={(e) => {
@@ -583,7 +619,7 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
                   watch: true,
                   alertMinor: minor(text(f, "price")),
                 })
-                .then(() => c.notify("Price alert saved."))
+                .then(() => c.notify(t("Price alert saved.")))
                 .catch((e) => setError(message(e)));
             }}
           >
@@ -591,7 +627,7 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
               Alert price (TST)
               <input name="price" inputMode="decimal" required />
             </label>
-            <button disabled={c.busy}>Save price alert</button>
+            <button disabled={c.busy}>{t("Save price alert")}</button>
           </form>
         </Box>
       </div>
@@ -635,7 +671,9 @@ function Trade({ asset: a }: { asset: Asset }) {
     <>
       <Head
         title={side + " " + a.symbol}
-        sub="Configure an order, then review its exact native terms before authorization."
+        sub={t(
+          "Configure an order, then review its exact native terms before authorization.",
+        )}
       />
       <div className="ui-invest-layout">
         <Box>
@@ -648,29 +686,31 @@ function Trade({ asset: a }: { asset: Asset }) {
           >
             <div className="ui-two">
               <label>
-                Action
+                {t("Action")}
                 <select value={side} onChange={(e) => setSide(e.target.value)}>
-                  <option>BUY</option>
-                  <option>SELL</option>
+                  <option>{t("BUY")}</option>
+                  <option>{t("SELL")}</option>
                 </select>
               </label>
               <label>
-                Order type
+                {t("Order type")}
                 <select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="MARKET">Market</option>
-                  <option value="LIMIT">Limit</option>
+                  <option value="MARKET">{t("Market")}</option>
+                  <option value="LIMIT">{t("Limit")}</option>
                 </select>
               </label>
             </div>
             <label>
-              Investment mode
+              {t("Investment mode")}
               <select value={mode} onChange={(e) => setMode(e.target.value)}>
                 <option value="AMOUNT">Amount (TST)</option>
-                <option value="UNITS">Shares</option>
+                <option value="UNITS">{t("Shares")}</option>
               </select>
             </label>
             <label>
-              {mode === "AMOUNT" ? "Trade amount (TST)" : "Share quantity"}
+              {mode === "AMOUNT"
+                ? t("Trade amount (TST)")
+                : t("Share quantity")}
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -716,7 +756,7 @@ function Trade({ asset: a }: { asset: Asset }) {
                   }
                 }}
               >
-                Max
+                {t("Max")}
               </button>
             </div>
             {type === "LIMIT" && (
@@ -726,29 +766,31 @@ function Trade({ asset: a }: { asset: Asset }) {
               </label>
             )}
             <label>
-              Time in force
+              {t("Time in force")}
               <select name="tif">
                 <option value="DAY">Good for day (UTC)</option>
-                <option value="GTC">Good for 30 days</option>
+                <option value="GTC">{t("Good for 30 days")}</option>
               </select>
             </label>
             {error && <Alert>{error}</Alert>}
-            <button disabled={busy || !c.wealth.account}>Review order</button>
+            <button disabled={busy || !c.wealth.account}>
+              {t("Review order")}
+            </button>
           </form>
         </Box>
-        <Box title="Order context">
+        <Box title={t("Order context")}>
           <AssetLink asset={a} />
           <dl className="ui-stats">
             <div>
-              <dt>Fixture price</dt>
+              <dt>{t("Fixture price")}</dt>
               <dd>{amount(a.priceMinor)}</dd>
             </div>
             <div>
-              <dt>Buying power</dt>
+              <dt>{t("Buying power")}</dt>
               <dd>{amount(c.wealth.account?.buyingPowerMinor ?? "0")}</dd>
             </div>
             <div>
-              <dt>Shares available</dt>
+              <dt>{t("Shares available")}</dt>
               <dd>
                 {p
                   ? shares(
@@ -758,16 +800,16 @@ function Trade({ asset: a }: { asset: Asset }) {
               </dd>
             </div>
             <div>
-              <dt>Commission</dt>
-              <dd>TST 0.00</dd>
+              <dt>{t("Commission")}</dt>
+              <dd>{t("TST 0.00")}</dd>
             </div>
           </dl>
           <p className="ui-safe-notice">
-            Cash-only simulation. No margin or short selling. Real-market PDT
-            and good-faith eligibility are not qualified. Orders require
-            action-bound issuer reauthentication.
+            {t(
+              "Cash-only simulation. No margin or short selling. Real-market PDT and good-faith eligibility are not qualified. Orders require action-bound issuer reauthentication.",
+            )}
           </p>
-          <a href="#/invest/automate">Set up recurring investment →</a>
+          <a href="#/invest/automate">{t("Set up recurring investment →")}</a>
         </Box>
       </div>
     </>
@@ -823,8 +865,10 @@ export function ReviewAction({ id }: { id: string }) {
   return (
     <>
       <Head
-        title={result ? "Instruction receipt" : "Review & authorize"}
-        sub="Exact terms and actual native status are retained for this instruction."
+        title={result ? t("Instruction receipt") : t("Review & authorize")}
+        sub={t(
+          "Exact terms and actual native status are retained for this instruction.",
+        )}
       />
       <Box>
         {error && <Alert>{error}</Alert>}
@@ -842,18 +886,21 @@ export function ReviewAction({ id }: { id: string }) {
                   </dd>
                 </div>
               ))}
-              <dt>Reference</dt>
+              <dt>{t("Reference")}</dt>
               <dd>{review.id}</dd>
-              <dt>Material digest</dt>
+              <dt>{t("Material digest")}</dt>
               <dd>{review.digest}</dd>
-              <dt>Approval expires</dt>
-              <dd>{new Date(review.expiresAt).toLocaleString()}</dd>
+              <dt>{t("Approval expires")}</dt>
+              <dd>
+                {new Date(review.expiresAt).toLocaleString(formattingTag())}
+              </dd>
             </dl>
             {!result && (
               <>
                 <p className="ui-caption">
-                  Issuer reauthentication authorizes only these exact terms. A
-                  placed limit order is not a filled trade.
+                  {t(
+                    "Issuer reauthentication authorizes only these exact terms. A placed limit order is not a filled trade.",
+                  )}
                 </p>
                 {!review.approvalReady ? (
                   <a
@@ -866,7 +913,7 @@ export function ReviewAction({ id }: { id: string }) {
                       )
                     }
                   >
-                    Confirm identity to authorize →
+                    {t("Confirm identity to authorize →")}
                   </a>
                 ) : (
                   <button
@@ -875,17 +922,17 @@ export function ReviewAction({ id }: { id: string }) {
                     }
                     onClick={() => void execute()}
                   >
-                    Submit approved instruction
+                    {t("Submit approved instruction")}
                   </button>
                 )}
                 <button className="secondary" onClick={() => void load()}>
-                  Refresh authorization
+                  {t("Refresh authorization")}
                 </button>
               </>
             )}
             {result && (
               <div role="status">
-                <h2>{String(result.state ?? "Saved")}</h2>
+                <h2>{String(result.state ?? t("Saved"))}</h2>
                 <dl className="ui-receipt">
                   {Object.entries(result)
                     .filter(([k]) => !["token", "cardToken"].includes(k))
@@ -915,7 +962,7 @@ export function ReviewAction({ id }: { id: string }) {
                       : "#/invest"
                   }
                 >
-                  Done →
+                  {t("Done →")}
                 </a>
               </div>
             )}
@@ -940,7 +987,7 @@ function MoneyTransfer() {
         navigate("/invest/review/" + r.id);
       } else {
         await c.command("BROKER_DEPOSIT", input);
-        c.notify("Brokerage deposit posted.");
+        c.notify(t("Brokerage deposit posted."));
       }
     } catch (e) {
       setError(message(e));
@@ -955,23 +1002,26 @@ function MoneyTransfer() {
       }}
     >
       <label>
-        Bank account
+        {t("Bank account")}
         <select name="account" required>
           {c.data.accounts
             .filter((a) => a.state === "ACTIVE")
             .map((a) => (
               <option key={a.id} value={a.id}>
-                •••• {a.id.slice(-4)} · available {amount(a.availableMinor)}
+                {t("•••• {last4} · available {amount}", {
+                  last4: a.id.slice(-4),
+                  amount: amount(a.availableMinor),
+                })}
               </option>
             ))}
         </select>
       </label>
       <div className="ui-two">
         <label>
-          Direction
+          {t("Direction")}
           <select name="direction">
-            <option value="DEPOSIT">Deposit into brokerage</option>
-            <option value="WITHDRAW">Withdraw to bank</option>
+            <option value="DEPOSIT">{t("Deposit into brokerage")}</option>
+            <option value="WITHDRAW">{t("Withdraw to bank")}</option>
           </select>
         </label>
         <label>
@@ -980,31 +1030,31 @@ function MoneyTransfer() {
         </label>
       </div>
       {error && <Alert>{error}</Alert>}
-      <button disabled={c.busy}>Continue transfer</button>
+      <button disabled={c.busy}>{t("Continue transfer")}</button>
     </form>
   );
 }
 function Orders() {
   const c = useConsumer();
   return (
-    <Box title="Recent & open orders">
+    <Box title={t("Recent & open orders")}>
       {!c.wealth.orders.length && (
-        <p className="ui-caption">No orders placed.</p>
+        <p className="ui-caption">{t("No orders placed.")}</p>
       )}
       <div
         className="ui-wide-scroll"
         role="region"
-        aria-label="Financial records"
+        aria-label={t("Financial records")}
         tabIndex={0}
       >
         <table className="ui-table">
           <thead>
             <tr>
-              <th>Asset / side</th>
-              <th>Quantity</th>
-              <th>Status</th>
-              <th>Native receipt</th>
-              <th>Action</th>
+              <th>{t("Asset / side")}</th>
+              <th>{t("Quantity")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Native receipt")}</th>
+              <th>{t("Action")}</th>
             </tr>
           </thead>
           <tbody>
@@ -1023,7 +1073,7 @@ function Orders() {
                       <small className="ui-caption"> · {o.fill.batchId}</small>
                     </>
                   ) : (
-                    <span className="ui-caption">No fill receipt</span>
+                    <span className="ui-caption">{t("No fill receipt")}</span>
                   )}
                 </td>
                 <td>
@@ -1036,7 +1086,7 @@ function Orders() {
                           .catch(() => {})
                       }
                     >
-                      Cancel order
+                      {t("Cancel order")}
                     </button>
                   )}
                 </td>
@@ -1046,7 +1096,7 @@ function Orders() {
         </table>
       </div>
       <button className="secondary" onClick={() => void c.refresh()}>
-        Refresh investment status
+        {t("Refresh investment status")}
       </button>
     </Box>
   );
@@ -1128,13 +1178,15 @@ export function Automation() {
   return (
     <>
       <Head
-        title="Automated Wealth Autopilot"
-        sub="Explicit recurring instructions, retained consent and native execution receipts."
+        title={t("Automated Wealth Autopilot")}
+        sub={t(
+          "Explicit recurring instructions, retained consent and native execution receipts.",
+        )}
       />
       {summary && (
         <div className="ui-grid">
           <Box className="ui-hero">
-            <p className="ui-kicker">APPROXIMATE MONTHLY COMMITMENT</p>
+            <p className="ui-kicker">{t("APPROXIMATE MONTHLY COMMITMENT")}</p>
             <div className="ui-number">
               {amount(
                 BigInt(summary.saveMonthlyMinor) +
@@ -1143,33 +1195,34 @@ export function Automation() {
             </div>
             <p>
               {summary.activeCount} active instruction(s) · Next due:{" "}
-              {summary.nextDueDate ?? "None"}
+              {summary.nextDueDate ?? t("None")}
             </p>
             <p className="ui-caption">
               Daily × 365/12, weekly × 52/12, biweekly × 26/12; estimates round
               up to a minor unit. Actual calendar executions vary.
             </p>
           </Box>
-          <Box title="Completed instructions">
+          <Box title={t("Completed instructions")}>
             <dl className="ui-stats">
               <div>
-                <dt>Saved to date</dt>
+                <dt>{t("Saved to date")}</dt>
                 <dd>{amount(summary.totalSavedMinor)}</dd>
               </div>
               <div>
-                <dt>Invested to date</dt>
+                <dt>{t("Invested to date")}</dt>
                 <dd>{amount(summary.totalInvestedMinor)}</dd>
               </div>
             </dl>
             <p className="ui-caption">
-              Posted financial receipts across every retained version.
-              Investment totals reflect actual executed costs.
+              {t(
+                "Posted financial receipts across every retained version. Investment totals reflect actual executed costs.",
+              )}
             </p>
           </Box>
         </div>
       )}
       <div className="ui-grid two">
-        <Box title="Your preferences">
+        <Box title={t("Your preferences")}>
           <label className="ui-form">
             Risk preference: {risk} / 5
             <input
@@ -1186,13 +1239,13 @@ export function Automation() {
               void c.command("PREFERENCES", { riskLevel: risk }).catch(() => {})
             }
           >
-            Save preference
+            {t("Save preference")}
           </button>
           <p className="ui-caption">
             Preference only; changing it does not trade or rebalance your
             holdings.
           </p>
-          <h3>Explore thematic funds</h3>
+          <h3>{t("Explore thematic funds")}</h3>
           {c.wealth.assets
             .filter((a) => a.class === "ETFs")
             .map((a) => (
@@ -1205,15 +1258,16 @@ export function Automation() {
           <Box
             title={
               editing
-                ? "Edit recurring instruction"
-                : "Create recurring instruction"
+                ? t("Edit recurring instruction")
+                : t("Create recurring instruction")
             }
           >
             {editing && (
               <p className="ui-safe-notice">
-                A new issuer approval replaces these terms. Previous consent and
-                completed runs remain in history. This instruction will remain{" "}
-                {editing.state.toLowerCase()}.
+                {t(
+                  "A new issuer approval replaces these terms. Previous consent and completed runs remain in history. This instruction will remain {state}.",
+                  { state: editing.state.toLowerCase() },
+                )}
               </p>
             )}
             <form
@@ -1225,14 +1279,14 @@ export function Automation() {
               }}
             >
               <label>
-                Instruction kind
+                {t("Instruction kind")}
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="INVEST">Recurring investment</option>
-                  <option value="SAVE">Recurring vault saving</option>
+                  <option value="INVEST">{t("Recurring investment")}</option>
+                  <option value="SAVE">{t("Recurring vault saving")}</option>
                 </select>
               </label>
               <label>
-                Funding account
+                {t("Funding account")}
                 <select
                   name="account"
                   defaultValue={editing?.accountId}
@@ -1249,7 +1303,7 @@ export function Automation() {
               </label>
               {kind === "INVEST" ? (
                 <label>
-                  Asset
+                  {t("Asset")}
                   <select
                     name="symbol"
                     defaultValue={editing?.symbol ?? undefined}
@@ -1261,7 +1315,7 @@ export function Automation() {
                 </label>
               ) : (
                 <label>
-                  Destination vault
+                  {t("Destination vault")}
                   <select
                     name="vault"
                     defaultValue={editing?.vaultId ?? undefined}
@@ -1288,7 +1342,7 @@ export function Automation() {
               </label>
               <div className="ui-two">
                 <label>
-                  Frequency
+                  {t("Frequency")}
                   <select
                     name="frequency"
                     defaultValue={editing?.frequency ?? "DAILY"}
@@ -1300,8 +1354,8 @@ export function Automation() {
                 </label>
                 <label>
                   {editing
-                    ? "Next execution date (UTC)"
-                    : "First execution date (UTC)"}
+                    ? t("Next execution date (UTC)")
+                    : t("First execution date (UTC)")}
                   <input
                     name="date"
                     type="date"
@@ -1316,14 +1370,16 @@ export function Automation() {
                 </label>
               </div>
               <p className="ui-caption">
-                Monthly instructions keep the selected day after shorter months.
-                A completed family/date cannot execute again after an edit.
+                {t(
+                  "Monthly instructions keep the selected day after shorter months. A completed family/date cannot execute again after an edit.",
+                )}
               </p>
               {!c.wealth.account && kind === "INVEST" && (
                 <p>
                   <a href="#/invest">
-                    Open your simulated brokerage before creating recurring buys
-                    →
+                    {t(
+                      "Open your simulated brokerage before creating recurring buys →",
+                    )}
                   </a>
                 </p>
               )}
@@ -1333,8 +1389,8 @@ export function Automation() {
                   disabled={c.busy || (kind === "INVEST" && !c.wealth.account)}
                 >
                   {editing
-                    ? "Review updated instruction"
-                    : "Review recurring instruction"}
+                    ? t("Review updated instruction")
+                    : t("Review recurring instruction")}
                 </button>
                 {editing && (
                   <button
@@ -1345,7 +1401,7 @@ export function Automation() {
                       setError("");
                     }}
                   >
-                    Cancel editing
+                    {t("Cancel editing")}
                   </button>
                 )}
               </div>
@@ -1353,7 +1409,7 @@ export function Automation() {
           </Box>
         </div>
       </div>
-      <Box title="Your recurring instructions">
+      <Box title={t("Your recurring instructions")}>
         <label className="review-checkbox">
           <input
             type="checkbox"
@@ -1362,14 +1418,14 @@ export function Automation() {
           />
           Show previous versions & cancelled schedules
         </label>
-        {!visible.length && <p>No current recurring instructions.</p>}
+        {!visible.length && <p>{t("No current recurring instructions.")}</p>}
         {visible.map((s) => (
           <article className="ui-mini-card" key={s.id}>
             <div className="spread">
               <strong>
                 {s.symbol ??
                   c.data.vaults.find((v) => v.id === s.vaultId)?.name ??
-                  "Savings"}{" "}
+                  t("Savings")}{" "}
                 · {amount(s.amountMinor)} / {s.frequency.toLowerCase()}
               </strong>
               <span className="ui-pill">
@@ -1377,25 +1433,40 @@ export function Automation() {
               </span>
             </div>
             <p>
-              {s.state === "CANCELLED" ? "Last retained due date" : "Next due"}:{" "}
-              {s.nextRun} UTC · Funding •••• {s.accountId.slice(-4)}
+              {t("{label}: {date} UTC · Funding •••• {last4}", {
+                label:
+                  s.state === "CANCELLED"
+                    ? t("Last retained due date")
+                    : t("Next due"),
+                date: s.nextRun,
+                last4: s.accountId.slice(-4),
+              })}
             </p>
             {s.familyId && (
               <p>
-                {s.completedRuns ?? 0} execution(s) in this version ·{" "}
-                {amount(s.familyExecutedMinor ?? "0")} executed across{" "}
-                {s.familyCompletedRuns ?? 0} completed family run(s)
+                {t(
+                  "{runs} execution(s) in this version · {amount} executed across {familyRuns} completed family run(s)",
+                  {
+                    runs: s.completedRuns ?? 0,
+                    amount: amount(s.familyExecutedMinor ?? "0"),
+                    familyRuns: s.familyCompletedRuns ?? 0,
+                  },
+                )}
               </p>
             )}
             {s.lastError && (
               <p role="status">
-                {s.lastError} · Execution awaits review; no completion is
-                assumed.
+                {s.lastError} ·{" "}
+                {t("Execution awaits review; no completion is assumed.")}
               </p>
             )}
             {s.recentRuns && s.recentRuns.length > 0 && (
               <details>
-                <summary>Execution receipts ({s.completedRuns})</summary>
+                <summary>
+                  {t("Execution receipts ({count})", {
+                    count: s.completedRuns ?? 0,
+                  })}
+                </summary>
                 {s.recentRuns.map((r) => (
                   <p key={r.batchId}>
                     {r.dueDate} · {amount(r.executedMinor)}
@@ -1404,7 +1475,7 @@ export function Automation() {
                   </p>
                 ))}
                 <small className="ui-caption">
-                  Most recent five receipts for this version.
+                  {t("Most recent five receipts for this version.")}
                 </small>
               </details>
             )}
@@ -1413,7 +1484,7 @@ export function Automation() {
                 <>
                   {s.familyId && (
                     <button className="secondary" onClick={() => edit(s)}>
-                      Edit instruction
+                      {t("Edit instruction")}
                     </button>
                   )}
                   <button
@@ -1427,7 +1498,9 @@ export function Automation() {
                         .catch(() => {})
                     }
                   >
-                    {s.state === "ACTIVE" ? "Pause" : "Resume"} schedule
+                    {s.state === "ACTIVE"
+                      ? t("Pause schedule")
+                      : t("Resume schedule")}
                   </button>
                   <button
                     className="quiet"
@@ -1440,7 +1513,7 @@ export function Automation() {
                         .catch(() => {})
                     }
                   >
-                    Cancel schedule
+                    {t("Cancel schedule")}
                   </button>
                 </>
               )}

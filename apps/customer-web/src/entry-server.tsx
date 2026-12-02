@@ -4,19 +4,25 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import {
   ErrorBoundary,
+  I18nProvider,
   SessionProvider,
+  type Locale,
   type ServerSession,
 } from "@piggybank/web-core";
+import "./i18n";
 import { Root } from "./App";
 
-export function render(session: ServerSession): string {
+// renderToString is synchronous, so the module locale the provider sets cannot leak between concurrent requests.
+export function render(session: ServerSession, locale: Locale): string {
   return renderToString(
     <React.StrictMode>
-      <ErrorBoundary>
-        <SessionProvider trust="customer" initial={session}>
-          <Root />
-        </SessionProvider>
-      </ErrorBoundary>
+      <I18nProvider initial={locale}>
+        <ErrorBoundary>
+          <SessionProvider trust="customer" initial={session}>
+            <Root />
+          </SessionProvider>
+        </ErrorBoundary>
+      </I18nProvider>
     </React.StrictMode>,
   );
 }

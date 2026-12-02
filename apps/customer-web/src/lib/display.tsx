@@ -1,16 +1,16 @@
-import { Badge } from "@piggybank/web-core";
+import { Badge, msg, t } from "@piggybank/web-core";
 const labels: Record<string, string> = {
-  DRAFT: "In progress",
-  SUBMITTING: "Submitted",
-  CONTROLS_PENDING: "Checks in progress",
-  MANUAL_REVIEW: "With our team",
-  INFORMATION_REQUIRED: "Information needed",
-  DECLINED: "Application declined",
-  ACTIVE: "Account ready",
-  EXPIRED: "Expired",
-  OPEN: "Open",
-  PROPOSED: "Under review",
-  CLOSED: "Closed",
+  DRAFT: msg("In progress"),
+  SUBMITTING: msg("Submitted"),
+  CONTROLS_PENDING: msg("Checks in progress"),
+  MANUAL_REVIEW: msg("With our team"),
+  INFORMATION_REQUIRED: msg("Information needed"),
+  DECLINED: msg("Application declined"),
+  ACTIVE: msg("Account ready"),
+  EXPIRED: msg("Expired"),
+  OPEN: msg("Open"),
+  PROPOSED: msg("Under review"),
+  CLOSED: msg("Closed"),
 };
 
 export function StateBadge({ state }: { state: string }) {
@@ -26,7 +26,9 @@ export function StateBadge({ state }: { state: string }) {
               : "attention"
       }
     >
-      {labels[state] ?? state.toLowerCase().replaceAll("_", " ")}
+      {labels[state]
+        ? t(labels[state])
+        : state.toLowerCase().replaceAll("_", " ")}
     </Badge>
   );
 }

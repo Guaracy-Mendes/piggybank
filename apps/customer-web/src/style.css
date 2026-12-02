@@ -1630,3 +1630,14 @@
 .inline-action {
   display: contents;
 }
+
+/* P6: language selector (each language is named in itself). */
+.language-switcher select {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}

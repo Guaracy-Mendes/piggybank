@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  useSession,
+  value,
+  t as tr,
+  formattingTag,
+} from "@piggybank/web-core";
 import { useConsumer } from "./context";
 import { Box, Head, Progress, Allocation } from "./components";
 import {
@@ -30,13 +37,16 @@ export function AccountSelect({ name = "accountId" }: { name?: string }) {
   const c = useConsumer();
   return (
     <label>
-      Bank account
+      {tr("Bank account")}
       <select name={name} required>
         {c.data.accounts
           .filter((a) => a.state === "ACTIVE")
           .map((a) => (
             <option key={a.id} value={a.id}>
-              •••• {a.id.slice(-4)} · {amount(a.availableMinor)} available
+              {tr("•••• {last4} · {amount} available", {
+                last4: a.id.slice(-4),
+                amount: amount(a.availableMinor),
+              })}
             </option>
           ))}
       </select>
@@ -69,7 +79,7 @@ function CommandForm({
           .then(() => build(new FormData(form)))
           .then((input) => c.command(action, input))
           .then((v) => {
-            c.notify("Your instruction was saved.");
+            c.notify(tr("Your instruction was saved."));
             after?.(v);
           })
           .catch((e) => setError(message(e)));
@@ -97,12 +107,16 @@ export function Home({ name }: { name?: string }) {
   return (
     <>
       <Head
-        title={`Good to see you${name ? ", " + name : ""}.`}
-        sub="A clear view of your money and what you’re building."
+        title={
+          name
+            ? tr("Good to see you, {name}.", { name })
+            : tr("Good to see you.")
+        }
+        sub={tr("A clear view of your money and what you’re building.")}
       >
         <StreakBadge p={d.progress} />
         <button className="secondary" onClick={() => void c.refresh()}>
-          Refresh
+          {tr("Refresh")}
         </button>
         <button
           className="secondary"
@@ -114,45 +128,49 @@ export function Home({ name }: { name?: string }) {
               .catch(() => {})
           }
         >
-          {d.preferences.hideBalance ? "Show" : "Hide"} net worth
+          {d.preferences.hideBalance
+            ? tr("Show net worth")
+            : tr("Hide net worth")}
         </button>
       </Head>
       <div className="ui-grid">
         <Box className="ui-hero">
-          <p className="ui-kicker">TOTAL PERSONAL NET WORTH</p>
+          <p className="ui-kicker">{tr("TOTAL PERSONAL NET WORTH")}</p>
           <div className="ui-number">
             {d.preferences.hideBalance ? "••••••" : amount(total)}
           </div>
           <MonthlyDelta p={d.progress} hidden={d.preferences.hideBalance} />
           <p>
-            Banking, personal savings and synthetic investments in one place.
+            {tr(
+              "Banking, personal savings and synthetic investments in one place.",
+            )}
           </p>
           <div className="ui-actions">
             <a className="ui-pill" href="#/wallet">
-              Add money ↗
+              {tr("Add money ↗")}
             </a>
             <a className="ui-pill" href="#/payments">
-              Send money →
+              {tr("Send money →")}
             </a>
             <a className="ui-pill" href="#/save/new">
-              Create a vault +
+              {tr("Create a vault +")}
             </a>
           </div>
         </Box>
-        <Box title="Your allocation">
+        <Box title={tr("Your allocation")}>
           <Allocation
-            label="Net worth"
+            label={tr("Net worth")}
             items={[
-              { name: "Banking", value: bank },
-              { name: "Personal vaults", value: saved },
-              { name: "Investments", value: invest },
+              { name: tr("Banking"), value: bank },
+              { name: tr("Personal vaults"), value: saved },
+              { name: tr("Investments"), value: invest },
             ]}
           />
         </Box>
-        <Box title="Save for what matters">
+        <Box title={tr("Save for what matters")}>
           <div className="spread">
             <strong>{amount(saved)}</strong>
-            <a href="#/save">All vaults →</a>
+            <a href="#/save">{tr("All vaults →")}</a>
           </div>
           {d.vaults
             .filter((v) => v.membership === "ACTIVE")
@@ -163,14 +181,17 @@ export function Home({ name }: { name?: string }) {
                   {v.icon} {v.name}
                 </a>
                 <p>
-                  {amount(v.bookedMinor)} of {amount(v.targetMinor)}
+                  {tr("{progress} of {target}", {
+                    progress: amount(v.bookedMinor),
+                    target: amount(v.targetMinor),
+                  })}
                 </p>
                 <Progress value={v.bookedMinor} max={v.targetMinor} />
               </div>
             ))}
           {!d.vaults.length && (
             <p className="ui-caption">
-              Name a goal and start saving toward it.
+              {tr("Name a goal and start saving toward it.")}
             </p>
           )}
           <p className="ui-caption">
@@ -178,27 +199,32 @@ export function Home({ name }: { name?: string }) {
             your personal net worth.
           </p>
         </Box>
-        <Box title="This month’s spending">
+        <Box title={tr("This month’s spending")}>
           <div className="ui-number">{amount(d.analytics.spentMinor)}</div>
           <p>
-            Income {amount(d.analytics.incomeMinor)} · {d.analytics.from} to{" "}
-            {d.analytics.to} (exclusive)
+            {tr("Income {income} · {from} to {to} (exclusive)", {
+              income: amount(d.analytics.incomeMinor),
+              from: d.analytics.from,
+              to: d.analytics.to,
+            })}
           </p>
           <a href="#/spend">Explore budgets & insights →</a>
           <div className="ui-mini-card">
-            <strong>Ready for your next chapter?</strong>
+            <strong>{tr("Ready for your next chapter?")}</strong>
             <p>
-              Build an investment portfolio with fractional synthetic shares.
+              {tr(
+                "Build an investment portfolio with fractional synthetic shares.",
+              )}
             </p>
-            <a href="#/invest">Explore investing →</a>
+            <a href="#/invest">{tr("Explore investing →")}</a>
           </div>
         </Box>
-        <Box title="Net worth by month">
+        <Box title={tr("Net worth by month")}>
           <NetWorthHistory p={d.progress} hidden={d.preferences.hideBalance} />
         </Box>
-        <Box className="ui-wide" title="Recent activity">
+        <Box className="ui-wide" title={tr("Recent activity")}>
           <ActivityList items={d.activity.slice(0, 5)} />
-          <a href="#/spend/activity">View all transactions →</a>
+          <a href="#/spend/activity">{tr("View all transactions →")}</a>
         </Box>
       </div>
     </>
@@ -215,8 +241,8 @@ export function Savings({ route }: { route: string }) {
     return (
       <>
         <Head
-          title="Create a savings vault"
-          sub="A dedicated native balance for a goal that matters."
+          title={tr("Create a savings vault")}
+          sub={tr("A dedicated native balance for a goal that matters.")}
         />
         <Box>
           <VaultEditor />
@@ -228,14 +254,21 @@ export function Savings({ route }: { route: string }) {
       <>
         <Head
           title={v.icon + " " + v.name}
-          sub={`${v.members} active member(s) · ${v.locked ? "Locked" : "Unlocked"} · ${v.mutual ? "Unanimous shared withdrawals" : "Personal withdrawals"}`}
+          sub={tr("{members} active member(s) · {lock} · {withdrawals}", {
+            members: v.members,
+            lock: v.locked ? tr("Locked") : tr("Unlocked"),
+            withdrawals: v.mutual
+              ? tr("Unanimous shared withdrawals")
+              : tr("Personal withdrawals"),
+          })}
         />
         {error && <Alert>{error}</Alert>}
         {v.membership === "INVITED" ? (
-          <Box title="Your invitation">
+          <Box title={tr("Your invitation")}>
             <p>
-              Join this savings pool to contribute and approve shared
-              withdrawals.
+              {tr(
+                "Join this savings pool to contribute and approve shared withdrawals.",
+              )}
             </p>
             <button
               disabled={c.busy}
@@ -245,7 +278,7 @@ export function Savings({ route }: { route: string }) {
                   .catch((e) => setError(message(e)))
               }
             >
-              Accept invitation
+              {tr("Accept invitation")}
             </button>
           </Box>
         ) : (
@@ -256,20 +289,27 @@ export function Savings({ route }: { route: string }) {
                   <img
                     className="ui-vault-photo"
                     src={c.data.vaultPhotos[v.id]}
-                    alt={"Goal photo for " + v.name}
+                    alt={tr("Goal photo for {vault}", { vault: v.name })}
                   />
                 )}
-                <p className="ui-kicker">VAULT BALANCE</p>
+                <p className="ui-kicker">{tr("VAULT BALANCE")}</p>
                 <div className="ui-number">{amount(v.bookedMinor)}</div>
                 <p>
-                  {amount(v.heldMinor)} reserved · Target{" "}
-                  {amount(v.targetMinor)}
-                  {v.targetDate ? " by " + v.targetDate : ""}
+                  {v.targetDate
+                    ? tr("{held} reserved · Target {target} by {date}", {
+                        held: amount(v.heldMinor),
+                        target: amount(v.targetMinor),
+                        date: v.targetDate,
+                      })
+                    : tr("{held} reserved · Target {target}", {
+                        held: amount(v.heldMinor),
+                        target: amount(v.targetMinor),
+                      })}
                 </p>
                 <Progress value={v.bookedMinor} max={v.targetMinor} />
                 <VaultTransfer vault={v} />
               </Box>
-              <Box title="Vault settings">
+              <Box title={tr("Vault settings")}>
                 {v.isOwner ? (
                   <>
                     <VaultEditor vault={v} />
@@ -285,31 +325,33 @@ export function Savings({ route }: { route: string }) {
                           .catch((e) => setError(message(e)))
                       }
                     >
-                      {v.locked ? "Unlock" : "Lock"} vault
+                      {v.locked ? tr("Unlock vault") : tr("Lock vault")}
                     </button>
-                    <h3>Invite a contributor</h3>
+                    <h3>{tr("Invite a contributor")}</h3>
                     <CommandForm
                       action="VAULT_INVITE"
                       build={(f) => ({
                         id: v.id,
                         receivingReference: text(f, "reference"),
                       })}
-                      label="Invite member"
+                      label={tr("Invite member")}
                     >
                       <label>
-                        Their receiving reference
+                        {tr("Their receiving reference")}
                         <input name="reference" required maxLength={100} />
                       </label>
                       <p className="ui-caption">
-                        Shared withdrawals require every active member’s
-                        approval.
+                        {tr(
+                          "Shared withdrawals require every active member’s approval.",
+                        )}
                       </p>
                     </CommandForm>
                   </>
                 ) : (
                   <p>
-                    The owner manages this vault. You can contribute and approve
-                    shared withdrawals.
+                    {tr(
+                      "The owner manages this vault. You can contribute and approve shared withdrawals.",
+                    )}
                   </p>
                 )}
               </Box>
@@ -317,7 +359,7 @@ export function Savings({ route }: { route: string }) {
             {(c.data.vaultContributors ?? []).some(
               (x) => x.vaultId === v.id,
             ) && (
-              <Box title="Member contributions">
+              <Box title={tr("Member contributions")}>
                 <p className="ui-caption">
                   Lifetime attributable posted contributions; withdrawals change
                   the pool balance, not these historical totals.
@@ -340,11 +382,11 @@ export function Savings({ route }: { route: string }) {
               </Box>
             )}
             <GroupRequests vault={v} />
-            <Box title="Vault ledger">
+            <Box title={tr("Vault ledger")}>
               <p className="ui-caption">
-                Native vault-side contributions and withdrawals from its most
-                recent posted movements. The vault balance includes every native
-                entry.
+                {tr(
+                  "Native vault-side contributions and withdrawals from its most recent posted movements. The vault balance includes every native entry.",
+                )}
               </p>
               <ActivityList
                 items={(c.data.vaultActivity ?? []).filter(
@@ -354,19 +396,22 @@ export function Savings({ route }: { route: string }) {
             </Box>
           </>
         )}
-        <a href="#/save">← Back to Savings</a>
+        <a href="#/save">{tr("← Back to Savings")}</a>
       </>
     );
   return (
     <>
-      <Head title="Savings Hub" sub="Small habits. Meaningful milestones.">
+      <Head
+        title={tr("Savings Hub")}
+        sub={tr("Small habits. Meaningful milestones.")}
+      >
         <a className="text-link" href="#/save/new">
-          + New vault
+          {tr("+ New vault")}
         </a>
       </Head>
       <div className="ui-grid">
         <Box className="ui-hero">
-          <p className="ui-kicker">YOUR PERSONAL SAVINGS</p>
+          <p className="ui-kicker">{tr("YOUR PERSONAL SAVINGS")}</p>
           <div className="ui-number">
             {amount(
               c.data.vaults
@@ -374,54 +419,69 @@ export function Savings({ route }: { route: string }) {
                 .reduce((n, v) => n + BigInt(v.bookedMinor), 0n),
             )}
           </div>
-          <p>Shared balances are listed separately in their pool cards.</p>
+          <p>
+            {tr("Shared balances are listed separately in their pool cards.")}
+          </p>
           {c.data.savings?.enrollment?.active ? (
             <p>
               <a className="ui-pill" href="#/save/interest">
-                Earning {c.data.savings.rate.apyPercent}% APY →
+                {tr("Earning {apy}% APY →", {
+                  apy: c.data.savings.rate.apyPercent,
+                })}
               </a>
             </p>
           ) : c.data.savings ? (
             <p>
               <a className="ui-pill" href="#/save/interest">
-                Earn up to {c.data.savings.program.maxApyPercent}% APY →
+                {tr("Earn up to {apy}% APY →", {
+                  apy: c.data.savings.program.maxApyPercent,
+                })}
               </a>
             </p>
           ) : null}
           <a className="ui-pill" href="#/invest/automate">
-            Set up automatic savings →
+            {tr("Set up automatic savings →")}
           </a>
         </Box>
-        <Box title="Savings achievements">
+        <Box title={tr("Savings achievements")}>
           {c.data.progress && (
             <>
               <p>
                 <StreakBadge p={c.data.progress} />
               </p>
               <p>
-                {c.data.progress.badges.filter((b) => b.unlocked).length} of{" "}
-                {c.data.progress.badges.length} badges unlocked · longest streak{" "}
-                {c.data.progress.savings.longestDays} day(s)
+                {tr(
+                  "{unlocked} of {total} badges unlocked · longest streak {days} day(s)",
+                  {
+                    unlocked: c.data.progress.badges.filter((b) => b.unlocked)
+                      .length,
+                    total: c.data.progress.badges.length,
+                    days: c.data.progress.savings.longestDays,
+                  },
+                )}
               </p>
             </>
           )}
           <p>
-            {
-              c.data.vaults.filter(
+            {tr("{count} goals reached", {
+              count: c.data.vaults.filter(
                 (v) => BigInt(v.bookedMinor) >= BigInt(v.targetMinor),
-              ).length
-            }{" "}
-            goals reached
+              ).length,
+            })}
           </p>
           <p>
-            {c.data.vaults.filter((v) => BigInt(v.bookedMinor) > 0n).length}{" "}
-            vaults funded
+            {tr("{count} vaults funded", {
+              count: c.data.vaults.filter((v) => BigInt(v.bookedMinor) > 0n)
+                .length,
+            })}
           </p>
           <p>
-            {amount(c.data.roundups?.savedMinor ?? "0")} saved with round-ups
+            {tr("{amount} saved with round-ups", {
+              amount: amount(c.data.roundups?.savedMinor ?? "0"),
+            })}
           </p>
           <p className="ui-caption">
-            Achievements reflect actual balances and saving receipts.
+            {tr("Achievements reflect actual balances and saving receipts.")}
           </p>
           <a href="#/save/milestones">View streaks & badges →</a>
         </Box>
@@ -433,12 +493,12 @@ export function Savings({ route }: { route: string }) {
               <span className="ui-asset-mark">{v.icon}</span>
               <span className="ui-pill">
                 {v.membership === "INVITED"
-                  ? "Invitation"
+                  ? tr("Invitation")
                   : v.members > 1
-                    ? "Shared pool"
+                    ? tr("Shared pool")
                     : v.locked
-                      ? "Locked"
-                      : "Personal"}
+                      ? tr("Locked")
+                      : tr("Personal")}
               </span>
             </div>
             <h2>
@@ -447,15 +507,19 @@ export function Savings({ route }: { route: string }) {
             <div className="ui-number">{amount(v.bookedMinor)}</div>
             <Progress value={v.bookedMinor} max={v.targetMinor} />
             <p className="ui-caption">
-              Goal {amount(v.targetMinor)}
+              {tr("Goal {target}", { target: amount(v.targetMinor) })}
               {v.targetDate ? " · " + v.targetDate : ""}
             </p>
             {v.isOwner && c.data.savings?.enrollment && (
               <p className="ui-caption">
-                Interest earned{" "}
-                {amount(c.data.savings.vaultInterest[v.id] ?? "0")}
+                {tr("Interest earned {amount}", {
+                  amount: amount(c.data.savings.vaultInterest[v.id] ?? "0"),
+                })}
                 {c.data.savings.enrollment.active
-                  ? ` · ${percent(c.data.savings.rate.totalBps)} a year`
+                  ? " · " +
+                    tr("{rate} a year", {
+                      rate: percent(c.data.savings.rate.totalBps),
+                    })
                   : ""}
               </p>
             )}
@@ -463,23 +527,27 @@ export function Savings({ route }: { route: string }) {
         ))}
       </div>
       {!c.data.vaults.length && (
-        <Box title="Make room for your plans">
-          <p>Create a vault for travel, a rainy day or your next milestone.</p>
-          <a href="#/save/new">Create your first vault →</a>
+        <Box title={tr("Make room for your plans")}>
+          <p>
+            {tr(
+              "Create a vault for travel, a rainy day or your next milestone.",
+            )}
+          </p>
+          <a href="#/save/new">{tr("Create your first vault →")}</a>
         </Box>
       )}
-      <Box title="Spare change, bigger possibilities">
+      <Box title={tr("Spare change, bigger possibilities")}>
         <Roundups />
       </Box>
-      <Box title="Merchant saving rules">
+      <Box title={tr("Merchant saving rules")}>
         <SaveRules />
       </Box>
-      <Box title="Interest & disclosures">
+      <Box title={tr("Interest & disclosures")}>
         <InterestSummary p={c.data.progress} />
         <p>
-          Vault interest is credited monthly under the savings interest program
-          you join, from native receipts. Account interest is credited only
-          under an activated account offer with retained consent.
+          {tr(
+            "Vault interest is credited monthly under the savings interest program you join, from native receipts. Account interest is credited only under an activated account offer with retained consent.",
+          )}
         </p>
         <p>
           <a href="#/save/interest">Interest, boosts & referrals →</a>
@@ -505,19 +573,22 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
           86400000,
       );
     if (left === 0n)
-      guidance = "Your current balance already reaches this target.";
+      guidance = tr("Your current balance already reaches this target.");
     else if (Number.isFinite(days) && days === 0)
-      guidance = "Save " + amount(left) + " today to reach this target.";
+      guidance = tr("Save {amount} today to reach this target.", {
+        amount: amount(left),
+      });
     else if (Number.isFinite(days) && days > 0) {
       const horizon = BigInt(days),
         weekly = (left * 7n + horizon - 1n) / horizon,
         monthly = (left * 30n + horizon - 1n) / horizon;
-      guidance =
-        "About " +
-        amount(weekly < left ? weekly : left) +
-        " per week or " +
-        amount(monthly < left ? monthly : left) +
-        " per 30-day month to reach this goal.";
+      guidance = tr(
+        "About {weekly} per week or {monthly} per 30-day month to reach this goal.",
+        {
+          weekly: amount(weekly < left ? weekly : left),
+          monthly: amount(monthly < left ? monthly : left),
+        },
+      );
     }
   } catch {
     /* The submit path reports invalid exact monetary input. */
@@ -532,13 +603,13 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
         targetDate: text(f, "date") || null,
         ...(!v ? { icon: text(f, "icon") } : {}),
       })}
-      label={v ? "Save vault settings" : "Create vault"}
+      label={v ? tr("Save vault settings") : tr("Create vault")}
       after={(r) => {
         if (!v) navigate("/save/" + r.id);
       }}
     >
       <label>
-        Vault name
+        {tr("Vault name")}
         <input name="name" defaultValue={v?.name} required maxLength={64} />
       </label>
       <div className="ui-two">
@@ -553,7 +624,7 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
           />
         </label>
         <label>
-          Target date
+          {tr("Target date")}
           <input
             name="date"
             type="date"
@@ -574,7 +645,7 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
       )}
       {!v && (
         <label>
-          Vault icon
+          {tr("Vault icon")}
           <select name="icon">
             {["✦", "☀", "⌂", "✈", "♥", "♧"].map((x) => (
               <option key={x}>{x}</option>
@@ -604,7 +675,7 @@ function VaultPhoto({ vault: v }: { vault: Vault }) {
               !["image/png", "image/jpeg"].includes(f.type) ||
               f.size > 32768
             ) {
-              setError("Choose a PNG or JPEG of at most 32 KiB.");
+              setError(tr("Choose a PNG or JPEG of at most 32 KiB."));
               return;
             }
             const reader = new FileReader();
@@ -617,7 +688,7 @@ function VaultPhoto({ vault: v }: { vault: Vault }) {
                     content: String(reader.result).split(",")[1],
                   },
                 })
-                .then(() => c.notify("Goal photo saved."))
+                .then(() => c.notify(tr("Goal photo saved.")))
                 .catch((x) => setError(message(x)));
             reader.readAsDataURL(f);
           }}
@@ -632,7 +703,7 @@ function VaultPhoto({ vault: v }: { vault: Vault }) {
               .catch((x) => setError(message(x)))
           }
         >
-          Remove goal photo
+          {tr("Remove goal photo")}
         </button>
       )}
       {error && <Alert>{error}</Alert>}
@@ -650,21 +721,23 @@ function VaultTransfer({ vault: v }: { vault: Vault }) {
         accountId: text(f, "accountId"),
         amountMinor: minor(text(f, "amount")),
       })}
-      label="Submit vault transfer"
+      label={tr("Submit vault transfer")}
     >
       <label>
-        Direction
+        {tr("Direction")}
         <select
           value={direction}
           onChange={(e) => setDirection(e.target.value)}
         >
-          <option value="VAULT_DEPOSIT">Add money to vault</option>
+          <option value="VAULT_DEPOSIT">{tr("Add money to vault")}</option>
           <option
             value={
               v.mutual && v.members > 1 ? "GROUP_WITHDRAW" : "VAULT_WITHDRAW"
             }
           >
-            Withdraw {v.mutual && v.members > 1 ? "with group approval" : ""}
+            {v.mutual && v.members > 1
+              ? tr("Withdraw with group approval")
+              : tr("Withdraw")}
           </option>
         </select>
       </label>
@@ -674,16 +747,18 @@ function VaultTransfer({ vault: v }: { vault: Vault }) {
         <input name="amount" inputMode="decimal" required />
       </label>
       {v.locked && direction !== "VAULT_DEPOSIT" && (
-        <p className="ui-caption">Unlock this vault before withdrawing.</p>
+        <p className="ui-caption">
+          {tr("Unlock this vault before withdrawing.")}
+        </p>
       )}
-      {c.busy && <p role="status">Saving transfer…</p>}
+      {c.busy && <p role="status">{tr("Saving transfer…")}</p>}
     </CommandForm>
   );
 }
 function GroupRequests({ vault: v }: { vault: Vault }) {
   const c = useConsumer();
   return (
-    <Box title="Shared withdrawal approvals">
+    <Box title={tr("Shared withdrawal approvals")}>
       {c.data.groupWithdrawals
         .filter((w) => w.vaultId === v.id)
         .map((w) => (
@@ -693,8 +768,8 @@ function GroupRequests({ vault: v }: { vault: Vault }) {
             </strong>
             <p>
               {w.approved
-                ? "You approved this request."
-                : "Your approval is pending."}
+                ? tr("You approved this request.")
+                : tr("Your approval is pending.")}
             </p>
             {w.state === "PENDING" && (
               <div className="ui-actions">
@@ -706,7 +781,7 @@ function GroupRequests({ vault: v }: { vault: Vault }) {
                         .catch(() => {})
                     }
                   >
-                    Approve shared withdrawal
+                    {tr("Approve shared withdrawal")}
                   </button>
                 )}
                 {w.isRequester && (
@@ -718,7 +793,7 @@ function GroupRequests({ vault: v }: { vault: Vault }) {
                         .catch(() => {})
                     }
                   >
-                    Cancel withdrawal request
+                    {tr("Cancel withdrawal request")}
                   </button>
                 )}
               </div>
@@ -758,17 +833,19 @@ function Roundups() {
     >
       {r?.saved30DaysMinor !== undefined && (
         <div className="ui-mini-card">
-          <p className="ui-kicker">Saved in the last 30 days</p>
+          <p className="ui-kicker">{tr("Saved in the last 30 days")}</p>
           <div className="ui-number">{amount(r.saved30DaysMinor)}</div>
           <p className="ui-caption">
-            Lifetime {amount(r.savedMinor)} · {r.roundupCount} posted
-            round-up(s)
+            {tr("Lifetime {amount} · {count} posted round-up(s)", {
+              amount: amount(r.savedMinor),
+              count: r.roundupCount,
+            })}
           </p>
         </div>
       )}
       <div className="ui-two">
         <label>
-          Spending card
+          {tr("Spending card")}
           <select name="card" defaultValue={r?.cardId} required>
             {c.data.cards.map((x) => (
               <option key={x.id} value={x.id}>
@@ -778,7 +855,7 @@ function Roundups() {
           </select>
         </label>
         <label>
-          Destination vault
+          {tr("Destination vault")}
           <select name="vault" defaultValue={r?.vaultId} required>
             {c.data.vaults
               .filter((v) => v.isOwner)
@@ -790,7 +867,7 @@ function Roundups() {
           </select>
         </label>
         <label>
-          Multiplier
+          {tr("Multiplier")}
           <select name="multiplier" defaultValue={r?.multiplier ?? 1}>
             {[1, 2, 3, 5].map((x) => (
               <option key={x} value={x}>
@@ -815,17 +892,18 @@ function Roundups() {
           name="enabled"
           defaultChecked={r?.enabled ?? true}
         />
-        Enable automatic round-ups
+        {tr("Enable automatic round-ups")}
       </label>
       <p className="ui-caption">
-        Applies to synthetic card purchases. Exact whole amounts save zero.
-        Failed savings do not reverse a completed purchase.
+        {tr(
+          "Applies to synthetic card purchases. Exact whole amounts save zero. Failed savings do not reverse a completed purchase.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       <button
         disabled={c.busy || !c.data.cards.length || !c.data.vaults.length}
       >
-        Review round-up settings
+        {tr("Review round-up settings")}
       </button>
     </form>
   );
@@ -842,14 +920,28 @@ function SaveRules() {
       {rules.map((r) => (
         <div className="ui-mini-card" key={r.id}>
           <strong>
-            {amount(r.amountMinor)} to {vault(r.vaultId)} for each{" "}
-            {r.matchKind === "MERCHANT" ? "purchase at" : "purchase in"}{" "}
-            {r.matchValue}
+            {r.matchKind === "MERCHANT"
+              ? tr("{amount} to {vault} for each purchase at {match}", {
+                  amount: amount(r.amountMinor),
+                  vault: vault(r.vaultId),
+                  match: r.matchValue,
+                })
+              : tr("{amount} to {vault} for each purchase in {match}", {
+                  amount: amount(r.amountMinor),
+                  vault: vault(r.vaultId),
+                  match: r.matchValue,
+                })}
           </strong>
           <p className="ui-caption">
-            Weekly cap {amount(r.weeklyCapMinor)} · saved this week{" "}
-            {amount(r.savedThisWeekMinor)} · lifetime{" "}
-            {amount(r.savedLifetimeMinor)} · {r.enabled ? "active" : "disabled"}
+            {tr(
+              "Weekly cap {cap} · saved this week {week} · lifetime {lifetime} · {state}",
+              {
+                cap: amount(r.weeklyCapMinor),
+                week: amount(r.savedThisWeekMinor),
+                lifetime: amount(r.savedLifetimeMinor),
+                state: r.enabled ? tr("active") : tr("disabled"),
+              },
+            )}
           </p>
           {r.enabled && (
             <button
@@ -860,7 +952,7 @@ function SaveRules() {
                   .catch(() => {})
               }
             >
-              Disable rule
+              {tr("Disable rule")}
             </button>
           )}
         </div>
@@ -888,18 +980,18 @@ function SaveRules() {
       >
         <div className="ui-two">
           <label>
-            Match
+            {tr("Match")}
             <select name="kind">
-              <option value="MERCHANT">Merchant</option>
-              <option value="CATEGORY">Category</option>
+              <option value="MERCHANT">{tr("Merchant")}</option>
+              <option value="CATEGORY">{tr("Category")}</option>
             </select>
           </label>
           <label>
-            Merchant or category name
+            {tr("Merchant or category name")}
             <input name="match" maxLength={64} required />
           </label>
           <label>
-            Spending card
+            {tr("Spending card")}
             <select name="card" required>
               {c.data.cards.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -909,7 +1001,7 @@ function SaveRules() {
             </select>
           </label>
           <label>
-            Destination vault
+            {tr("Destination vault")}
             <select name="vault" required>
               {c.data.vaults
                 .filter((v) => v.isOwner)
@@ -930,14 +1022,15 @@ function SaveRules() {
           </label>
         </div>
         <p className="ui-caption">
-          Each matching synthetic card purchase saves the fixed amount once,
-          until the weekly cap. A failed saving never reverses the purchase.
+          {tr(
+            "Each matching synthetic card purchase saves the fixed amount once, until the weekly cap. A failed saving never reverses the purchase.",
+          )}
         </p>
         {error && <Alert>{error}</Alert>}
         <button
           disabled={c.busy || !c.data.cards.length || !c.data.vaults.length}
         >
-          Review saving rule
+          {tr("Review saving rule")}
         </button>
       </form>
     </>
@@ -949,15 +1042,30 @@ function SplitExpense({ movement: a }: { movement: Activity }) {
   if (existing)
     return (
       <p className="ui-safe-notice" data-testid="split-summary">
-        Split {amount(existing.totalMinor)} with {existing.participants}{" "}
-        {existing.participants === 1 ? "person" : "people"} · {existing.paid}{" "}
-        paid · your share {amount(existing.selfShareMinor)}
+        {existing.participants === 1
+          ? tr(
+              "Split {total} with 1 person · {paid} paid · your share {share}",
+              {
+                total: amount(existing.totalMinor),
+                paid: existing.paid,
+                share: amount(existing.selfShareMinor),
+              },
+            )
+          : tr(
+              "Split {total} with {count} people · {paid} paid · your share {share}",
+              {
+                total: amount(existing.totalMinor),
+                count: existing.participants,
+                paid: existing.paid,
+                share: amount(existing.selfShareMinor),
+              },
+            )}
       </p>
     );
   return (
     <CommandForm
       action="SPLIT_EXPENSE"
-      label="Split this expense"
+      label={tr("Split this expense")}
       build={(f) => ({
         accountId: a.accountId,
         batchId: a.batchId,
@@ -975,10 +1083,10 @@ function SplitExpense({ movement: a }: { movement: Activity }) {
       <FavoriteOptions />
       <label className="review-checkbox">
         <input type="checkbox" name="self" defaultChecked />
-        Include my own share
+        {tr("Include my own share")}
       </label>
       <label>
-        Memo
+        {tr("Memo")}
         <input name="memo" maxLength={120} />
       </label>
       <p className="ui-caption">
@@ -1023,8 +1131,8 @@ export function Spend({ route }: { route: string }) {
   return (
     <>
       <Head
-        title="Spending & Insights"
-        sub="Understand your habits. Make space for your priorities."
+        title={tr("Spending & Insights")}
+        sub={tr("Understand your habits. Make space for your priorities.")}
       />
       <div className="ui-tabs">
         {["insights", "budgets", "activity", "bills"].map((t) => (
@@ -1034,7 +1142,14 @@ export function Spend({ route }: { route: string }) {
             aria-pressed={tab === t}
             onClick={() => setTab(t)}
           >
-            {t[0].toUpperCase() + t.slice(1)}
+            {
+              {
+                insights: tr("Insights"),
+                budgets: tr("Budgets"),
+                activity: tr("Activity"),
+                bills: tr("Bills"),
+              }[t]
+            }
           </button>
         ))}
       </div>
@@ -1042,80 +1157,83 @@ export function Spend({ route }: { route: string }) {
         <>
           <div className="ui-grid">
             <Box className="ui-hero">
-              <p className="ui-kicker">THIS MONTH’S SPENDING</p>
+              <p className="ui-kicker">{tr("THIS MONTH’S SPENDING")}</p>
               <div className="ui-number">{amount(a.spentMinor)}</div>
               <p>
-                {a.from} to {a.to} (exclusive) · all native bank movements for
-                the period
+                {tr(
+                  "{from} to {to} (exclusive) · all native bank movements for the period",
+                  { from: a.from, to: a.to },
+                )}
               </p>
             </Box>
             {c.data.safeToSpend && (
-              <Box title="Safe to spend">
+              <Box title={tr("Safe to spend")}>
                 <div className="ui-number" data-testid="safe-to-spend">
                   {amount(c.data.safeToSpend.safeToSpendMinor)}
                 </div>
                 <dl className="ui-stats">
                   <div>
-                    <dt>Available now</dt>
+                    <dt>{tr("Available now")}</dt>
                     <dd>{amount(c.data.safeToSpend.availableMinor)}</dd>
                   </div>
                   <div>
-                    <dt>Automations due</dt>
+                    <dt>{tr("Automations due")}</dt>
                     <dd>{amount(c.data.safeToSpend.automationsDueMinor)}</dd>
                   </div>
                   <div>
-                    <dt>Bills due</dt>
+                    <dt>{tr("Bills due")}</dt>
                     <dd>{amount(c.data.safeToSpend.billsDueMinor)}</dd>
                   </div>
                 </dl>
                 <p className="ui-caption">
-                  Available balance minus your approved automations and bill
-                  reminders due by {c.data.safeToSpend.through}. A simple local
-                  rule, not a forecast or advice.
+                  {tr(
+                    "Available balance minus your approved automations and bill reminders due by {date}. A simple local rule, not a forecast or advice.",
+                    { date: c.data.safeToSpend.through },
+                  )}
                 </p>
               </Box>
             )}
-            <Box title="Income & outgoings">
+            <Box title={tr("Income & outgoings")}>
               <dl className="ui-stats">
                 <div>
-                  <dt>Income</dt>
+                  <dt>{tr("Income")}</dt>
                   <dd>{amount(a.incomeMinor)}</dd>
                 </div>
                 <div>
-                  <dt>Spent</dt>
+                  <dt>{tr("Spent")}</dt>
                   <dd>{amount(a.spentMinor)}</dd>
                 </div>
                 <div>
-                  <dt>Net bank movement</dt>
+                  <dt>{tr("Net bank movement")}</dt>
                   <dd>
                     {amount(BigInt(a.incomeMinor) - BigInt(a.spentMinor))}
                   </dd>
                 </div>
               </dl>
               <p className="ui-caption">
-                Vault and brokerage transfers are excluded. Native periodic
-                charges remain visible.
+                {tr(
+                  "Vault and brokerage transfers are excluded. Native periodic charges remain visible.",
+                )}
               </p>
             </Box>
           </div>
           <div className="ui-grid two">
-            <Box title="Spending by category">
+            <Box title={tr("Spending by category")}>
               <Allocation
-                label="Spent"
+                label={tr("Spent")}
                 items={a.categories.map((x) => ({
                   name: x.category,
                   value: BigInt(x.spentMinor),
                 }))}
               />
             </Box>
-            <Box title="Top merchants">
+            <Box title={tr("Top merchants")}>
               {a.merchants.map((m) => (
                 <div className="ui-click-row" key={m.name}>
                   <span>
                     {m.name}
                     <small className="ui-caption">
-                      {" "}
-                      · {m.visits} movement(s)
+                      {" · " + tr("{count} movement(s)", { count: m.visits })}
                     </small>
                   </span>
                   <strong>{amount(m.spentMinor)}</strong>
@@ -1123,7 +1241,7 @@ export function Spend({ route }: { route: string }) {
               ))}
               {!a.merchants.length && (
                 <p className="ui-caption">
-                  Your spending insights appear after posted purchases.
+                  {tr("Your spending insights appear after posted purchases.")}
                 </p>
               )}
             </Box>
@@ -1133,7 +1251,7 @@ export function Spend({ route }: { route: string }) {
       )}
       {tab === "budgets" && (
         <div className="ui-grid two">
-          <Box title="Monthly category budgets">
+          <Box title={tr("Monthly category budgets")}>
             {c.data.budgets.map((b) => {
               const s = a.categories.find((x) => x.category === b.category);
               return (
@@ -1151,18 +1269,18 @@ export function Spend({ route }: { route: string }) {
                   />
                   <p className="ui-caption">
                     {b.rollover
-                      ? "Unused prior-month budget rolls into this month."
-                      : "Resets monthly."}{" "}
-                    Alert threshold {b.threshold}%
+                      ? tr("Unused prior-month budget rolls into this month.")
+                      : tr("Resets monthly.")}{" "}
+                    {tr("Alert threshold {percent}%", { percent: b.threshold })}
                   </p>
                 </article>
               );
             })}
             {!c.data.budgets.length && (
-              <p>Set your first budget to track a category.</p>
+              <p>{tr("Set your first budget to track a category.")}</p>
             )}
           </Box>
-          <Box title="Set or update a budget">
+          <Box title={tr("Set or update a budget")}>
             <CommandForm
               action="BUDGET"
               build={(f) => ({
@@ -1173,7 +1291,7 @@ export function Spend({ route }: { route: string }) {
               })}
             >
               <label>
-                Category
+                {tr("Category")}
                 <select name="category">
                   {categories.map((x) => (
                     <option key={x}>{x}</option>
@@ -1197,25 +1315,25 @@ export function Spend({ route }: { route: string }) {
               </label>
               <label className="review-checkbox">
                 <input type="checkbox" name="rollover" />
-                Roll over unused previous-month budget
+                {tr("Roll over unused previous-month budget")}
               </label>
             </CommandForm>
           </Box>
         </div>
       )}
       {tab === "activity" && (
-        <Box title="Transactions">
+        <Box title={tr("Transactions")}>
           <div className="ui-two">
             <label>
-              Search transactions
+              {tr("Search transactions")}
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search note, type or receipt…"
+                placeholder={tr("Search note, type or receipt…")}
               />
             </label>
             <label>
-              Filter category
+              {tr("Filter category")}
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -1235,7 +1353,7 @@ export function Spend({ route }: { route: string }) {
       )}
       {tab === "bills" && (
         <div className="ui-grid two">
-          <Box title="Upcoming bills & subscriptions">
+          <Box title={tr("Upcoming bills & subscriptions")}>
             {c.data.bills.map((b) => (
               <article className="ui-mini-card" key={b.id}>
                 <strong>
@@ -1253,18 +1371,18 @@ export function Spend({ route }: { route: string }) {
                         .catch(() => {})
                     }
                   >
-                    Request cancellation
+                    {tr("Request cancellation")}
                   </button>
                 )}
               </article>
             ))}
             <p className="ui-caption">
-              Reminders and cancellation requests are retained locally. Merchant
-              payment and cancellation confirmations require an external
-              provider.
+              {tr(
+                "Reminders and cancellation requests are retained locally. Merchant payment and cancellation confirmations require an external provider.",
+              )}
             </p>
           </Box>
-          <Box title="Track a bill">
+          <Box title={tr("Track a bill")}>
             <CommandForm
               action="BILL_CREATE"
               build={(f) => ({
@@ -1274,7 +1392,7 @@ export function Spend({ route }: { route: string }) {
               })}
             >
               <label>
-                Merchant
+                {tr("Merchant")}
                 <input name="merchant" maxLength={64} required />
               </label>
               <label>
@@ -1282,7 +1400,7 @@ export function Spend({ route }: { route: string }) {
                 <input name="amount" inputMode="decimal" required />
               </label>
               <label>
-                Next due date
+                {tr("Next due date")}
                 <input name="date" type="date" required />
               </label>
             </CommandForm>
@@ -1316,17 +1434,19 @@ function ActivityList({
             {select && (
               <button
                 className="quiet"
-                aria-label={"View transaction " + a.batchId}
+                aria-label={tr("View transaction {reference}", {
+                  reference: a.batchId,
+                })}
                 onClick={() => select(a)}
               >
-                Details →
+                {tr("Details →")}
               </button>
             )}
           </div>
         </div>
       ))}
       {!items.length && (
-        <p className="ui-caption">No matching posted activity.</p>
+        <p className="ui-caption">{tr("No matching posted activity.")}</p>
       )}
     </>
   );
@@ -1343,32 +1463,32 @@ function ActivityDetail({
     [file, setFile] = useState<{ mime: string; content: string }>();
   return (
     <>
-      <Head title="Transaction details" sub={a.kind.replaceAll("_", " ")}>
+      <Head title={tr("Transaction details")} sub={a.kind.replaceAll("_", " ")}>
         <button className="secondary" onClick={done}>
-          ← Back to transactions
+          {tr("← Back to transactions")}
         </button>
       </Head>
       <div className="ui-grid two">
         <Box>
           <div className="ui-number">{amount(a.deltaMinor)}</div>
           <dl className="ui-receipt">
-            <dt>Native batch receipt</dt>
+            <dt>{tr("Native batch receipt")}</dt>
             <dd>{a.batchId}</dd>
-            <dt>Business date</dt>
+            <dt>{tr("Business date")}</dt>
             <dd>{a.date}</dd>
-            <dt>Account</dt>
+            <dt>{tr("Account")}</dt>
             <dd>{a.accountId}</dd>
           </dl>
           <p className="ui-caption">
-            Metadata never changes the immutable financial journal.
+            {tr("Metadata never changes the immutable financial journal.")}
           </p>
           {BigInt(a.deltaMinor) < 0n ? (
             <SplitExpense movement={a} />
           ) : (
-            <a href="#/payments">Request money →</a>
+            <a href="#/payments">{tr("Request money →")}</a>
           )}
         </Box>
-        <Box title="Category, notes & receipt">
+        <Box title={tr("Category, notes & receipt")}>
           <CommandForm
             action="CATEGORY"
             build={(f) => ({
@@ -1380,7 +1500,7 @@ function ActivityDetail({
             })}
           >
             <label>
-              Category
+              {tr("Category")}
               <select name="category" defaultValue={a.category}>
                 {categories.map((x) => (
                   <option key={x}>{x}</option>
@@ -1388,7 +1508,7 @@ function ActivityDetail({
               </select>
             </label>
             <label>
-              Note
+              {tr("Note")}
               <input name="note" maxLength={240} defaultValue={a.note} />
             </label>
             <label>
@@ -1407,7 +1527,7 @@ function ActivityDetail({
                       f.type,
                     )
                   ) {
-                    setError("Choose PNG, JPEG or PDF up to 32 KiB.");
+                    setError(tr("Choose PNG, JPEG or PDF up to 32 KiB."));
                     return;
                   }
                   const reader = new FileReader();
@@ -1439,7 +1559,7 @@ function ActivityDetail({
                   );
                 }}
               >
-                Download attached receipt
+                {tr("Download attached receipt")}
               </button>
             )}
           </CommandForm>
@@ -1473,20 +1593,21 @@ export function Wallet() {
   return (
     <>
       <Head
-        title="Cards & Wallet"
-        sub="Your spending controls and connected accounts in one place."
+        title={tr("Cards & Wallet")}
+        sub={tr("Your spending controls and connected accounts in one place.")}
       />
       {error && <Alert>{error}</Alert>}
       <p className="ui-safe-notice">
-        Cards and bank links use local simulation. No real PAN, card network
-        authorization or external bank connection is created.
+        {tr(
+          "Cards and bank links use local simulation. No real PAN, card network authorization or external bank connection is created.",
+        )}
       </p>
       <div className="ui-grid two">
-        <Box title="Your virtual cards">
+        <Box title={tr("Your virtual cards")}>
           <label className="ui-form">
-            Select card
+            {tr("Select card")}
             <select value={cardId} onChange={(e) => setCardId(e.target.value)}>
-              <option value="">Choose a card</option>
+              <option value="">{tr("Choose a card")}</option>
               {c.data.cards.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label} •••• {x.lastFour}
@@ -1498,14 +1619,14 @@ export function Wallet() {
             <>
               <div className="ui-bank-card">
                 <div className="spread">
-                  <strong>piggybank.</strong>
+                  <strong>{tr("piggybank.")}</strong>
                   <span>{card.frozen ? "FROZEN" : "SYNTHETIC"}</span>
                 </div>
                 <p className="ui-card-chip">▣</p>
                 <p className="ui-card-pan">•••• •••• •••• {card.lastFour}</p>
                 <div className="spread">
                   <span>{card.label}</span>
-                  <span>VIRTUAL</span>
+                  <span>{tr("VIRTUAL")}</span>
                 </div>
               </div>
               <div className="ui-actions">
@@ -1520,13 +1641,13 @@ export function Wallet() {
                       .catch(() => {})
                   }
                 >
-                  {card.frozen ? "Unfreeze" : "Freeze"} card
+                  {card.frozen ? tr("Unfreeze card") : tr("Freeze card")}
                 </button>
                 <button
                   className="secondary"
                   onClick={() => void review("CARD_REVEAL", { id: card.id })}
                 >
-                  Reveal synthetic token
+                  {tr("Reveal synthetic token")}
                 </button>
               </div>
               <label className="review-checkbox">
@@ -1542,7 +1663,7 @@ export function Wallet() {
                       .catch(() => {})
                   }
                 />
-                Online purchases enabled
+                {tr("Online purchases enabled")}
               </label>
               <label className="review-checkbox">
                 <input
@@ -1561,9 +1682,9 @@ export function Wallet() {
               </label>
             </>
           ) : (
-            <p>Create a virtual card for an active bank account.</p>
+            <p>{tr("Create a virtual card for an active bank account.")}</p>
           )}
-          <h3>Create a virtual card</h3>
+          <h3>{tr("Create a virtual card")}</h3>
           <CommandForm
             action="CARD_CREATE"
             build={(f) => ({
@@ -1571,16 +1692,16 @@ export function Wallet() {
               label: text(f, "label"),
             })}
             after={(r) => setCardId(String(r.id))}
-            label="Create synthetic card"
+            label={tr("Create synthetic card")}
           >
             <AccountSelect />
             <label>
-              Card label
+              {tr("Card label")}
               <input name="label" maxLength={64} required />
             </label>
           </CommandForm>
         </Box>
-        <Box title="Try a synthetic purchase">
+        <Box title={tr("Try a synthetic purchase")}>
           <form
             className="ui-form"
             onSubmit={(e) => {
@@ -1599,11 +1720,11 @@ export function Wallet() {
             }}
           >
             <label>
-              Merchant
+              {tr("Merchant")}
               <input name="merchant" maxLength={64} required />
             </label>
             <label>
-              Category
+              {tr("Category")}
               <select name="category">
                 {categories.map((x) => (
                   <option key={x}>{x}</option>
@@ -1615,21 +1736,24 @@ export function Wallet() {
               <input name="amount" inputMode="decimal" required />
             </label>
             <p className="ui-caption">
-              Uses the selected card’s native account balance. The issuer
-              approval applies to this one exact purchase.
+              {tr(
+                "Uses the selected card’s native account balance. The issuer approval applies to this one exact purchase.",
+              )}
             </p>
             <button disabled={c.busy || !card || card.frozen}>
-              Review synthetic purchase
+              {tr("Review synthetic purchase")}
             </button>
           </form>
           <hr />
-          <h3>Automatic savings</h3>
+          <h3>{tr("Automatic savings")}</h3>
           <p>
-            Round spare change into a goal vault after each eligible purchase.
+            {tr(
+              "Round spare change into a goal vault after each eligible purchase.",
+            )}
           </p>
-          <a href="#/save">Manage round-ups →</a>
+          <a href="#/save">{tr("Manage round-ups →")}</a>
         </Box>
-        <Box title="Connected banks">
+        <Box title={tr("Connected banks")}>
           {c.data.links.map((l) => (
             <article className="ui-mini-card" key={l.id}>
               <strong>{l.institution}</strong>
@@ -1646,7 +1770,7 @@ export function Wallet() {
                         .catch(() => {})
                     }
                   >
-                    Disconnect
+                    {tr("Disconnect")}
                   </button>
                   <form
                     className="ui-form"
@@ -1670,7 +1794,7 @@ export function Wallet() {
                       <input name="amount" inputMode="decimal" required />
                     </label>
                     <button className="secondary" disabled={c.busy}>
-                      Review test deposit
+                      {tr("Review test deposit")}
                     </button>
                   </form>
                 </>
@@ -1678,11 +1802,12 @@ export function Wallet() {
             </article>
           ))}
           <p className="ui-caption">
-            The local simulator allows up to TST 1,000 total funding per person
-            across all links. Funding uses a balanced native clearing journal.
+            {tr(
+              "The local simulator allows up to TST 1,000 total funding per person across all links. Funding uses a balanced native clearing journal.",
+            )}
           </p>
         </Box>
-        <Box title="Link a simulated bank">
+        <Box title={tr("Link a simulated bank")}>
           <CommandForm
             action="LINK_BANK"
             build={(f) => ({
@@ -1690,18 +1815,18 @@ export function Wallet() {
               label: text(f, "label"),
               lastFour: text(f, "lastFour"),
             })}
-            label="Connect synthetic account"
+            label={tr("Connect synthetic account")}
           >
             <label>
-              Institution name
+              {tr("Institution name")}
               <input name="institution" minLength={2} maxLength={64} required />
             </label>
             <label>
-              Account label
+              {tr("Account label")}
               <input name="label" maxLength={64} required />
             </label>
             <label>
-              Last four digits
+              {tr("Last four digits")}
               <input
                 name="lastFour"
                 pattern="[0-9]{4}"
@@ -1711,8 +1836,9 @@ export function Wallet() {
               />
             </label>
             <p className="ui-caption">
-              Enter a label and masked digits only. A real bank-link provider
-              has not been connected.
+              {tr(
+                "Enter a label and masked digits only. A real bank-link provider has not been connected.",
+              )}
             </p>
           </CommandForm>
         </Box>
@@ -1730,20 +1856,23 @@ export function Notifications() {
     );
   return (
     <>
-      <Head title="Notifications" sub="Keep up with your money and your goals.">
+      <Head
+        title={tr("Notifications")}
+        sub={tr("Keep up with your money and your goals.")}
+      >
         <button
           className="secondary"
           onClick={() =>
             void c.command("NOTIFICATIONS_READ", {}).catch(() => {})
           }
         >
-          Mark all as read
+          {tr("Mark all as read")}
         </button>
       </Head>
       <Box>
         <div className="ui-two">
           <label>
-            Notification category
+            {tr("Notification category")}
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               {[
                 "All",
@@ -1762,7 +1891,7 @@ export function Notifications() {
               checked={unread}
               onChange={(e) => setUnread(e.target.checked)}
             />
-            Unread only
+            {tr("Unread only")}
           </label>
         </div>
         {items.map((n) => (
@@ -1772,7 +1901,7 @@ export function Notifications() {
               <h3>{n.title}</h3>
               <p>{n.body}</p>
               <small className="ui-caption">
-                {new Date(n.createdAt).toLocaleString()}
+                {new Date(n.createdAt).toLocaleString(formattingTag())}
               </small>
             </div>
             <div className="ui-actions">
@@ -1785,25 +1914,27 @@ export function Notifications() {
                       .catch(() => {});
                 }}
               >
-                Open →
+                {tr("Open →")}
               </a>
               {!n.readAt && (
                 <button
                   className="quiet"
-                  aria-label={"Mark " + n.title + " as read"}
+                  aria-label={tr("Mark {title} as read", { title: n.title })}
                   onClick={() =>
                     void c
                       .command("NOTIFICATIONS_READ", { id: n.id })
                       .catch(() => {})
                   }
                 >
-                  Mark read
+                  {tr("Mark read")}
                 </button>
               )}
             </div>
           </article>
         ))}
-        {!items.length && <p className="ui-caption">You’re all caught up.</p>}
+        {!items.length && (
+          <p className="ui-caption">{tr("You’re all caught up.")}</p>
+        )}
       </Box>
       <Messages />
     </>
@@ -1873,12 +2004,12 @@ export function Preferences() {
   return (
     <>
       <Head
-        title="Profile & Preferences"
-        sub="Make Piggybank feel like yours."
+        title={tr("Profile & Preferences")}
+        sub={tr("Make Piggybank feel like yours.")}
       />
       {error && <Alert>{error}</Alert>}
       <div className="ui-grid two">
-        <Box title="Your preferences">
+        <Box title={tr("Your preferences")}>
           <CommandForm
             action="PREFERENCES"
             build={(f) => ({
@@ -1889,14 +2020,14 @@ export function Preferences() {
             })}
           >
             <label>
-              Appearance
+              {tr("Appearance")}
               <select
                 name="theme"
                 defaultValue={c.data.preferences.theme ?? "light"}
               >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="system">Device setting</option>
+                <option value="light">{tr("Light")}</option>
+                <option value="dark">{tr("Dark")}</option>
+                <option value="system">{tr("Device setting")}</option>
               </select>
             </label>
             <label className="review-checkbox">
@@ -1905,7 +2036,7 @@ export function Preferences() {
                 name="hide"
                 defaultChecked={c.data.preferences.hideBalance}
               />
-              Hide net worth on overview
+              {tr("Hide net worth on overview")}
             </label>
             <label className="review-checkbox">
               <input
@@ -1913,7 +2044,7 @@ export function Preferences() {
                 name="notifications"
                 defaultChecked={c.data.preferences.notifications !== false}
               />
-              Financial activity notifications
+              {tr("Financial activity notifications")}
             </label>
             <label className="review-checkbox">
               <input
@@ -1921,17 +2052,17 @@ export function Preferences() {
                 name="marketing"
                 defaultChecked={c.data.preferences.marketing}
               />
-              Product announcements
+              {tr("Product announcements")}
             </label>
           </CommandForm>
           <p>
             <a href="#/profile">Identity, personal details & security →</a>
           </p>
           <p>
-            <a href="#/support">Contact support →</a>
+            <a href="#/support">{tr("Contact support →")}</a>
           </p>
         </Box>
-        <Box title="Personalize your goals">
+        <Box title={tr("Personalize your goals")}>
           <CommandForm
             action="PREFERENCES"
             build={(f) => ({
@@ -1939,7 +2070,7 @@ export function Preferences() {
               onboardingComplete: true,
             })}
           >
-            <p>What would you like to build?</p>
+            <p>{tr("What would you like to build?")}</p>
             {[
               "Emergency fund",
               "Travel",
@@ -1959,11 +2090,12 @@ export function Preferences() {
             ))}
           </CommandForm>
           <p className="ui-caption">
-            Personalization never moves money or submits investment
-            instructions.
+            {tr(
+              "Personalization never moves money or submits investment instructions.",
+            )}
           </p>
         </Box>
-        <Box title="Custom activity report">
+        <Box title={tr("Custom activity report")}>
           <p>
             <a className="text-link" href="#/documents">
               Monthly statements & documents →
@@ -1976,7 +2108,7 @@ export function Preferences() {
               from: text(f, "from"),
               to: text(f, "to"),
             })}
-            label="Create activity report"
+            label={tr("Create activity report")}
           >
             <AccountSelect />
             <div className="ui-two">
@@ -1990,8 +2122,9 @@ export function Preferences() {
               </label>
             </div>
             <p className="ui-caption">
-              Up to 366 days and 1,000 complete native facts. Narrow the period
-              if the bound is exceeded.
+              {tr(
+                "Up to 366 days and 1,000 complete native facts. Narrow the period if the bound is exceeded.",
+              )}
             </p>
           </CommandForm>
           {c.data.statements.map((s) => (
@@ -1999,28 +2132,30 @@ export function Preferences() {
               <strong>
                 {s.from} → {s.to}
               </strong>
-              <p className="ui-code">SHA-256 {s.digest}</p>
+              <p className="ui-code">
+                {tr("SHA-256 {digest}", { digest: s.digest })}
+              </p>
               <div className="ui-actions">
                 <button
                   className="secondary"
                   onClick={() => void statement(s.id, "csv")}
                 >
-                  Download CSV
+                  {tr("Download CSV")}
                 </button>
                 <button
                   className="quiet"
                   onClick={() => void statement(s.id, "json")}
                 >
-                  Native JSON
+                  {tr("Native JSON")}
                 </button>
                 <a href={"/api/v1/consumer/statements/" + s.id + "/pdf"}>
-                  Download PDF
+                  {tr("Download PDF")}
                 </a>
               </div>
             </div>
           ))}
         </Box>
-        <Box title="Developer API access">
+        <Box title={tr("Developer API access")}>
           <form
             className="ui-form"
             onSubmit={(e) => {
@@ -2036,22 +2171,23 @@ export function Preferences() {
             }}
           >
             <label>
-              Token label
+              {tr("Token label")}
               <input name="label" maxLength={64} required />
             </label>
             <label>
-              Read scope
+              {tr("Read scope")}
               <select name="scope">
-                <option>accounts:read</option>
-                <option>transactions:read</option>
-                <option>portfolio:read</option>
+                <option>{tr("accounts:read")}</option>
+                <option>{tr("transactions:read")}</option>
+                <option>{tr("portfolio:read")}</option>
               </select>
             </label>
             <p className="ui-caption">
-              Expires after 30 days. Copy once after issuer authorization. Only
-              a hash is stored.
+              {tr(
+                "Expires after 30 days. Copy once after issuer authorization. Only a hash is stored.",
+              )}
             </p>
-            <button disabled={c.busy}>Review scoped API token</button>
+            <button disabled={c.busy}>{tr("Review scoped API token")}</button>
           </form>
           {c.data.tokens.map((t) => (
             <article className="ui-mini-card" key={t.id}>
@@ -2060,8 +2196,12 @@ export function Preferences() {
               </strong>
               <p>
                 {t.revokedAt
-                  ? "Revoked"
-                  : "Expires " + new Date(t.expiresAt).toLocaleDateString()}
+                  ? tr("Revoked")
+                  : tr("Expires {date}", {
+                      date: new Date(t.expiresAt).toLocaleDateString(
+                        formattingTag(),
+                      ),
+                    })}
               </p>
               {!t.revokedAt && (
                 <button
@@ -2070,19 +2210,20 @@ export function Preferences() {
                     void c.command("TOKEN_REVOKE", { id: t.id }).catch(() => {})
                   }
                 >
-                  Revoke token
+                  {tr("Revoke token")}
                 </button>
               )}
             </article>
           ))}
           <p className="ui-code">
-            GET /api/v1/consumer/integrations/accounts:read
+            {tr("GET /api/v1/consumer/integrations/accounts:read")}
             <br />
-            Authorization: Bearer pb_test_…
+            {tr("Authorization: Bearer pb_test_…")}
           </p>
           <p className="ui-caption">
-            Tokens authorize this read endpoint only. They cannot authorize
-            payments or trade commands.
+            {tr(
+              "Tokens authorize this read endpoint only. They cannot authorize payments or trade commands.",
+            )}
           </p>
         </Box>
       </div>
@@ -2126,15 +2267,16 @@ function LinkPayment({
             .catch((e) => setError(message(e)))
         }
       >
-        I already paid this
+        {tr("I already paid this")}
       </button>
     );
   return (
     <div>
       {payments.length === 0 && (
         <p className="ui-caption">
-          No settled internal payment of exactly {amount(request.amountMinor)}{" "}
-          was found.
+          {tr("No settled internal payment of exactly {amount} was found.", {
+            amount: amount(request.amountMinor),
+          })}
         </p>
       )}
       {payments.map((p) => (
@@ -2150,7 +2292,10 @@ function LinkPayment({
               .catch((e) => setError(message(e)))
           }
         >
-          Link payment to {p.beneficiaryLabel} ({short8(p.id)})
+          {tr("Link payment to {recipient} ({reference})", {
+            recipient: p.beneficiaryLabel,
+            reference: short8(p.id),
+          })}
         </button>
       ))}
       {error && <Alert>{error}</Alert>}
@@ -2162,9 +2307,9 @@ function Favorites() {
   const c = useConsumer(),
     favorites = c.data.favorites ?? [];
   return (
-    <Box title="Favourite people">
+    <Box title={tr("Favourite people")}>
       {favorites.length === 0 ? (
-        <p className="ui-caption">No favourites yet.</p>
+        <p className="ui-caption">{tr("No favourites yet.")}</p>
       ) : (
         <ul className="ui-chip-list" data-testid="favorites">
           {favorites.map((x) => (
@@ -2178,7 +2323,7 @@ function Favorites() {
                     .catch(() => {})
                 }
               >
-                Remove {x.label}
+                {tr("Remove {label}", { label: x.label })}
               </button>
             </li>
           ))}
@@ -2186,7 +2331,7 @@ function Favorites() {
       )}
       <CommandForm
         action="FAVORITE_SET"
-        label="Save favourite"
+        label={tr("Save favourite")}
         build={(f) => ({
           reference: text(f, "reference"),
           label: text(f, "label"),
@@ -2194,11 +2339,11 @@ function Favorites() {
       >
         <div className="ui-two">
           <label>
-            Receiving reference
+            {tr("Receiving reference")}
             <input name="reference" maxLength={100} required />
           </label>
           <label>
-            Name
+            {tr("Name")}
             <input name="label" maxLength={40} required />
           </label>
         </div>
@@ -2211,7 +2356,7 @@ export function MoneyRequests() {
   return (
     <>
       <Favorites />
-      <Box title="Request or split an expense">
+      <Box title={tr("Request or split an expense")}>
         <CommandForm
           action="REQUEST_MONEY"
           build={(f) => ({
@@ -2220,11 +2365,11 @@ export function MoneyRequests() {
             amountMinor: minor(text(f, "amount")),
             memo: text(f, "memo"),
           })}
-          label="Send payment request"
+          label={tr("Send payment request")}
         >
           <AccountSelect />
           <label>
-            Other person’s receiving reference
+            {tr("Other person’s receiving reference")}
             <input
               name="reference"
               maxLength={100}
@@ -2239,7 +2384,7 @@ export function MoneyRequests() {
               <input name="amount" inputMode="decimal" required />
             </label>
             <label>
-              Memo
+              {tr("Memo")}
               <input name="memo" maxLength={120} />
             </label>
           </div>
@@ -2247,7 +2392,7 @@ export function MoneyRequests() {
         {c.data.requests.map((r) => (
           <article className="ui-mini-card" key={r.id}>
             <strong>
-              {r.incoming ? "Incoming request" : "Your request"} ·{" "}
+              {r.incoming ? tr("Incoming request") : tr("Your request")} ·{" "}
               {amount(r.amountMinor)}
             </strong>
             <p>
@@ -2272,18 +2417,21 @@ export function MoneyRequests() {
                 <>
                   {r.reference && (
                     <details className="ui-qr-share">
-                      <summary>Share this request as a QR code</summary>
+                      <summary>{tr("Share this request as a QR code")}</summary>
                       <QrCode
                         payload={encodePaymentCode({
                           reference: r.reference,
                           amountMinor: r.amountMinor,
                           memo: r.memo || undefined,
                         })}
-                        label={`QR code requesting ${amount(r.amountMinor)}`}
+                        label={tr("QR code requesting {amount}", {
+                          amount: amount(r.amountMinor),
+                        })}
                       />
                       <p className="ui-caption">
-                        The code carries your receiving reference, the amount
-                        and the memo. It cannot move money by itself.
+                        {tr(
+                          "The code carries your receiving reference, the amount and the memo. It cannot move money by itself.",
+                        )}
                       </p>
                     </details>
                   )}
@@ -2295,7 +2443,7 @@ export function MoneyRequests() {
                         .catch(() => {})
                     }
                   >
-                    Cancel request
+                    {tr("Cancel request")}
                   </button>
                 </>
               )

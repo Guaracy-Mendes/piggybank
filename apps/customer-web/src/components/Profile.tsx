@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import { stableKey, doneKey } from "../lib/navigation";
 import { PageTitle } from "../lib/display";
@@ -54,32 +55,35 @@ export function ProfileView({ hasAccount }: { hasAccount: boolean }) {
   return (
     <>
       <PageTitle
-        eyebrow="Your profile"
-        title="Keep your details in step."
-        description="Contact changes are checked before they replace your verified information."
+        eyebrow={t("Your profile")}
+        title={t("Keep your details in step.")}
+        description={t(
+          "Contact changes are checked before they replace your verified information.",
+        )}
       />
       <div className="account-detail-grid">
         <ContactVerification />
         <section className="card">
-          <h2>Verified contact</h2>
+          <h2>{t("Verified contact")}</h2>
           {error ? <Alert>{error}</Alert> : null}
           {!hasAccount ? (
             <p className="muted">
-              Complete your application to manage verified account contact
-              details.
+              {t(
+                "Complete your application to manage verified account contact details.",
+              )}
             </p>
           ) : (
             <>
               <dl className="profile-facts">
                 <div>
-                  <dt>Email</dt>
+                  <dt>{t("Email")}</dt>
                   <dd>
-                    {profile?.email ?? "No separately verified contact yet"}
+                    {profile?.email ?? t("No separately verified contact yet")}
                   </dd>
                 </div>
                 {profile?.verifiedAt ? (
                   <div>
-                    <dt>Verified</dt>
+                    <dt>{t("Verified")}</dt>
                     <dd>{time(profile.verifiedAt)}</dd>
                   </div>
                 ) : null}
@@ -107,34 +111,39 @@ export function ProfileView({ hasAccount }: { hasAccount: boolean }) {
                 }}
               >
                 <label>
-                  New synthetic email
+                  {t("New synthetic email")}
                   <input
                     type="email"
                     required
                     pattern="[^@]+@example\.invalid"
-                    placeholder="name@example.invalid"
+                    placeholder={t("name@example.invalid")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </label>
                 <button className="secondary form-actions" disabled={busy}>
-                  Request verified change
+                  {t("Request verified change")}
                 </button>
               </form>
               {change ? (
                 <div className="toast" role="status">
                   {change.state === "VERIFIED"
-                    ? "Your verified contact is updated."
+                    ? t("Your verified contact is updated.")
                     : change.state === "DENIED"
-                      ? "This contact change could not be approved."
+                      ? t("This contact change could not be approved.")
                       : change.state === "REVIEW"
-                        ? "Your change requires review. Your current verified value remains in place."
-                        : "Your contact change is being checked. Your current value remains in place."}
+                        ? t(
+                            "Your change requires review. Your current verified value remains in place.",
+                          )
+                        : t(
+                            "Your contact change is being checked. Your current value remains in place.",
+                          )}
                 </div>
               ) : null}
               <p className="hint">
-                Verification in this demonstration uses synthetic control
-                outcomes.
+                {t(
+                  "Verification in this demonstration uses synthetic control outcomes.",
+                )}
               </p>
             </>
           )}
@@ -143,13 +152,14 @@ export function ProfileView({ hasAccount }: { hasAccount: boolean }) {
           <span className="feature-icon">
             <Icon name="shield" />
           </span>
-          <h2>A little more peace of mind.</h2>
+          <h2>{t("A little more peace of mind.")}</h2>
           <p className="muted">
-            Manage your sign-in, authentication factors and active devices with
-            your identity account.
+            {t(
+              "Manage your sign-in, authentication factors and active devices with your identity account.",
+            )}
           </p>
           <a className="button-link" href="/auth/customer/security">
-            Open security settings <Icon name="arrow" />
+            {t("Open security settings")} <Icon name="arrow" />
           </a>
           <div className="divider" />
           <DeviceSecurity />
@@ -161,11 +171,12 @@ export function ProfileView({ hasAccount }: { hasAccount: boolean }) {
             </>
           ) : null}
           <p className="muted">
-            Legal identity corrections need a reviewed support request. Your
-            original application evidence stays linked to its decision.
+            {t(
+              "Legal identity corrections need a reviewed support request. Your original application evidence stays linked to its decision.",
+            )}
           </p>
           <a className="text-link" href="#/support">
-            Visit support
+            {t("Visit support")}
           </a>
         </section>
       </div>

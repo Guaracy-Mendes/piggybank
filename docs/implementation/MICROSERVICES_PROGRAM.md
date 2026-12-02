@@ -154,6 +154,13 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
 - **Stuck hydration and test start.** The SSR renderer's Vite instance now has its own cache and no client dependency discovery, so it cannot hand the portal dev server outdated dependency chunks. The Playwright configs wait for the public API's readiness, which the fixture reaches last.
 - **Not yet.** The services still share the domain libraries and the database cluster. Cross-module in-process calls and cross-schema SQL are removed in later P5 steps.
 
+**P6a Internationalization, customer portal (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T195446Z` passed 31 of 31 steps. pt-BR is the default, with en and es-MX.
+- **Layer.** `@piggybank/web-core` `i18n.tsx` replaces the planned i18next (ADR 0003 amended): English source text as the key, `t()` with `{name}` placeholders, `msg()` to mark module-level tables, a `pb_locale` cookie read by both the browser and the BFF, `I18nProvider` and a `LanguageSwitcher` (welcome header and signed-in top bar). Money and dates format with the active locale; English keeps the historical output.
+- **Coverage.** The customer portal and the shared web-core components use 1,212 translated strings in pt-BR and es-MX. Sentences built from fragments (`{a} of {b} movements`) were rewritten as whole interpolated sentences so translators see complete text.
+- **Check.** `scripts/i18n.py check customer` runs in `make ui-sources` (and so in CI). It fails on missing, unused or placeholder-mismatched entries and on user-facing text left outside `t()`.
+- **Tests.** The browser suites pin `en-US`. A new consumer test covers the pt-BR default for an unsupported browser language, switching to es-MX and back to English, the cookie, and server-rendered HTML in the saved language; the SSR test now expects the locale in the hydration payload.
+- **Not yet (P6b/P6c).** The staff portal, the native app, Keycloak themes, backend problem messages and notifications, PDFs and CSV, and translated user-facing docs. API enum values that the customer portal shows as text (posting kinds, card and consent states) stay in English until P6c gives them shared labels.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

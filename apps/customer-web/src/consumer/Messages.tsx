@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  useSession,
+  value,
+  t,
+  msg,
+  formattingTag,
+} from "@piggybank/web-core";
 import { Box } from "./components";
 import { Insights } from "./Insights";
 
@@ -23,10 +31,10 @@ type Message = {
 };
 type Inbox = { purposes: Purpose[]; messages: Message[] };
 const purposeName: Record<Purpose["code"], string> = {
-  SECURITY: "Security notices",
-  SERVICE: "Statements & requests",
-  ACTIVITY: "Payment activity",
-  MARKETING: "Product announcements",
+  SECURITY: msg("Security notices"),
+  SERVICE: msg("Statements & requests"),
+  ACTIVITY: msg("Payment activity"),
+  MARKETING: msg("Product announcements"),
 };
 
 export function Messages() {
@@ -71,11 +79,12 @@ export function Messages() {
   }
   return (
     <div className="ui-grid two">
-      <Box title="Messages">
+      <Box title={t("Messages")}>
         {error && <Alert>{error}</Alert>}
         <p className="ui-caption">
-          Copies of the emails and inbox messages we send. They never include
-          amounts, balances or sign-in links.
+          {t(
+            "Copies of the emails and inbox messages we send. They never include amounts, balances or sign-in links.",
+          )}
         </p>
         {inbox?.messages.map((m) => (
           <article className="ui-mini-card" key={m.id}>
@@ -83,33 +92,33 @@ export function Messages() {
             <span className="ui-pill">
               {m.state === "DELIVERED"
                 ? m.channel === "SYNTHETIC_EMAIL"
-                  ? "Emailed to " + m.recipient
-                  : "In your inbox"
+                  ? t("Emailed to {recipient}", { recipient: m.recipient })
+                  : t("In your inbox")
                 : m.state === "PENDING"
-                  ? "Sending…"
-                  : "Not delivered"}
+                  ? t("Sending…")
+                  : t("Not delivered")}
             </span>
             <p>{m.body}</p>
             <small className="ui-caption">
-              {new Date(m.createdAt).toLocaleString()}
+              {new Date(m.createdAt).toLocaleString(formattingTag())}
             </small>
           </article>
         ))}
         {inbox && !inbox.messages.length && (
-          <p className="ui-caption">No messages yet.</p>
+          <p className="ui-caption">{t("No messages yet.")}</p>
         )}
       </Box>
-      <Box title="Message preferences">
-        <ul className="ui-version-list" aria-label="Message purposes">
+      <Box title={t("Message preferences")}>
+        <ul className="ui-version-list" aria-label={t("Message purposes")}>
           {inbox?.purposes.map((p) => (
             <li key={p.code}>
               <span>
-                <strong>{purposeName[p.code]}</strong>
+                <strong>{t(purposeName[p.code])}</strong>
                 <br />
                 <span className="ui-caption">{p.description}</span>
               </span>
               {p.mandatory ? (
-                <span className="ui-caption">Always on</span>
+                <span className="ui-caption">{t("Always on")}</span>
               ) : (
                 <label className="review-checkbox">
                   <input
@@ -118,10 +127,10 @@ export function Messages() {
                     disabled={busy}
                     onChange={() => void toggle(p)}
                   />
-                  {p.enabled ? "On" : "Off"}
+                  {p.enabled ? t("On") : t("Off")}
                   <span className="visually-hidden">
                     {" "}
-                    for {purposeName[p.code]}
+                    {t("for {purpose}", { purpose: t(purposeName[p.code]) })}
                   </span>
                 </label>
               )}

@@ -11,27 +11,35 @@ import {
   type ReactNode,
 } from "react";
 import { createBankClient, type components } from "@piggybank/api-client";
+import { formatMinor, formattingTag, t } from "./i18n";
+export * from "./i18n";
 export type Schema = components["schemas"];
 export type Trust = "customer" | "workforce";
 export class ApiFailure extends Error {
   constructor(public status: number) {
     super(
       status === 401
-        ? "Please sign in again. Your saved work remains available."
+        ? t("Please sign in again. Your saved work remains available.")
         : status === 409
-          ? "This request needs a current version or a completed prerequisite. Refresh its status before trying again."
+          ? t(
+              "This request needs a current version or a completed prerequisite. Refresh its status before trying again.",
+            )
           : status === 403
-            ? "Your current access does not permit this action."
+            ? t("Your current access does not permit this action.")
             : status === 404
-              ? "This item is unavailable in your current session."
-              : "We could not confirm this request. Refresh its status before trying again.",
+              ? t("This item is unavailable in your current session.")
+              : t(
+                  "We could not confirm this request. Refresh its status before trying again.",
+                ),
     );
   }
 }
 export function message(error: unknown): string {
   return error instanceof ApiFailure
     ? error.message
-    : "We could not reach the service. Your saved work can be resumed when the connection returns.";
+    : t(
+        "We could not reach the service. Your saved work can be resumed when the connection returns.",
+      );
 }
 /**
  * Server-side rendering (ADR 0003, P4): false on the server and during hydration of server-rendered HTML, true from
@@ -84,13 +92,18 @@ export async function value<T>(result: {
   if (!result.response.ok) throw new ApiFailure(result.response.status);
   return result.data as T;
 }
+/** Exact money in the active locale (P6), e.g. "TST 1,234.56" in English and "TST 1.234,56" in pt-BR. */
 export function money(value: Schema["Money"]): string {
-  const minor = BigInt(value.minorUnits);
-  const absolute = minor < 0n ? -minor : minor;
-  return `${minor < 0n ? "−" : ""}${value.currency.code} ${(absolute / 100n).toLocaleString("en-US")}.${(absolute % 100n).toString().padStart(2, "0")}`;
+  const formatted = formatMinor(
+    BigInt(value.minorUnits),
+    value.currency.scale ?? 2,
+  );
+  return formatted.startsWith("−")
+    ? `−${value.currency.code} ${formatted.slice(1)}`
+    : `${value.currency.code} ${formatted}`;
 }
 export function time(value: string): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(formattingTag(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -302,8 +315,10 @@ export class ErrorBoundary extends Component<
   render() {
     return this.state.failed ? (
       <main className="center">
-        <Alert>This view was interrupted. Reload your saved information.</Alert>
-        <button onClick={() => window.location.reload()}>Reload</button>
+        <Alert>
+          {t("This view was interrupted. Reload your saved information.")}
+        </Alert>
+        <button onClick={() => window.location.reload()}>{t("Reload")}</button>
       </main>
     ) : (
       this.props.children

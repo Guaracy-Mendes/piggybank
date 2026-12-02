@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, short, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  short,
+  useSession,
+  value,
+  t,
+} from "@piggybank/web-core";
 import { doneKey, stableKey } from "../lib/navigation";
 
 /* WP-35 synthetic ATM access: a card token linked to one of your accounts. Cash withdrawal and balance inquiry only,
@@ -40,7 +47,7 @@ export function AtmAccess() {
         })
         .then(value);
       doneKey(scope);
-      setNotice("ATM access added.");
+      setNotice(t("ATM access added."));
       void load();
     } catch (e) {
       setError(message(e));
@@ -53,7 +60,7 @@ export function AtmAccess() {
           params: { path: { id: card.id } },
         })
         .then(value);
-      setNotice("ATM access blocked. It cannot be used again.");
+      setNotice(t("ATM access blocked. It cannot be used again."));
       void load();
     } catch (e) {
       setError(message(e));
@@ -61,38 +68,42 @@ export function AtmAccess() {
   }
   return (
     <div>
-      <h3>ATM access</h3>
+      <h3>{t("ATM access")}</h3>
       <p className="muted">
-        Withdraw cash and check your balance at an ATM, up to TST 500.00 per
-        withdrawal and TST 1,000.00 a day.
+        {t(
+          "Withdraw cash and check your balance at an ATM, up to TST 500.00 per withdrawal and TST 1,000.00 a day.",
+        )}
       </p>
       {error ? <Alert>{error}</Alert> : null}
       {notice ? <p role="status">{notice}</p> : null}
       {cards.map((c) => (
         <div className="row" key={c.id}>
           <span>
-            Card {c.token.slice(-4)} · account {short(c.accountId)} ·{" "}
-            {c.state.toLowerCase()}
+            {t("Card {last4} · account {account} · {state}", {
+              last4: c.token.slice(-4),
+              account: short(c.accountId),
+              state: c.state.toLowerCase(),
+            })}
           </span>
           {c.state === "ACTIVE" ? (
             <button className="secondary" onClick={() => void block(c)}>
-              Block card ending {c.token.slice(-4)}
+              {t("Block card ending {last4}", { last4: c.token.slice(-4) })}
             </button>
           ) : null}
         </div>
       ))}
       {accounts.length ? (
         <div className="row">
-          <label htmlFor="atm-account">Account for ATM access</label>
+          <label htmlFor="atm-account">{t("Account for ATM access")}</label>
           <select
             id="atm-account"
             value={account}
             onChange={(e) => setAccount(e.target.value)}
           >
-            <option value="">Choose an account</option>
+            <option value="">{t("Choose an account")}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                Account {short(a.id)}
+                {t("Account {reference}", { reference: short(a.id) })}
               </option>
             ))}
           </select>
@@ -101,7 +112,7 @@ export function AtmAccess() {
             disabled={!account}
             onClick={() => void issue()}
           >
-            Add ATM access
+            {t("Add ATM access")}
           </button>
         </div>
       ) : null}

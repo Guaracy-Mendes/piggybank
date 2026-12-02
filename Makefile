@@ -123,6 +123,7 @@ cloud-check:
 .PHONY: ui-sources test-consumer cx-prepare cx-start cx-stop
 ui-sources:
 	python3 scripts/validate_ui_sources.py
+	python3 scripts/i18n.py check customer
 
 test-consumer:
 	scripts/cargo.sh build --workspace --locked

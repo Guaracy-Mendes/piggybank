@@ -2463,6 +2463,41 @@ test("spending trend: six months with month and category drilldown, a table view
   await bob.context.close();
 });
 
+test("i18n: Brazilian Portuguese by default, Mexican Spanish on request, and the choice survives a reload", async ({
+  browser,
+}) => {
+  // A browser asking only for a language the app does not offer gets the default, Brazilian Portuguese.
+  const context = await browser.newContext({ locale: "fr-FR" });
+  const page = await context.newPage();
+  await page.goto(customer + "/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await expect(page.getByText("Crescendo com você.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Comece sua solicitação" }),
+  ).toBeVisible();
+  // Choosing a language re-renders the page in place and is remembered in a (non-secret) cookie.
+  await page.getByLabel("Idioma").selectOption("es-MX");
+  await expect(page.getByText("Creciendo contigo.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es-MX");
+  await expect(page.getByLabel("Idioma")).toHaveValue("es-MX");
+  const saved = (await context.cookies()).find((c) => c.name === "pb_locale");
+  expect(saved?.value).toBe("es-MX");
+  expect(saved?.httpOnly).toBe(false);
+  // The server renders the next page in the saved language, so hydration matches and nothing flashes in Portuguese.
+  const html = await (
+    await page.request.get(customer + "/", { headers: { accept: "text/html" } })
+  ).text();
+  expect(html).toContain('<html lang="es-MX"');
+  expect(html).toContain("Creciendo contigo.");
+  await page.reload();
+  await expect(page.getByText("Creciendo contigo.")).toBeVisible();
+  // Back to English on the same page.
+  await page.getByLabel("Idioma").selectOption("en");
+  await expect(page.getByText("Growing with you.")).toBeVisible();
+  await expect(page.getByLabel("Language")).toHaveValue("en");
+  await context.close();
+});
+
 test("server-side rendering: the BFF serves server-rendered first HTML without tokens, and the SPA hydrates cleanly", async ({
   browser,
   request,
@@ -2476,8 +2511,10 @@ test("server-side rendering: the BFF serves server-rendered first HTML without t
   const welcome = await anonymous.text();
   expect(welcome).toContain('<div id="root" data-ssr="1">');
   expect(welcome).toContain('<html lang="es-MX"');
-  expect(welcome).toContain("Growing with you.");
-  expect(welcome).toContain('window.__PB_SSR__={"identity":null}');
+  expect(welcome).toContain("Creciendo contigo.");
+  expect(welcome).toContain(
+    'window.__PB_SSR__={"identity":null,"locale":"es-MX"}',
+  );
   // Sign-in works before hydration: a plain GET form to the BFF's login.
   expect(welcome).toMatch(/<form[^>]*action="\/auth\/customer\/login"/);
   const staffWelcome = await (

@@ -7,6 +7,8 @@ import {
   time,
   useSession,
   value,
+  t,
+  msg,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { PageTitle, StateBadge } from "../lib/display";
@@ -37,17 +39,18 @@ type Delegation = {
   revokedAt: string | null;
 };
 const scopeLabels: Record<string, string> = {
-  "accounts:read": "See balances and transactions",
-  "payments:initiate":
+  "accounts:read": msg("See balances and transactions"),
+  "payments:initiate": msg(
     "Prepare payments for you to approve here (it can never approve them)",
+  ),
 };
 function tst(minor: string) {
   return `TST ${(Number(minor) / 100).toFixed(2)}`;
 }
 function accountName(id: string, accounts: Account[]) {
   return accounts.some((a) => a.id === id)
-    ? `Your account ${short(id)}`
-    : `Account ${short(id)}`;
+    ? t("Your account {reference}", { reference: short(id) })
+    : t("Account {reference}", { reference: short(id) });
 }
 
 export function SharingView({
@@ -86,8 +89,8 @@ export function SharingView({
   return (
     <>
       <PageTitle
-        eyebrow="You decide who sees what"
-        title="Connected apps & sharing"
+        eyebrow={t("You decide who sees what")}
+        title={t("Connected apps & sharing")}
         description="Apps you have connected and people you share an account with. You can stop any of them at any time; it takes effect straight away."
       />
       {error ? <Alert>{error}</Alert> : null}
@@ -109,10 +112,10 @@ export function SharingView({
       ) : null}
       <Assistance changed={setNotice} />
       <section className="section-space" aria-labelledby="apps-heading">
-        <h2 id="apps-heading">Connected apps</h2>
+        <h2 id="apps-heading">{t("Connected apps")}</h2>
         {consents.filter((c) => c.state !== "AWAITING_AUTHORIZATION").length ===
         0 ? (
-          <p className="muted">You have not connected any apps.</p>
+          <p className="muted">{t("You have not connected any apps.")}</p>
         ) : (
           <ul className="card-list">
             {consents
@@ -179,8 +182,10 @@ function ConsentRequest({
         .then(value);
       done(
         approve
-          ? `${consent?.partnerName ?? "The app"} is now connected.`
-          : "You declined the request. Nothing was shared.",
+          ? t("{app} is now connected.", {
+              app: consent?.partnerName ?? t("The app"),
+            })
+          : t("You declined the request. Nothing was shared."),
       );
     } catch (e) {
       setError(message(e));
@@ -190,7 +195,7 @@ function ConsentRequest({
   if (error && !consent) {
     return (
       <Alert>
-        This request is no longer available. Ask the app to start again.
+        {t("This request is no longer available. Ask the app to start again.")}
       </Alert>
     );
   }
@@ -198,26 +203,30 @@ function ConsentRequest({
   if (consent.state !== "AWAITING_AUTHORIZATION") {
     return (
       <p className="muted" role="status">
-        You already answered this request ({consent.state.toLowerCase()}).
+        {t("You already answered this request ({state}).", {
+          state: consent.state.toLowerCase(),
+        })}
       </p>
     );
   }
   return (
     <section className="card consent-request" aria-labelledby="request-heading">
-      <span className="eyebrow">Access request</span>
+      <span className="eyebrow">{t("Access request")}</span>
       <h2 id="request-heading">
-        {consent.partnerName} would like to connect to your accounts
+        {t("{app} would like to connect to your accounts", {
+          app: consent.partnerName,
+        })}
       </h2>
-      <p>For {consent.durationDays} days, it asks to:</p>
+      <p>{t("For {days} days, it asks to:", { days: consent.durationDays })}</p>
       <ul>
         {consent.scopes.map((s) => (
-          <li key={s}>{scopeLabels[s] ?? s}</li>
+          <li key={s}>{t(scopeLabels[s] ?? s)}</li>
         ))}
       </ul>
       <fieldset>
-        <legend>Choose the accounts to share</legend>
+        <legend>{t("Choose the accounts to share")}</legend>
         {active.length === 0 ? (
-          <p className="muted">You have no active accounts to share.</p>
+          <p className="muted">{t("You have no active accounts to share.")}</p>
         ) : (
           active.map((a) => (
             <label className="check" key={a.id}>
@@ -238,8 +247,10 @@ function ConsentRequest({
         )}
       </fieldset>
       <p className="muted">
-        Answer before {time(consent.authorizationDeadline)}. You can disconnect
-        the app here at any time.
+        {t(
+          "Answer before {time}. You can disconnect the app here at any time.",
+          { time: time(consent.authorizationDeadline) },
+        )}
       </p>
       {error ? <Alert>{error}</Alert> : null}
       <div className="row">
@@ -247,14 +258,14 @@ function ConsentRequest({
           onClick={() => void decide(true)}
           disabled={busy || chosen.length === 0}
         >
-          Allow access
+          {t("Allow access")}
         </button>
         <button
           className="secondary"
           onClick={() => void decide(false)}
           disabled={busy}
         >
-          Decline
+          {t("Decline")}
         </button>
       </div>
     </section>
@@ -294,32 +305,40 @@ function ConnectedApp({
       </div>
       <ul className="muted">
         {consent.scopes.map((s) => (
-          <li key={s}>{scopeLabels[s] ?? s}</li>
+          <li key={s}>{t(scopeLabels[s] ?? s)}</li>
         ))}
       </ul>
       <p className="muted">
         {consent.accountIds.map((a) => accountName(a, accounts)).join(", ")}
         {consent.expiresAt && consent.state === "ACTIVE"
-          ? ` · until ${time(consent.expiresAt)}`
+          ? " · " + t("until {time}", { time: time(consent.expiresAt) })
           : ""}
-        {consent.revokedAt ? ` · disconnected ${time(consent.revokedAt)}` : ""}
+        {consent.revokedAt
+          ? " · " + t("disconnected {time}", { time: time(consent.revokedAt) })
+          : ""}
       </p>
       {error ? <Alert>{error}</Alert> : null}
       {consent.state === "ACTIVE" ? (
         confirming ? (
-          <div className="row" role="group" aria-label="Confirm disconnect">
+          <div
+            className="row"
+            role="group"
+            aria-label={t("Confirm disconnect")}
+          >
             <span>
-              Disconnect {consent.partnerName}? Payments you already approved
-              still complete.
+              {t(
+                "Disconnect {app}? Payments you already approved still complete.",
+                { app: consent.partnerName },
+              )}
             </span>
-            <button onClick={() => void revoke()}>Disconnect</button>
+            <button onClick={() => void revoke()}>{t("Disconnect")}</button>
             <button className="secondary" onClick={() => setConfirming(false)}>
-              Keep
+              {t("Keep")}
             </button>
           </div>
         ) : (
           <button className="secondary" onClick={() => setConfirming(true)}>
-            Disconnect {consent.partnerName}
+            {t("Disconnect {app}", { app: consent.partnerName })}
           </button>
         )
       ) : null}
@@ -395,22 +414,28 @@ function SharedAccess({
           },
         })
         .then(value);
-      changed(mine ? "Sharing stopped." : "You no longer have that access.");
+      changed(
+        mine ? t("Sharing stopped.") : t("You no longer have that access."),
+      );
     } catch (e) {
       setError(message(e));
     }
   }
   const describe = (d: Delegation) =>
     d.authority === "PAY" && d.paymentLimit
-      ? `Can view and pay up to ${tst(d.paymentLimit.minorUnits)} per payment`
-      : "View only";
+      ? t("Can view and pay up to {limit} per payment", {
+          limit: tst(d.paymentLimit.minorUnits),
+        })
+      : t("View only");
   return (
     <section className="section-space" aria-labelledby="sharing-heading">
-      <h2 id="sharing-heading">Shared account access</h2>
+      <h2 id="sharing-heading">{t("Shared account access")}</h2>
       {error ? <Alert>{error}</Alert> : null}
       <div className="card">
-        <h3>Someone sharing with you?</h3>
-        <p className="muted">Give them your reference. It lasts 24 hours.</p>
+        <h3>{t("Someone sharing with you?")}</h3>
+        <p className="muted">
+          {t("Give them your reference. It lasts 24 hours.")}
+        </p>
         {reference ? (
           <p>
             Your reference:{" "}
@@ -418,7 +443,7 @@ function SharedAccess({
           </p>
         ) : (
           <button className="secondary" onClick={() => void myReference()}>
-            Show my reference
+            {t("Show my reference")}
           </button>
         )}
       </div>
@@ -430,16 +455,16 @@ function SharedAccess({
             void share();
           }}
         >
-          <h3>Share one of your accounts</h3>
+          <h3>{t("Share one of your accounts")}</h3>
           <label htmlFor="share-account">
-            Account to share
+            {t("Account to share")}
             <select
               id="share-account"
               value={account}
               onChange={(e) => setAccount(e.target.value)}
               required
             >
-              <option value="">Choose an account</option>
+              <option value="">{t("Choose an account")}</option>
               {owned.map((a) => (
                 <option key={a.id} value={a.id}>
                   {accountName(a.id, accounts)}
@@ -448,17 +473,17 @@ function SharedAccess({
             </select>
           </label>
           <label>
-            Their reference
+            {t("Their reference")}
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="DLG-XXXXXXXX"
+              placeholder={t("DLG-XXXXXXXX")}
               pattern="[Dd][Ll][Gg]-[A-Za-z2-9]{8}"
               required
             />
           </label>
           <fieldset>
-            <legend>What can they do?</legend>
+            <legend>{t("What can they do?")}</legend>
             <label className="check">
               <input
                 type="radio"
@@ -466,7 +491,7 @@ function SharedAccess({
                 checked={authority === "VIEW"}
                 onChange={() => setAuthority("VIEW")}
               />
-              View balances and activity
+              {t("View balances and activity")}
             </label>
             <label className="check">
               <input
@@ -475,7 +500,7 @@ function SharedAccess({
                 checked={authority === "PAY"}
                 onChange={() => setAuthority("PAY")}
               />
-              View and make payments up to a limit
+              {t("View and make payments up to a limit")}
             </label>
           </fieldset>
           {authority === "PAY" ? (
@@ -491,29 +516,31 @@ function SharedAccess({
             </label>
           ) : null}
           <label>
-            For how long
+            {t("For how long")}
             <select
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
             >
-              <option value={7}>7 days</option>
-              <option value={30}>30 days</option>
-              <option value={90}>90 days</option>
+              <option value={7}>{t("7 days")}</option>
+              <option value={30}>{t("30 days")}</option>
+              <option value={90}>{t("90 days")}</option>
             </select>
           </label>
-          <button disabled={busy}>Share access</button>
+          <button disabled={busy}>{t("Share access")}</button>
         </form>
       ) : null}
-      <h3>People you share with</h3>
+      <h3>{t("People you share with")}</h3>
       {granted.length === 0 ? (
-        <p className="muted">You are not sharing any account.</p>
+        <p className="muted">{t("You are not sharing any account.")}</p>
       ) : (
         <ul className="card-list">
           {granted.map((d) => (
             <li className="card spread" key={d.id}>
               <span>
                 {accountName(d.accountId, accounts)} · {describe(d)}
-                {d.state === "ACTIVE" ? ` · until ${time(d.expiresAt)}` : ""}
+                {d.state === "ACTIVE"
+                  ? " · " + t("until {time}", { time: time(d.expiresAt) })
+                  : ""}
               </span>
               <span className="row">
                 <StateBadge state={d.state} />
@@ -522,7 +549,7 @@ function SharedAccess({
                     className="secondary"
                     onClick={() => void stop(d, true)}
                   >
-                    Stop sharing
+                    {t("Stop sharing")}
                   </button>
                 ) : null}
               </span>
@@ -530,9 +557,9 @@ function SharedAccess({
           ))}
         </ul>
       )}
-      <h3>Accounts shared with you</h3>
+      <h3>{t("Accounts shared with you")}</h3>
       {received.length === 0 ? (
-        <p className="muted">Nobody is sharing an account with you.</p>
+        <p className="muted">{t("Nobody is sharing an account with you.")}</p>
       ) : (
         <ul className="card-list">
           {received.map((d) => (
@@ -547,7 +574,7 @@ function SharedAccess({
                     className="secondary"
                     onClick={() => void stop(d, false)}
                   >
-                    Give up access
+                    {t("Give up access")}
                   </button>
                 ) : null}
               </span>
@@ -570,9 +597,9 @@ type AssistedSession = {
   authorizationDeadline: string;
 };
 const channelLabels: Record<string, string> = {
-  BRANCH: "a branch colleague",
-  PRIVATE_BANKER: "your private banker",
-  CALL_CENTER: "our call center",
+  BRANCH: msg("a branch colleague"),
+  PRIVATE_BANKER: msg("your private banker"),
+  CALL_CENTER: msg("our call center"),
 };
 function Assistance({ changed }: { changed: (text: string) => void }) {
   const { client } = useSession();
@@ -612,10 +639,14 @@ function Assistance({ changed }: { changed: (text: string) => void }) {
           .then(value);
       changed(
         approve === null
-          ? "Assistance ended."
+          ? t("Assistance ended.")
           : approve
-            ? `You allowed ${channelLabels[s.channel] ?? "our colleague"} to help with your accounts.`
-            : "You declined the request.",
+            ? t("You allowed {helper} to help with your accounts.", {
+                helper: channelLabels[s.channel]
+                  ? t(channelLabels[s.channel])
+                  : t("our colleague"),
+              })
+            : t("You declined the request."),
       );
       void load();
     } catch (e) {
@@ -625,41 +656,46 @@ function Assistance({ changed }: { changed: (text: string) => void }) {
   if (!live.length && !error) return null;
   return (
     <section className="section-space" aria-labelledby="assist-heading">
-      <h2 id="assist-heading">Assistance requests</h2>
+      <h2 id="assist-heading">{t("Assistance requests")}</h2>
       {error ? <Alert>{error}</Alert> : null}
       <ul className="card-list">
         {live.map((s) => (
           <li className="card" key={s.id}>
             <p>
-              <strong>{channelLabels[s.channel] ?? s.channel}</strong> asked to
-              help: {s.purpose}
+              {t("{helper} asked to help: {purpose}", {
+                helper: t(channelLabels[s.channel] ?? s.channel),
+                purpose: s.purpose,
+              })}
             </p>
             <p className="muted">
-              They could{" "}
-              {s.operations
-                .map((o) => o.toLowerCase().replaceAll("_", " "))
-                .join(" and ")}
-              . They can never make payments for you.
+              {t(
+                "They could {operations}. They can never make payments for you.",
+                {
+                  operations: s.operations
+                    .map((o) => o.toLowerCase().replaceAll("_", " "))
+                    .join(t(" and ")),
+                },
+              )}
               {s.state === "AUTHORIZED" && s.expiresAt
-                ? ` Allowed until ${time(s.expiresAt)}.`
+                ? " " + t("Allowed until {time}.", { time: time(s.expiresAt) })
                 : ""}
             </p>
             <div className="row">
               {s.state === "AWAITING_CUSTOMER" ? (
                 <>
                   <button onClick={() => void act(s, true)}>
-                    Allow assistance
+                    {t("Allow assistance")}
                   </button>
                   <button
                     className="secondary"
                     onClick={() => void act(s, false)}
                   >
-                    Decline
+                    {t("Decline")}
                   </button>
                 </>
               ) : (
                 <button className="secondary" onClick={() => void act(s, null)}>
-                  End assistance
+                  {t("End assistance")}
                 </button>
               )}
             </div>

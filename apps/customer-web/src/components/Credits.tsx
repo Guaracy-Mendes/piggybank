@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 export function Credits({ originalId }: { originalId?: string }) {
   const { client } = useSession();
@@ -34,55 +35,67 @@ export function Credits({ originalId }: { originalId?: string }) {
     <section className="card payment-card">
       <div className="spread">
         <h2>
-          {originalId ? "Linked returned funds" : "Incoming & returned funds"}
+          {originalId
+            ? t("Linked returned funds")
+            : t("Incoming & returned funds")}
         </h2>
         <button className="secondary" onClick={() => void load()}>
-          Refresh incoming funds
+          {t("Refresh incoming funds")}
         </button>
       </div>
       <p className="muted">
-        Funds become available after destination and screening checks. A return
-        preserves the original payment and its fee.
+        {t(
+          "Funds become available after destination and screening checks. A return preserves the original payment and its fee.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {!visible.length ? (
-        <p>No matching incoming or returned funds.</p>
+        <p>{t("No matching incoming or returned funds.")}</p>
       ) : (
         visible.map((c) => (
           <article className="recipient-row" key={c.id}>
             <div>
               <strong>
                 {c.details.eventType === "RETURN_SETTLED"
-                  ? "Returned payment"
-                  : "Incoming transfer"}{" "}
+                  ? t("Returned payment")
+                  : t("Incoming transfer")}{" "}
                 · {money(c.details.amount)}
               </strong>
               <p>
-                Reference {short(c.id)} · {c.details.businessDate} · Updated{" "}
-                {time(c.updatedAt)}
+                {t("Reference {reference} · {date} · Updated {time}", {
+                  reference: short(c.id),
+                  date: c.details.businessDate,
+                  time: time(c.updatedAt),
+                })}
               </p>
               {c.details.originalPaymentId && (
                 <a href={"#/payments/" + c.details.originalPaymentId}>
-                  Original payment {short(c.details.originalPaymentId)}
+                  {t("Original payment {reference}", {
+                    reference: short(c.details.originalPaymentId),
+                  })}
                 </a>
               )}
               <p>
                 {c.state === "CREDITED"
-                  ? "Credited to your account."
-                  : "Funds are under review and are not available yet."}
+                  ? t("Credited to your account.")
+                  : t("Funds are under review and are not available yet.")}
               </p>
               {c.allocationBatchId && (
-                <small>Booking reference {short(c.allocationBatchId)}</small>
+                <small>
+                  {t("Booking reference {reference}", {
+                    reference: short(c.allocationBatchId),
+                  })}
+                </small>
               )}
             </div>
             <Badge tone={c.state === "CREDITED" ? "good" : "attention"}>
               {c.state === "CREDITED"
-                ? "Available"
+                ? t("Available")
                 : ["RECEIVED", "CORE_SUSPENSE", "CONTROLS_PENDING"].includes(
                       c.state,
                     )
-                  ? "Checks in progress"
-                  : "With our team"}
+                  ? t("Checks in progress")
+                  : t("With our team")}
             </Badge>
           </article>
         ))

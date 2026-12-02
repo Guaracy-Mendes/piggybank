@@ -75,7 +75,9 @@ The product owner also decided four questions on 2026-12-01:
       - backend problem messages (`Accept-Language`) and notification templates;
       - statements and PDFs, and CSV headers.
     - Money and dates use locale formatting, and TST stays labelled synthetic.
-    - Front ends use i18next. Rust services use embedded JSON catalogues with the same flat keys as the front ends (`crates/service-kit`); the vendored library-tools services keep their own `rust-i18n` YAML.
+    - Front ends use a small in-house layer in `@piggybank/web-core` (`i18n.tsx`) instead of i18next: the English source text is the key, `t(text, {name})` interpolates `{name}` placeholders, and each portal registers pt-BR and es-MX catalogues (`apps/<portal>/src/locales/`). The language choice is a non-secret `pb_locale` cookie that the BFF also reads, so server-rendered HTML, the hydrating SPA and `<html lang>` always agree; without a choice, `Accept-Language` decides, then pt-BR. Money keeps exact BigInt formatting with locale separators. *(Amended in P6: i18next added a dependency and a second key scheme for no gain at this size, and natural keys keep the source readable.)*
+    - `scripts/i18n.py check` (run by `make ui-sources`) fails on missing, unused or placeholder-mismatched translations and on user-facing text left outside `t()`: JSX text, text around expressions, display attributes, template literals and literals chosen at render time. Deliberate exceptions live in `locales/untranslated.json` with a reason.
+    - Rust services use embedded JSON catalogues with dotted keys (`crates/service-kit`); the vendored library-tools services keep their own `rust-i18n` YAML.
     - User-facing documentation is translated; engineering evidence stays in English.
 11. **Kubernetes.**
     - Kustomize bases per service, with overlays for a local kind cluster (Podman provider) and the cloud.

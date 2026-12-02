@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import { Alert, message, useSession, value, t } from "@piggybank/web-core";
 import { stableKey, doneKey } from "../lib/navigation";
 
 /* WP-28 lost-device protection: revokes every issuer session (this browser, the app and any other device). */
@@ -52,11 +52,11 @@ export function DeviceSecurity() {
   }
   return (
     <div>
-      <h3>Lost a phone or shared a device?</h3>
+      <h3>{t("Lost a phone or shared a device?")}</h3>
       <p className="muted">
-        Sign out everywhere ends every session, on this browser, the Piggybank
-        app and any other device. You will need your password to sign in again,
-        and we send you a security notice.
+        {t(
+          "Sign out everywhere ends every session, on this browser, the Piggybank app and any other device. You will need your password to sign in again, and we send you a security notice.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       <label className="review-checkbox">
@@ -65,22 +65,22 @@ export function DeviceSecurity() {
           checked={confirm}
           onChange={(e) => setConfirm(e.target.checked)}
         />
-        I understand every device will be signed out
+        {t("I understand every device will be signed out")}
       </label>
       <button
         className="secondary"
         disabled={!confirm || busy}
         onClick={() => void revoke()}
       >
-        {busy ? "Signing out…" : "Sign out everywhere"}
+        {busy ? t("Signing out…") : t("Sign out everywhere")}
       </button>
       {history.length > 0 && (
         <ul>
           {history.slice(0, 5).map((r) => (
             <li key={r.id}>
               {r.kind === "LOST_DEVICE"
-                ? "All devices signed out"
-                : "Password reset required"}{" "}
+                ? t("All devices signed out")
+                : t("Password reset required")}{" "}
               · {r.state.toLowerCase().replaceAll("_", " ")} ·{" "}
               {r.createdAt.slice(0, 10)}
             </li>

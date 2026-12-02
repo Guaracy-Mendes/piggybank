@@ -1,3 +1,4 @@
+import { formattingTag, t } from "@piggybank/web-core";
 import { useState } from "react";
 import { Allocation, Box, colors } from "./components";
 import { amount, type TrendMerchant, type TrendMonth } from "./model";
@@ -12,7 +13,7 @@ const W = 600,
   BAR = 24;
 
 const monthName = (m: string, style: "short" | "long" = "short") =>
-  new Date(m + "T00:00:00Z").toLocaleString("en-US", {
+  new Date(m + "T00:00:00Z").toLocaleString(formattingTag(), {
     month: style,
     ...(style === "long" ? { year: "numeric" } : {}),
     timeZone: "UTC",
@@ -34,7 +35,7 @@ function niceMax(maxMinor: bigint): number {
 }
 
 const tick = (n: number) =>
-  n >= 10000 ? `${n / 1000}K` : n.toLocaleString("en-US");
+  n >= 10000 ? `${n / 1000}K` : n.toLocaleString(formattingTag());
 
 function merchantsFor(month: TrendMonth, category: string): TrendMerchant[] {
   const rows =
@@ -98,19 +99,21 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
     <section className="ui-card ui-trend" aria-labelledby="trend-title">
       <div className="spread ui-trend-head">
         <div>
-          <h2 id="trend-title">Spending over 6 months</h2>
+          <h2 id="trend-title">{t("Spending over 6 months")}</h2>
           <p className="ui-caption">
-            {category === "All" ? "All categories" : category} · native bank
-            movements per UTC month; select a month for its breakdown
+            {t(
+              "{category} · native bank movements per UTC month; select a month for its breakdown",
+              { category: category === "All" ? t("All categories") : category },
+            )}
           </p>
         </div>
         <label className="ui-trend-filter">
-          Category
+          {t("Category")}
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
-            <option value="All">All categories</option>
+            <option value="All">{t("All categories")}</option>
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -119,8 +122,12 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
       </div>
       {empty ? (
         <p className="ui-caption" data-testid="trend-empty">
-          Your six-month trend appears after posted purchases
-          {category === "All" ? "" : " in " + category}.
+          {category === "All"
+            ? t("Your six-month trend appears after posted purchases.")
+            : t(
+                "Your six-month trend appears after posted purchases in {category}.",
+                { category },
+              )}
         </p>
       ) : (
         <div className="ui-trend-plot">
@@ -128,7 +135,9 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
             className="ui-trend-chart"
             viewBox={`0 0 ${W} ${H}`}
             role="group"
-            aria-label={`Monthly spending, ${category === "All" ? "all categories" : category}`}
+            aria-label={t("Monthly spending, {category}", {
+              category: category === "All" ? t("all categories") : category,
+            })}
             onPointerLeave={() => setHover(undefined)}
           >
             {[0, 0.5, 1].map((f) => {
@@ -163,7 +172,10 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
                   role="button"
                   tabIndex={0}
                   aria-pressed={i === selected}
-                  aria-label={`${monthName(m.month, "long")}: ${amount(values[i])} spent`}
+                  aria-label={t("{month}: {amount} spent", {
+                    month: monthName(m.month, "long"),
+                    amount: amount(values[i]),
+                  })}
                   onClick={() => setSelected(i)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -219,25 +231,33 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
             <span>
               {monthName(trend[shown].month, "long")}
               {change(shown) !== null &&
-                ` · ${change(shown)! >= 0n ? "+" : ""}${amount(change(shown)!)} vs ${monthName(trend[shown - 1].month)}`}
+                " · " +
+                  t("{change} vs {month}", {
+                    change:
+                      (change(shown)! >= 0n ? "+" : "") +
+                      amount(change(shown)!),
+                    month: monthName(trend[shown - 1].month),
+                  })}
             </span>
           </p>
         </div>
       )}
       <details className="ui-trend-table">
-        <summary>Show as table</summary>
+        <summary>{t("Show as table")}</summary>
         <div className="ui-table-scroll">
           <table className="ui-table">
             <caption className="visually-hidden">
-              Monthly spending and income
+              {t("Monthly spending and income")}
             </caption>
             <thead>
               <tr>
-                <th scope="col">Month</th>
+                <th scope="col">{t("Month")}</th>
                 <th scope="col">
-                  Spent{category === "All" ? "" : " · " + category}
+                  {category === "All"
+                    ? t("Spent")
+                    : t("Spent · {category}", { category })}
                 </th>
-                <th scope="col">Income</th>
+                <th scope="col">{t("Income")}</th>
               </tr>
             </thead>
             <tbody>
@@ -282,21 +302,27 @@ function MonthBreakdown({
       const c = month.categories.find((x) => x.category === name);
       return c ? [{ name, value: BigInt(c.spentMinor), color: colors[i] }] : [];
     }),
-    ...(other > 0n ? [{ name: "Other", value: other, color: colors[5] }] : []),
+    ...(other > 0n
+      ? [{ name: t("Other"), value: other, color: colors[5] }]
+      : []),
   ];
   return (
     <div
       className="ui-grid two ui-trend-breakdown"
       data-testid="trend-breakdown"
     >
-      <Box title={`${monthName(month.month, "long")} by category`}>
+      <Box
+        title={t("{month} by category", {
+          month: monthName(month.month, "long"),
+        })}
+      >
         {month.categories.length ? (
           <>
-            <Allocation label="Spent" items={slices} />
+            <Allocation label={t("Spent")} items={slices} />
             <div
               className="ui-trend-chips"
               role="group"
-              aria-label="Show one category"
+              aria-label={t("Show one category")}
             >
               {month.categories.map((c) => (
                 <button
@@ -313,25 +339,38 @@ function MonthBreakdown({
             </div>
           </>
         ) : (
-          <p className="ui-caption">No spending in this month.</p>
+          <p className="ui-caption">{t("No spending in this month.")}</p>
         )}
       </Box>
-      <Box title={`Top merchants${category === "All" ? "" : " · " + category}`}>
+      <Box
+        title={
+          category === "All"
+            ? t("Top merchants")
+            : t("Top merchants · {category}", { category })
+        }
+      >
         {merchants.map((m) => (
           <div className="ui-click-row" key={m.name}>
             <span>
               {m.name}
-              <small className="ui-caption"> · {m.visits} movement(s)</small>
+              <small className="ui-caption">
+                {" · " + t("{count} movement(s)", { count: m.visits })}
+              </small>
             </span>
             <strong>{amount(m.spentMinor)}</strong>
           </div>
         ))}
         {!merchants.length && (
-          <p className="ui-caption">No merchant spending in this selection.</p>
+          <p className="ui-caption">
+            {t("No merchant spending in this selection.")}
+          </p>
         )}
         <p className="ui-caption">
-          Income {amount(month.incomeMinor)} · spent {amount(month.spentMinor)}{" "}
-          in {monthName(month.month, "long")}
+          {t("Income {income} · spent {spent} in {month}", {
+            income: amount(month.incomeMinor),
+            spent: amount(month.spentMinor),
+            month: monthName(month.month, "long"),
+          })}
         </p>
       </Box>
     </div>

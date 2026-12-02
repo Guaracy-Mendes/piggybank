@@ -1,0 +1,10 @@
+{
+  "All": "Filter value meaning every category; the label shown for it is translated separately.",
+  "piggybank-${badge.code.toLowerCase()}.png": "Download file name.",
+  "· UTC": "Time zone code, the same in every language.",
+  "% APY": "Annual percentage yield: the abbreviation is kept in every language.",
+  "TST": "Synthetic currency code, the same in every language.",
+  "Português (Brasil)": "Language names are written in their own language, so every reader can find theirs.",
+  "English": "Language names are written in their own language, so every reader can find theirs.",
+  "Español (México)": "Language names are written in their own language, so every reader can find theirs."
+}

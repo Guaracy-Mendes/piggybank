@@ -1,3 +1,4 @@
+import { formattingTag, t } from "@piggybank/web-core";
 import { useEffect, useMemo, useState } from "react";
 import { useConsumer } from "./context";
 import { Box, Head, Progress } from "./components";
@@ -13,7 +14,7 @@ const DAY = 86_400_000;
 const addDays = (iso: string, n: number) =>
   new Date(Date.parse(iso + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10);
 const monthName = (month: string) =>
-  new Date(month + "-01T00:00:00Z").toLocaleString("en-US", {
+  new Date(month + "-01T00:00:00Z").toLocaleString(formattingTag(), {
     month: "short",
     year: "numeric",
     timeZone: "UTC",
@@ -29,12 +30,14 @@ export function StreakBadge({ p }: { p?: ProgressReport }) {
       href="#/save/milestones"
       aria-label={
         n
-          ? `Current saving streak ${n} day${n === 1 ? "" : "s"}. View milestones`
-          : "No active saving streak. View milestones"
+          ? n === 1
+            ? t("Current saving streak 1 day. View milestones")
+            : t("Current saving streak {n} days. View milestones", { n })
+          : t("No active saving streak. View milestones")
       }
     >
       <span aria-hidden="true">{n ? "🔥" : "✦"}</span>{" "}
-      {n ? `${n}-Day Saver` : "Start a saving streak"}
+      {n ? t("{n}-Day Saver", { n }) : t("Start a saving streak")}
     </a>
   );
 }
@@ -52,8 +55,13 @@ export function MonthlyDelta({
   if (n.deltaMinor === null)
     return (
       <p className="ui-caption">
-        Monthly change unavailable: no retained price for{" "}
-        {n.monthStart.missingPrices.join(", ")} at {n.monthStartDate}.
+        {t(
+          "Monthly change unavailable: no retained price for {symbols} at {date}.",
+          {
+            symbols: n.monthStart.missingPrices.join(", "),
+            date: n.monthStartDate,
+          },
+        )}
       </p>
     );
   const d = BigInt(n.deltaMinor),
@@ -68,7 +76,9 @@ export function MonthlyDelta({
         <span aria-hidden="true">{up ? "▲" : "▼"}</span>{" "}
         {hidden ? "••••••" : (up ? "+" : "") + amount(d) + pct}
       </span>{" "}
-      <span className="ui-caption">since {n.monthStartDate} (UTC)</span>
+      <span className="ui-caption">
+        {t("since {date} (UTC)", { date: n.monthStartDate })}
+      </span>
     </p>
   );
 }
@@ -123,19 +133,25 @@ export function NetWorthHistory({
   const rows = [
     ...p.netWorth.history.map((h) => ({
       key: h.month ?? h.at,
-      label: "Start of " + monthName(h.month ?? h.at.slice(0, 7)),
+      label: t("Start of {month}", {
+        month: monthName(h.month ?? h.at.slice(0, 7)),
+      }),
       value: point(h),
-      note: "Price unavailable",
+      note: t("Price unavailable"),
     })),
     {
       key: "now",
-      label: "Today",
+      label: t("Today"),
       value: BigInt(p.netWorth.current.totalMinor),
     },
   ];
   return (
     <>
-      <Bars rows={rows} hidden={hidden} label="Personal net worth by month" />
+      <Bars
+        rows={rows}
+        hidden={hidden}
+        label={t("Personal net worth by month")}
+      />
       <p className="ui-caption">
         Replayed from posted journals and position events under today’s
         ownership. Holdings use the retained price at each month start;
@@ -150,16 +166,26 @@ export function InterestSummary({ p }: { p?: ProgressReport }) {
   const i = p.interest;
   return (
     <>
-      <p className="ui-kicker">LIFETIME INTEREST EARNED</p>
+      <p className="ui-kicker">{t("LIFETIME INTEREST EARNED")}</p>
       <div className="ui-number">{amount(i.lifetimeMinor)}</div>
       <p className="ui-caption">
         {i.postings
-          ? `${i.postings} native interest posting(s) on accounts and vaults, net of corrections${i.lastPostedOn ? "; last on " + i.lastPostedOn : ""}.`
-          : "No interest has been credited yet. Vaults earn interest after you join the savings interest program; accounts only under an activated offer."}
+          ? i.lastPostedOn
+            ? t(
+                "{count} native interest posting(s) on accounts and vaults, net of corrections; last on {date}.",
+                { count: i.postings, date: i.lastPostedOn },
+              )
+            : t(
+                "{count} native interest posting(s) on accounts and vaults, net of corrections.",
+                { count: i.postings },
+              )
+          : t(
+              "No interest has been credited yet. Vaults earn interest after you join the savings interest program; accounts only under an activated offer.",
+            )}
       </p>
       {i.months.length > 0 && (
         <Bars
-          label="Interest credited by month"
+          label={t("Interest credited by month")}
           rows={i.months.map((m) => ({
             key: m.month,
             label: monthName(m.month),
@@ -194,7 +220,10 @@ export function Heatmap({ p }: { p: ProgressReport }) {
       <div
         className="ui-heatmap-scroll"
         role="img"
-        aria-label={`Saving activity: ${s.heatmap.length} saving day(s) between ${s.heatmapFrom} and ${p.asOf}`}
+        aria-label={t(
+          "Saving activity: {count} saving day(s) between {from} and {to}",
+          { count: s.heatmap.length, from: s.heatmapFrom, to: p.asOf },
+        )}
       >
         <div className="ui-heatmap">
           {cells.map((c) => {
@@ -208,8 +237,12 @@ export function Heatmap({ p }: { p: ProgressReport }) {
                 title={
                   c.date +
                   (d
-                    ? ` · ${amount(d.amountMinor)} in ${d.count} contribution(s)`
-                    : " · no saving")
+                    ? " · " +
+                      t("{amount} in {count} contribution(s)", {
+                        amount: amount(d.amountMinor),
+                        count: d.count,
+                      })
+                    : " · " + t("no saving"))
                 }
               />
             );
@@ -217,20 +250,32 @@ export function Heatmap({ p }: { p: ProgressReport }) {
         </div>
       </div>
       <p className="ui-caption ui-heat-legend">
-        Less
+        {t("Less")}
         {[0, 1, 2, 3, 4].map((l) => (
           <span key={l} className="ui-heat-cell" data-level={l} />
         ))}
-        More · last 26 weeks, UTC days
+        {t("More · last 26 weeks, UTC days")}
       </p>
     </>
   );
 }
 
 function badgeProgress(b: Badge) {
-  if (b.unit === "MINOR") return `${amount(b.progress)} of ${amount(b.target)}`;
-  const unit = b.unit === "DAYS" ? "day" : b.unit === "MONTHS" ? "month" : "";
-  return `${b.progress} of ${b.target}${unit ? " " + unit + (b.target === "1" ? "" : "s") : ""}`;
+  const vars = { progress: b.progress, target: b.target };
+  if (b.unit === "MINOR")
+    return t("{progress} of {target}", {
+      progress: amount(b.progress),
+      target: amount(b.target),
+    });
+  if (b.unit === "DAYS")
+    return b.target === "1"
+      ? t("{progress} of {target} day", vars)
+      : t("{progress} of {target} days", vars);
+  if (b.unit === "MONTHS")
+    return b.target === "1"
+      ? t("{progress} of {target} month", vars)
+      : t("{progress} of {target} months", vars);
+  return t("{progress} of {target}", vars);
 }
 const badgeIcon: Record<string, string> = {
   FIRST_SAVE: "🌱",
@@ -255,15 +300,19 @@ export function BadgeGrid({ badges }: { badges: Badge[] }) {
             <strong>{b.title}</strong>
             <p className="ui-caption">{b.description}</p>
             {b.unlocked ? (
-              <p className="ui-badge-status">Unlocked {b.unlockedOn}</p>
+              <p className="ui-badge-status">
+                {t("Unlocked {date}", { date: b.unlockedOn })}
+              </p>
             ) : (
               <>
                 <Progress
                   value={b.progress}
                   max={b.target}
-                  label={b.title + " progress"}
+                  label={t("{badge} progress", { badge: b.title })}
                 />
-                <p className="ui-caption">Locked · {badgeProgress(b)}</p>
+                <p className="ui-caption">
+                  {t("Locked · {progress}", { progress: badgeProgress(b) })}
+                </p>
               </>
             )}
           </div>
@@ -318,12 +367,17 @@ function drawCard(b: Badge, streak: number): Promise<Blob | null> {
   ctx.fillStyle = "#E8F3EE";
   wrap(ctx, b.description, 90, 760, 900, 56);
   ctx.fillText(
-    `Unlocked ${b.unlockedOn}${streak ? ` · ${streak}-day streak` : ""}`,
+    streak
+      ? t("Unlocked {date} · {streak}-day streak", {
+          date: b.unlockedOn,
+          streak,
+        })
+      : t("Unlocked {date}", { date: b.unlockedOn }),
     90,
     900,
   );
   ctx.font = `500 30px ${font}`;
-  ctx.fillText("Synthetic evaluation · no balances shown", 90, 1000);
+  ctx.fillText(t("Synthetic evaluation · no balances shown"), 90, 1000);
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
 }
 
@@ -338,7 +392,7 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
   if (!badge)
     return (
       <p className="ui-caption">
-        Unlock your first badge to create a shareable milestone card.
+        {t("Unlock your first badge to create a shareable milestone card.")}
       </p>
     );
   const name = `piggybank-${badge.code.toLowerCase()}.png`;
@@ -356,14 +410,15 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
         setDrawing(true);
         void drawCard(badge, p.savings.currentDays)
           .then((blob) => {
-            if (!blob) return c.notify("This browser cannot render the card.");
+            if (!blob)
+              return c.notify(t("This browser cannot render the card."));
             setImage({ url: URL.createObjectURL(blob), blob });
           })
           .finally(() => setDrawing(false));
       }}
     >
       <label>
-        Milestone
+        {t("Milestone")}
         <select
           name="badge"
           value={badge.code}
@@ -380,18 +435,22 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
         </select>
       </label>
       <p className="ui-caption">
-        The card shows the milestone and date only — no balances, account or
-        identity details. It is generated in this browser.
+        {t(
+          "The card shows the milestone and date only — no balances, account or identity details. It is generated in this browser.",
+        )}
       </p>
       <button type="submit" disabled={drawing}>
-        {drawing ? "Creating card…" : "Create milestone card"}
+        {drawing ? t("Creating card…") : t("Create milestone card")}
       </button>
       {image && (
         <>
           <img
             className="ui-milestone-preview"
             src={image.url}
-            alt={`Milestone card: ${badge.title}, unlocked ${badge.unlockedOn}`}
+            alt={t("Milestone card: {badge}, unlocked {date}", {
+              badge: badge.title,
+              date: badge.unlockedOn,
+            })}
           />
           <div className="ui-actions">
             {canShare && (
@@ -403,11 +462,11 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
                     .catch(() => {})
                 }
               >
-                Share card
+                {t("Share card")}
               </button>
             )}
             <a className="ui-pill" href={image.url} download={name}>
-              Save image ↓
+              {t("Save image ↓")}
             </a>
           </div>
         </>
@@ -426,9 +485,12 @@ export function Milestones() {
   if (!p)
     return (
       <>
-        <Head title="Milestones" sub="Your saving habits, from posted facts." />
+        <Head
+          title={t("Milestones")}
+          sub={t("Your saving habits, from posted facts.")}
+        />
         <Box>
-          <p>Progress becomes available after your workspace loads.</p>
+          <p>{t("Progress becomes available after your workspace loads.")}</p>
         </Box>
       </>
     );
@@ -436,48 +498,70 @@ export function Milestones() {
   return (
     <>
       <Head
-        title="Milestones"
-        sub="Streaks and badges earned from your actual vault contributions."
+        title={t("Milestones")}
+        sub={t(
+          "Streaks and badges earned from your actual vault contributions.",
+        )}
       >
         <a className="text-link" href="#/save">
-          ← Savings
+          {t("← Savings")}
         </a>
       </Head>
       <div className="ui-grid">
         <Box className="ui-hero">
-          <p className="ui-kicker">CURRENT SAVING STREAK</p>
+          <p className="ui-kicker">{t("CURRENT SAVING STREAK")}</p>
           <div className="ui-number">
-            {s.currentDays} day{s.currentDays === 1 ? "" : "s"}
+            {s.currentDays === 1
+              ? t("1 day")
+              : t("{n} days", { n: s.currentDays })}
           </div>
           <p>
-            {s.currentMonths} consecutive month(s) · longest {s.longestDays}{" "}
-            day(s) and {s.longestMonths} month(s)
+            {t(
+              "{months} consecutive month(s) · longest {longestDays} day(s) and {longestMonths} month(s)",
+              {
+                months: s.currentMonths,
+                longestDays: s.longestDays,
+                longestMonths: s.longestMonths,
+              },
+            )}
           </p>
           <p className="ui-caption">
             {s.lastSavingDate
-              ? `Last contribution ${s.lastSavingDate}. A streak stays alive until the end of the next UTC day.`
-              : "Make a vault deposit, automatic saving, round-up or rule saving to start."}
+              ? t(
+                  "Last contribution {date}. A streak stays alive until the end of the next UTC day.",
+                  { date: s.lastSavingDate },
+                )
+              : t(
+                  "Make a vault deposit, automatic saving, round-up or rule saving to start.",
+                )}
           </p>
         </Box>
-        <Box title="Saved so far">
+        <Box title={t("Saved so far")}>
           <div className="ui-number">{amount(s.lifetimeContributedMinor)}</div>
           <p>
-            {s.contributions} contribution(s) on {s.savingDays} day(s) ·{" "}
-            {unlocked} of {p.badges.length} badges
+            {t(
+              "{contributions} contribution(s) on {days} day(s) · {unlocked} of {total} badges",
+              {
+                contributions: s.contributions,
+                days: s.savingDays,
+                unlocked,
+                total: p.badges.length,
+              },
+            )}
           </p>
           <p className="ui-caption">
-            Counts your own deposits, automatic savings, round-ups and merchant
-            saving rules into any vault. Withdrawals never erase an earned
-            badge.
+            {t(
+              "Counts your own deposits, automatic savings, round-ups and merchant saving rules into any vault. Withdrawals never erase an earned badge.",
+            )}
           </p>
         </Box>
-        <Box className="ui-wide" title="Saving activity">
+        <Box className="ui-wide" title={t("Saving activity")}>
           <Heatmap p={p} />
         </Box>
-        <Box className="ui-wide" title="Badges">
+        <Box className="ui-wide" title={t("Badges")}>
           <BadgeGrid badges={p.badges} />
         </Box>
-        <Box title="Share a milestone">
+        <Box title={t("Share a milestone")}>
           <MilestoneCard p={p} />
         </Box>
       </div>

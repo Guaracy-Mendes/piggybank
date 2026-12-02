@@ -213,6 +213,23 @@ async fn step_up(
         .unwrap_or_else(error)
 }
 
+/// The page language (P6): the saved choice (`pb_locale` cookie) first, then `Accept-Language`, then pt-BR.
+fn page_locale(headers: &axum::http::HeaderMap) -> bank_service_kit::Locale {
+    use bank_service_kit::Locale;
+    let saved = headers
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|cookies| {
+            cookies
+                .split(';')
+                .filter_map(|c| c.trim().split_once('='))
+                .find(|(name, _)| *name == "pb_locale")
+                .map(|(_, value)| value.to_owned())
+        })
+        .and_then(|value| Locale::ALL.into_iter().find(|l| l.tag() == value));
+    saved.unwrap_or_else(|| Locale::from_headers(headers))
+}
+
 /// The portal's first HTML document, server-rendered (P4). The BFF resolves the session from the cookie (a missing or
 /// expired one renders the signed-out page) and sends the renderer only the identity and locale, never tokens or
 /// cookies. Any failure answers 503 so the portal can fall back to the client-rendered app.
@@ -222,7 +239,7 @@ async fn document(State(bff): State<Arc<Bff>>, headers: axum::http::HeaderMap) -
         Err(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => None,
         Err(status) => return error(status),
     };
-    let locale = bank_service_kit::Locale::from_headers(&headers);
+    let locale = page_locale(&headers);
     let rendered = bff
         .client
         .post(format!("{}/render", bff.renderer))
@@ -374,6 +391,26 @@ mod tests {
         ] {
             assert!(forwardable(&HeaderName::from_static(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn saved_language_wins_over_the_browser_preference() {
+        use bank_service_kit::Locale;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9".parse().unwrap());
+        assert_eq!(page_locale(&headers), Locale::En);
+        headers.insert(
+            header::COOKIE,
+            "pb_customer=x; pb_locale=es-MX".parse().unwrap(),
+        );
+        assert_eq!(page_locale(&headers), Locale::EsMx);
+        headers.insert(header::COOKIE, "pb_locale=fr-FR".parse().unwrap());
+        assert_eq!(
+            page_locale(&headers),
+            Locale::En,
+            "an unsupported saved value is ignored"
+        );
+        assert_eq!(page_locale(&axum::http::HeaderMap::new()), Locale::PtBr);
     }
 
     #[test]

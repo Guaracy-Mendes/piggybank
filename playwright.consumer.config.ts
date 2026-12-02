@@ -8,6 +8,8 @@ export default defineConfig({
     actionTimeout: 15_000,
     baseURL: `http://127.0.0.1:${4300 + offset}`,
     browserName: "chromium",
+    // The suites assert English copy; pt-BR (the default) and es-MX are covered by dedicated i18n tests.
+    locale: "en-US",
     trace: "off",
     screenshot: "off",
     video: "off",

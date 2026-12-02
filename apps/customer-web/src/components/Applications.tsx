@@ -10,6 +10,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Application, Product } from "../types";
 import { navigate, stableKey, doneKey } from "../lib/navigation";
@@ -25,9 +26,10 @@ export function ApplicationList({
       {applications.map((app) => (
         <article className="card application-row" key={app.id}>
           <div>
-            <span className="eyebrow">Everyday account</span>
+            <span className="eyebrow">{t("Everyday account")}</span>
             <h3>
-              Application <span className="reference">{short(app.id)}</span>
+              {t("Application")}{" "}
+              <span className="reference">{short(app.id)}</span>
             </h3>
             <StateBadge state={app.state} />
           </div>
@@ -36,8 +38,8 @@ export function ApplicationList({
             onClick={() => navigate("/applications/" + app.id)}
           >
             {app.state === "DRAFT" || app.state === "INFORMATION_REQUIRED"
-              ? "Continue application"
-              : "View progress"}{" "}
+              ? t("Continue application")
+              : t("View progress")}{" "}
             <Icon name="arrow" />
           </button>
         </article>
@@ -45,9 +47,9 @@ export function ApplicationList({
     </div>
   ) : (
     <div className="card">
-      <h3>A fresh page.</h3>
+      <h3>{t("A fresh page.")}</h3>
       <p className="muted">
-        You have no saved applications. Choose an account to begin.
+        {t("You have no saved applications. Choose an account to begin.")}
       </p>
     </div>
   );
@@ -128,7 +130,7 @@ export function ApplicationView({
       <>
         {error ? <Alert>{error}</Alert> : <Busy />}
         <button className="secondary" onClick={() => void load()}>
-          Refresh application
+          {t("Refresh application")}
         </button>
       </>
     );
@@ -139,25 +141,31 @@ export function ApplicationView({
   return (
     <>
       <a className="back-link" href="#/applications">
-        ← All applications
+        {t("← All applications")}
       </a>
       <PageTitle
-        eyebrow={"Application " + short(app.id)}
+        eyebrow={t("Application {reference}", { reference: short(app.id) })}
         title={
           app.state === "ACTIVE"
-            ? "Your account is ready."
+            ? t("Your account is ready.")
             : editable
-              ? "A few steps. A fresh start."
-              : "Your progress, saved."
+              ? t("A few steps. A fresh start.")
+              : t("Your progress, saved.")
         }
         description={
           app.state === "ACTIVE"
-            ? "Your account reference is saved with this application."
+            ? t("Your account reference is saved with this application.")
             : app.state === "MANUAL_REVIEW"
-              ? "Our team is reviewing your application. You can sign out and return here for updates."
+              ? t(
+                  "Our team is reviewing your application. You can sign out and return here for updates.",
+                )
               : app.state === "CONTROLS_PENDING" || app.state === "SUBMITTING"
-                ? "Your application is being checked. This page updates as your request progresses."
-                : "Complete your details, attach synthetic evidence and accept the current terms."
+                ? t(
+                    "Your application is being checked. This page updates as your request progresses.",
+                  )
+                : t(
+                    "Complete your details, attach synthetic evidence and accept the current terms.",
+                  )
         }
       />
       <div className="application-layout">
@@ -173,9 +181,10 @@ export function ApplicationView({
               <section className="card">
                 <div className="section-title">
                   <h2>
-                    <span className="step-number">1</span>Your details
+                    <span className="step-number">1</span>
+                    {t("Your details")}
                   </h2>
-                  {app.profile ? <Badge tone="good">Saved</Badge> : null}
+                  {app.profile ? <Badge tone="good">{t("Saved")}</Badge> : null}
                 </div>
                 <ProfileForm
                   key={app.id + "-" + app.version}
@@ -198,13 +207,17 @@ export function ApplicationView({
               <section className="card">
                 <div className="section-title">
                   <h2>
-                    <span className="step-number">2</span>Identity evidence
+                    <span className="step-number">2</span>
+                    {t("Identity evidence")}
                   </h2>
-                  {app.evidenceId ? <Badge tone="good">Attached</Badge> : null}
+                  {app.evidenceId ? (
+                    <Badge tone="good">{t("Attached")}</Badge>
+                  ) : null}
                 </div>
                 <p className="muted">
-                  Use synthetic evidence for this demonstration. Your attachment
-                  is restricted to this application and authorized review.
+                  {t(
+                    "Use synthetic evidence for this demonstration. Your attachment is restricted to this application and authorized review.",
+                  )}
                 </p>
                 <form
                   onSubmit={(event) => {
@@ -222,13 +235,15 @@ export function ApplicationView({
                   }}
                 >
                   <label>
-                    Synthetic evidence
+                    {t("Synthetic evidence")}
                     <textarea
                       required
                       maxLength={32768}
                       value={evidence}
                       onChange={(e) => setEvidence(e.target.value)}
-                      placeholder="Describe or paste a synthetic identity evidence fixture."
+                      placeholder={t(
+                        "Describe or paste a synthetic identity evidence fixture.",
+                      )}
                     />
                   </label>
                   <div className="form-actions">
@@ -237,10 +252,10 @@ export function ApplicationView({
                       type="submit"
                       disabled={busy || !evidence.trim()}
                     >
-                      Attach evidence
+                      {t("Attach evidence")}
                     </button>
                     <label className="file-label">
-                      Choose a text file
+                      {t("Choose a text file")}
                       <input
                         type="file"
                         accept=".txt,.json,text/plain,application/json"
@@ -249,7 +264,9 @@ export function ApplicationView({
                           if (!file) return;
                           if (file.size > 32768) {
                             setError(
-                              "Choose a synthetic text file of 32 KB or less.",
+                              t(
+                                "Choose a synthetic text file of 32 KB or less.",
+                              ),
                             );
                             return;
                           }
@@ -263,19 +280,25 @@ export function ApplicationView({
               <section className="card">
                 <div className="section-title">
                   <h2>
-                    <span className="step-number">3</span>Your account terms
+                    <span className="step-number">3</span>
+                    {t("Your account terms")}
                   </h2>
-                  {currentTerms ? <Badge tone="good">Accepted</Badge> : null}
+                  {currentTerms ? (
+                    <Badge tone="good">{t("Accepted")}</Badge>
+                  ) : null}
                 </div>
                 {terms ? (
                   <>
                     <p className="muted">
-                      {terms.title} · Version {terms.version}
+                      {t("{title} · Version {version}", {
+                        title: terms.title,
+                        version: terms.version,
+                      })}
                     </p>
                     <div
                       className="terms"
                       tabIndex={0}
-                      aria-label="Exact account terms"
+                      aria-label={t("Exact account terms")}
                     >
                       {terms.text}
                     </div>
@@ -287,8 +310,10 @@ export function ApplicationView({
                             checked={accepted}
                             onChange={(e) => setAccepted(e.target.checked)}
                           />
-                          I have read and accept version {terms.version} of
-                          these synthetic account terms.
+                          {t(
+                            "I have read and accept version {version} of these synthetic account terms.",
+                            { version: terms.version },
+                          )}
                         </label>
                         <button
                           className="secondary"
@@ -306,7 +331,7 @@ export function ApplicationView({
                             )
                           }
                         >
-                          Accept terms
+                          {t("Accept terms")}
                         </button>
                       </>
                     ) : null}
@@ -317,9 +342,11 @@ export function ApplicationView({
               </section>
               <section className="card submit-card">
                 <div>
-                  <h2>Ready for the next step?</h2>
+                  <h2>{t("Ready for the next step?")}</h2>
                   <p className="muted">
-                    We'll check your application and keep its status here.
+                    {t(
+                      "We'll check your application and keep its status here.",
+                    )}
                   </p>
                 </div>
                 <button
@@ -339,47 +366,53 @@ export function ApplicationView({
                     }, "Your application was submitted. Check this page for its current status.")
                   }
                 >
-                  Submit application <Icon name="arrow" />
+                  {t("Submit application")} <Icon name="arrow" />
                 </button>
               </section>
             </>
           ) : (
             <section className="card">
               <div className="spread">
-                <h2>Application status</h2>
+                <h2>{t("Application status")}</h2>
                 <StateBadge state={app.state} />
               </div>
               <p className="muted">
                 {app.state === "ACTIVE"
-                  ? "Your account has been opened with no initial funding."
+                  ? t("Your account has been opened with no initial funding.")
                   : app.state === "DECLINED"
-                    ? "Your application could not be approved. You can contact support for the next permitted step."
+                    ? t(
+                        "Your application could not be approved. You can contact support for the next permitted step.",
+                      )
                     : app.state === "EXPIRED"
-                      ? "This application has expired. Start a new application with current information."
-                      : "Your submitted information is saved. Checks and review must complete before an account becomes available."}
+                      ? t(
+                          "This application has expired. Start a new application with current information.",
+                        )
+                      : t(
+                          "Your submitted information is saved. Checks and review must complete before an account becomes available.",
+                        )}
               </p>
               <div className="divider" />
               {app.accountId ? (
                 <button onClick={() => navigate("/accounts/" + app.accountId)}>
-                  View your account <Icon name="arrow" />
+                  {t("View your account")} <Icon name="arrow" />
                 </button>
               ) : (
                 <button className="secondary" onClick={() => void load()}>
-                  Refresh status
+                  {t("Refresh status")}
                 </button>
               )}
               <a className="text-link inline-gap" href="#/support">
-                View support requests
+                {t("View support requests")}
               </a>
             </section>
           )}
         </section>
         <aside
           className="card application-summary"
-          aria-label="Application progress"
+          aria-label={t("Application progress")}
         >
-          <span className="eyebrow">Your application</span>
-          <h2>{product?.name ?? "Everyday account"}</h2>
+          <span className="eyebrow">{t("Your application")}</span>
+          <h2>{product?.name ?? t("Everyday account")}</h2>
           <StateBadge state={app.state} />
           <ol className="progress-list">
             {[
@@ -396,11 +429,12 @@ export function ApplicationView({
           </ol>
           <div className="divider" />
           <p className="muted">
-            Your progress is linked to your signed-in identity. Return from
-            another session to continue.
+            {t(
+              "Your progress is linked to your signed-in identity. Return from another session to continue.",
+            )}
           </p>
           <small className="muted">
-            Application expires {time(app.expiresAt)}
+            {t("Application expires {time}", { time: time(app.expiresAt) })}
           </small>
         </aside>
       </div>
@@ -437,7 +471,7 @@ export function ProfileForm({
     <form onSubmit={submit}>
       <div className="field-grid">
         <label>
-          Full name
+          {t("Full name")}
           <input
             required
             maxLength={100}
@@ -447,7 +481,7 @@ export function ProfileForm({
           />
         </label>
         <label>
-          Date of birth
+          {t("Date of birth")}
           <input
             required
             type="date"
@@ -458,19 +492,19 @@ export function ProfileForm({
           />
         </label>
         <label className="wide">
-          Synthetic contact email
+          {t("Synthetic contact email")}
           <input
             required
             type="email"
-            aria-label="Synthetic contact email"
+            aria-label={t("Synthetic contact email")}
             autoComplete="email"
             pattern="[^@]+@example\.invalid"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.invalid"
+            placeholder={t("name@example.invalid")}
           />
           <span className="hint">
-            Use an example.invalid address for the demonstration.
+            {t("Use an example.invalid address for the demonstration.")}
           </span>
         </label>
         <label className="check wide">
@@ -480,7 +514,9 @@ export function ProfileForm({
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          I agree to the use of my synthetic information for this application.
+          {t(
+            "I agree to the use of my synthetic information for this application.",
+          )}
         </label>
         <label className="check wide">
           <input
@@ -488,14 +524,14 @@ export function ProfileForm({
             checked={marketing}
             onChange={(e) => setMarketing(e.target.checked)}
           />
-          Allow optional product updates. I can withdraw this separately.
+          {t("Allow optional product updates. I can withdraw this separately.")}
         </label>
       </div>
       <div className="form-actions">
         <button className="secondary" disabled={busy || !consent}>
-          Save details
+          {t("Save details")}
         </button>
-        <span className="hint">Residency: synthetic demonstration</span>
+        <span className="hint">{t("Residency: synthetic demonstration")}</span>
       </div>
     </form>
   );

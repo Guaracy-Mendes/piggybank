@@ -1,3 +1,4 @@
+import { formattingTag, t } from "@piggybank/web-core";
 import { useId, useState, type ReactNode } from "react";
 import { ratio, amount } from "./model";
 export function UIIcon({ kind }: { kind: string }) {
@@ -105,7 +106,7 @@ export function Chart({ points }: { points: { at: string; value: string }[] }) {
   if (points.length < 2)
     return (
       <div className="ui-empty-chart">
-        Your chart grows with recorded observations.
+        {t("Your chart grows with recorded observations.")}
       </div>
     );
   const values = points.map((p) => BigInt(p.value)),
@@ -123,7 +124,7 @@ export function Chart({ points }: { points: { at: string; value: string }[] }) {
         className="ui-line-chart"
         viewBox="0 0 600 220"
         role="img"
-        aria-label="Recorded portfolio value observations"
+        aria-label={t("Recorded portfolio value observations")}
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setHover(
@@ -167,10 +168,10 @@ export function Chart({ points }: { points: { at: string; value: string }[] }) {
         )}
       </svg>
       <label className="ui-caption">
-        Inspect recorded observation
+        {t("Inspect recorded observation")}
         <input
           type="range"
-          aria-label="Chart observation"
+          aria-label={t("Chart observation")}
           min={0}
           max={points.length - 1}
           value={hover ?? points.length - 1}
@@ -179,8 +180,10 @@ export function Chart({ points }: { points: { at: string; value: string }[] }) {
       </label>
       <p className="ui-caption" role="status">
         {hover !== undefined
-          ? `${new Date(points[hover].at).toLocaleString()} · ${amount(points[hover].value)}`
-          : "Recorded values include contributions; they are not a return calculation."}
+          ? `${new Date(points[hover].at).toLocaleString(formattingTag())} · ${amount(points[hover].value)}`
+          : t(
+              "Recorded values include contributions; they are not a return calculation.",
+            )}
       </p>
     </>
   );

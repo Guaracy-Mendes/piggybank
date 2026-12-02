@@ -6,6 +6,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import { stableKey, doneKey } from "../lib/navigation";
 
@@ -119,45 +120,47 @@ export function PeriodicReview({
     }
   }
   return (
-    <section className="periodic-review" aria-label="Saved preview review">
+    <section className="periodic-review" aria-label={t("Saved preview review")}>
       <div className="spread">
-        <h3>Review acknowledgment</h3>
+        <h3>{t("Review acknowledgment")}</h3>
         <button
           className="quiet"
           disabled={saving || loading}
           onClick={() => void load()}
         >
-          Refresh saved review
+          {t("Refresh saved review")}
         </button>
       </div>
       <p>
-        A saved review retains the exact information you saw. Saving this review
-        does not authorize financial enrollment or charges.
+        {t(
+          "A saved review retains the exact information you saw. Saving this review does not authorize financial enrollment or charges.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {receipt ? (
-        <article aria-label="Original preview review receipt">
-          <Badge>Preview review saved</Badge>
+        <article aria-label={t("Original preview review receipt")}>
+          <Badge>{t("Preview review saved")}</Badge>
           <p>{receipt.review.statement}</p>
           <dl className="details">
-            <dt>Review reference</dt>
+            <dt>{t("Review reference")}</dt>
             <dd data-testid="periodic-review-id">{receipt.review.id}</dd>
             <dt>Reviewed at (UTC)</dt>
             <dd data-testid="periodic-reviewed-at">
               {receipt.review.reviewedAt}
             </dd>
-            <dt>Reviewed material digest</dt>
+            <dt>{t("Reviewed material digest")}</dt>
             <dd>{receipt.review.materialDigest}</dd>
-            <dt>Receipt digest</dt>
+            <dt>{t("Receipt digest")}</dt>
             <dd data-testid="periodic-review-digest">{receipt.digest}</dd>
-            <dt>Attribution digest</dt>
+            <dt>{t("Attribution digest")}</dt>
             <dd>{receipt.review.attributionDigest}</dd>
           </dl>
           <details>
-            <summary>Exact saved preview material</summary>
+            <summary>{t("Exact saved preview material")}</summary>
             <p>
-              This is the retained historical material. It does not establish
-              current policy validity, enrollment or a financial receipt.
+              {t(
+                "This is the retained historical material. It does not establish current policy validity, enrollment or a financial receipt.",
+              )}
             </p>
             <div
               className="disclosure-text"
@@ -182,13 +185,14 @@ export function PeriodicReview({
             disabled={!checked || saving || loading}
             onClick={() => void save()}
           >
-            {saving ? "Saving review…" : "Save review acknowledgment"}
+            {saving ? t("Saving review…") : t("Save review acknowledgment")}
           </button>
         </>
       ) : (
         <p className="muted">
-          Open a verified preview to save a new review. A previously saved
-          review can still be retrieved here.
+          {t(
+            "Open a verified preview to save a new review. A previously saved review can still be retrieved here.",
+          )}
         </p>
       )}
     </section>

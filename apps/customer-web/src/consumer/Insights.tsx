@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, useSession, value } from "@piggybank/web-core";
+import { Alert, message, useSession, value, t } from "@piggybank/web-core";
 import { Box } from "./components";
 
 /* WP-38 advisory insights: service notices always; suggestions (bank or partner) only while marketing is allowed.
@@ -46,38 +46,42 @@ export function Insights({ refresh }: { refresh: number }) {
     }
   }
   return (
-    <Box title="Suggestions and notices">
+    <Box title={t("Suggestions and notices")}>
       {error && <Alert>{error}</Alert>}
       <p className="ui-caption">
         {view?.marketingPermitted
-          ? "You allow product announcements, so suggestions can appear here. Turn them off at any time."
-          : "Product announcements are off, so only service notices appear here."}
+          ? t(
+              "You allow product announcements, so suggestions can appear here. Turn them off at any time.",
+            )
+          : t(
+              "Product announcements are off, so only service notices appear here.",
+            )}
       </p>
       {view?.insights.map((i) => (
         <article className="ui-mini-card" key={i.id}>
           <strong>{i.title}</strong>{" "}
           <span className="ui-pill">
-            {i.purpose === "MARKETING" ? "Suggestion" : "Service notice"}
+            {i.purpose === "MARKETING" ? t("Suggestion") : t("Service notice")}
           </span>
           <p>{i.body}</p>
           <details>
-            <summary>Why am I seeing this?</summary>
+            <summary>{t("Why am I seeing this?")}</summary>
             <p className="ui-caption">{i.why}</p>
           </details>
           <div className="ui-actions">
-            {i.actionRoute && <a href={i.actionRoute}>Open</a>}
+            {i.actionRoute && <a href={i.actionRoute}>{t("Open")}</a>}
             <button
               className="secondary"
               onClick={() => void dismiss(i.id)}
-              aria-label={`Dismiss ${i.title}`}
+              aria-label={t("Dismiss {title}", { title: i.title })}
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         </article>
       ))}
       {view && !view.insights.length && (
-        <p className="ui-caption">Nothing to show right now.</p>
+        <p className="ui-caption">{t("Nothing to show right now.")}</p>
       )}
     </Box>
   );

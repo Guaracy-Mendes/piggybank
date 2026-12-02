@@ -7,14 +7,16 @@ import {
   useSession,
   value,
   type Schema,
+  t,
+  msg,
 } from "@piggybank/web-core";
 const availability: Record<
   Schema["PeriodicDisclosure"]["availability"],
   string
 > = {
-  CURRENT_PREVIEW: "Current preview",
-  UPCOMING_PREVIEW: "Upcoming preview",
-  ENDED_PREVIEW: "Earlier preview",
+  CURRENT_PREVIEW: msg("Current preview"),
+  UPCOMING_PREVIEW: msg("Upcoming preview"),
+  ENDED_PREVIEW: msg("Earlier preview"),
 };
 export function PeriodicDisclosures({
   accountId,
@@ -64,7 +66,9 @@ export function PeriodicDisclosures({
       setError(
         list
           ? ""
-          : "The complete rule list exceeds the supported limit. A saved rule link can still be read.",
+          : t(
+              "The complete rule list exceeds the supported limit. A saved rule link can still be read.",
+            ),
       );
     } catch (e) {
       if (request === generation.current && scope.current === currentScope) {
@@ -85,27 +89,28 @@ export function PeriodicDisclosures({
   return (
     <section
       className="card periodic-disclosures"
-      aria-label="Periodic rule previews"
+      aria-label={t("Periodic rule previews")}
     >
       <div className="spread">
         <div>
-          <span className="eyebrow">Understand the rule</span>
-          <h2>Periodic rule previews</h2>
+          <span className="eyebrow">{t("Understand the rule")}</span>
+          <h2>{t("Periodic rule previews")}</h2>
         </div>
         <button className="quiet" onClick={() => void load()}>
-          Refresh rule previews
+          {t("Refresh rule previews")}
         </button>
       </div>
       <p>
-        Reading these calculation previews does not enroll you or authorize a
-        fee or interest credit. Financial enrollment requires separate terms,
-        your explicit acceptance and activation.
+        {t(
+          "Reading these calculation previews does not enroll you or authorize a fee or interest credit. Financial enrollment requires separate terms, your explicit acceptance and activation.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {page && !page.items.length && (
         <p className="muted">
-          No current or upcoming periodic rule previews have been published for
-          this account product.
+          {t(
+            "No current or upcoming periodic rule previews have been published for this account product.",
+          )}
         </p>
       )}
       {page && (
@@ -125,14 +130,18 @@ export function PeriodicDisclosures({
               }
             >
               <strong>{item.material.title}</strong>
-              <Badge>{availability[item.availability]}</Badge>
+              <Badge>{t(availability[item.availability])}</Badge>
               <span>
-                {item.material.policy.code} · Version{" "}
-                {item.material.policy.version}
+                {t("{code} · Version {version}", {
+                  code: item.material.policy.code,
+                  version: item.material.policy.version,
+                })}
               </span>
               <small>
-                {item.material.policy.effectiveFrom} to{" "}
-                {item.material.policy.effectiveUntil} exclusive
+                {t("{from} to {until} exclusive", {
+                  from: item.material.policy.effectiveFrom,
+                  until: item.material.policy.effectiveUntil,
+                })}
               </small>
             </a>
           ))}
@@ -141,9 +150,9 @@ export function PeriodicDisclosures({
       {detail &&
         detail.material.accountId === accountId &&
         detail.material.policy.id === selected && (
-          <article aria-label="Selected periodic disclosure">
+          <article aria-label={t("Selected periodic disclosure")}>
             <h3>{detail.material.title}</h3>
-            <Badge>{availability[detail.availability]}</Badge>
+            <Badge>{t(availability[detail.availability])}</Badge>
             <div
               className="disclosure-text"
               data-testid="periodic-disclosure-text"
@@ -151,17 +160,17 @@ export function PeriodicDisclosures({
               {detail.material.text}
             </div>
             <details>
-              <summary>Version and verification</summary>
+              <summary>{t("Version and verification")}</summary>
               <dl className="details">
-                <dt>Disclosure version</dt>
+                <dt>{t("Disclosure version")}</dt>
                 <dd>{detail.material.formatVersion}</dd>
-                <dt>Rule reference</dt>
+                <dt>{t("Rule reference")}</dt>
                 <dd>{detail.material.policy.id}</dd>
-                <dt>Account reference</dt>
+                <dt>{t("Account reference")}</dt>
                 <dd>{detail.material.accountId}</dd>
-                <dt>Approved policy digest</dt>
+                <dt>{t("Approved policy digest")}</dt>
                 <dd>{detail.material.policyDigest}</dd>
-                <dt>Disclosure digest</dt>
+                <dt>{t("Disclosure digest")}</dt>
                 <dd data-testid="periodic-disclosure-digest">
                   {detail.digest}
                 </dd>

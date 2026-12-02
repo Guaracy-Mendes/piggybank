@@ -74,15 +74,15 @@ const LOCALES = new Set(["pt-BR", "en", "es-MX"]);
 
 export async function document(session, locale) {
   const { html, render } = await load();
-  const markup = render(session);
   const lang = LOCALES.has(locale) ? locale : "pt-BR";
+  const markup = render(session, lang);
   if (!html.includes('<div id="root"></div>'))
     throw new Error("index.html has no empty root element");
   return html
     .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
     .replace(
       '<div id="root"></div>',
-      `<div id="root" data-ssr="1">${markup}</div><script>window.__PB_SSR__=${inlineJson(session)}</script>`,
+      `<div id="root" data-ssr="1">${markup}</div><script>window.__PB_SSR__=${inlineJson({ ...session, locale: lang })}</script>`,
     );
 }
 

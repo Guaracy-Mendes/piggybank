@@ -9,6 +9,8 @@ import {
   useHydrated,
   useSession,
   value,
+  t,
+  LanguageSwitcher,
 } from "@piggybank/web-core";
 import type { Application, Product, Account, Cases } from "./types";
 import {
@@ -61,7 +63,7 @@ export function Root() {
     return (
       <div className="center">
         <Wordmark />
-        <Busy label="Opening your secure session…" />
+        <Busy label={t("Opening your secure session…")} />
       </div>
     );
   if (session.problem)
@@ -69,7 +71,7 @@ export function Root() {
       <div className="center">
         <Wordmark />
         <Alert>{session.problem}</Alert>
-        <button onClick={() => void session.refresh()}>Try again</button>
+        <button onClick={() => void session.refresh()}>{t("Try again")}</button>
       </div>
     );
   // Server-rendered pages (P4) show the route-independent signed-in shell until hydration completes; the routed
@@ -88,8 +90,8 @@ export function SignedInShell() {
   return (
     <div className="center" data-testid="signed-in-shell">
       <Wordmark />
-      <p>Your secure session is open.</p>
-      <Busy label="Loading your workspace…" />
+      <p>{t("Your secure session is open.")}</p>
+      <Busy label={t("Loading your workspace…")} />
     </div>
   );
 }
@@ -197,12 +199,12 @@ function BankWorkspace() {
           document.getElementById("main")?.focus();
         }}
       >
-        Skip to main content
+        {t("Skip to main content")}
       </a>
-      <aside className="sidebar" aria-label="Personal banking menu">
+      <aside className="sidebar" aria-label={t("Personal banking menu")}>
         <Wordmark />
-        <div className="workspace-label">PERSONAL SPACE</div>
-        <nav aria-label="Main navigation">
+        <div className="workspace-label">{t("PERSONAL SPACE")}</div>
+        <nav aria-label={t("Main navigation")}>
           {nav.map(([id, label, icon]) => (
             <a
               key={id}
@@ -223,38 +225,39 @@ function BankWorkspace() {
             <span className="help-orbit">
               <Icon name="support" />
             </span>
-            <strong>A little help?</strong>
-            <p>Your saved requests are always here.</p>
+            <strong>{t("A little help?")}</strong>
+            <p>{t("Your saved requests are always here.")}</p>
             <a href="#/support">
-              Visit support <span aria-hidden="true">↗</span>
+              {t("Visit support")} <span aria-hidden="true">↗</span>
             </a>
           </div>
           <div className="sidebar-note">
-            <span className="status-dot" /> Synthetic demonstration
+            <span className="status-dot" /> {t("Synthetic demonstration")}
           </div>
         </div>
       </aside>
       <div className="main-wrap">
         <header className="topbar">
           <div className="breadcrumb">
-            Personal banking <span>/</span>{" "}
+            {t("Personal banking")} <span>/</span>{" "}
             <strong>
               {nav.find(
                 (n) => n[0] === (section === "connected" ? "sharing" : section),
-              )?.[1] ?? "Overview"}
+              )?.[1] ?? t("Overview")}
             </strong>
           </div>
           <div className="row">
-            <a href="#/notifications" aria-label="Notifications">
+            <a href="#/notifications" aria-label={t("Notifications")}>
               <UIIcon kind="bell" />
             </a>
-            <Badge>Synthetic demo</Badge>
+            <LanguageSwitcher />
+            <Badge>{t("Synthetic demo")}</Badge>
             <span className="avatar" aria-hidden="true">
               {name?.[0] ?? "P"}
             </span>
             <button
               className="quiet"
-              aria-label="Sign out"
+              aria-label={t("Sign out")}
               onClick={() => void logout().catch((e) => setError(message(e)))}
             >
               <Icon name="logout" />
@@ -266,7 +269,7 @@ function BankWorkspace() {
             <Alert>
               {error}{" "}
               <button className="quiet" onClick={() => void refresh()}>
-                Refresh
+                {t("Refresh")}
               </button>
             </Alert>
           ) : null}
@@ -334,13 +337,15 @@ function BankWorkspace() {
           ) : section === "applications" ? (
             <>
               <PageTitle
-                eyebrow="Pick up where you left off"
-                title="Your applications"
-                description="Your progress is saved to your account, so you can continue across sessions."
+                eyebrow={t("Pick up where you left off")}
+                title={t("Your applications")}
+                description={t(
+                  "Your progress is saved to your account, so you can continue across sessions.",
+                )}
               />
               <ApplicationList applications={applications} />
               <section className="section-space">
-                <h2>Make room for something new</h2>
+                <h2>{t("Make room for something new")}</h2>
                 <div className="product-grid">
                   {products.map((product) => (
                     <ProductCard
@@ -359,14 +364,20 @@ function BankWorkspace() {
             <>
               <div className="page-heading spread">
                 <div>
-                  <span className="eyebrow">Your everyday, in one place</span>
-                  <h1>{name ? `Hello, ${name}.` : "Welcome to your space."}</h1>
+                  <span className="eyebrow">
+                    {t("Your everyday, in one place")}
+                  </span>
+                  <h1>
+                    {name
+                      ? t("Hello, {name}.", { name })
+                      : t("Welcome to your space.")}
+                  </h1>
                   <p className="muted">
-                    A little clarity for the things that matter.
+                    {t("A little clarity for the things that matter.")}
                   </p>
                 </div>
                 <button className="secondary" onClick={() => void refresh()}>
-                  Refresh overview
+                  {t("Refresh overview")}
                 </button>
               </div>
               <div className="overview-grid">
@@ -386,36 +397,40 @@ function BankWorkspace() {
                             navigate("/accounts/" + accounts[0].id)
                           }
                         >
-                          <Icon name="accounts" /> View account
+                          <Icon name="accounts" /> {t("View account")}
                         </button>
                         <button
                           className="secondary"
                           onClick={() => navigate("/support")}
                         >
-                          <Icon name="support" /> Get help
+                          <Icon name="support" /> {t("Get help")}
                         </button>
                         <a
                           href="/auth/customer/security"
                           className="quick-link"
                         >
-                          <Icon name="shield" /> Security settings
+                          <Icon name="shield" /> {t("Security settings")}
                         </a>
                       </div>
                     </>
                   ) : (
                     <div className="intro-card">
-                      <span className="eyebrow">A fresh start</span>
+                      <span className="eyebrow">{t("A fresh start")}</span>
                       <h2>
-                        Make a little room
+                        {t("Make a little room")}
                         <br />
-                        for your everyday.
+                        {t("for your everyday.")}
                       </h2>
-                      <p>Your first account begins with a saved application.</p>
+                      <p>
+                        {t(
+                          "Your first account begins with a saved application.",
+                        )}
+                      </p>
                       <button
                         onClick={() => products[0] && void apply(products[0])}
                         disabled={creating || !products.length}
                       >
-                        Open an account <Icon name="arrow" />
+                        {t("Open an account")} <Icon name="arrow" />
                       </button>
                       <span className="intro-decoration" aria-hidden="true">
                         p
@@ -426,14 +441,14 @@ function BankWorkspace() {
                     <div className="section-title">
                       <h2>
                         {open.length
-                          ? "Continue your journey"
-                          : "Your accounts"}
+                          ? t("Continue your journey")
+                          : t("Your accounts")}
                       </h2>
                       <a
                         className="text-link"
                         href={open.length ? "#/applications" : "#/accounts"}
                       >
-                        View all <span aria-hidden="true">↗</span>
+                        {t("View all")} <span aria-hidden="true">↗</span>
                       </a>
                     </div>
                     {open.length ? (
@@ -450,7 +465,7 @@ function BankWorkspace() {
                               <Icon name="accounts" />
                             </span>
                             <span>
-                              <strong>Everyday account</strong>
+                              <strong>{t("Everyday account")}</strong>
                               <small className="reference">
                                 •••• {short(account.id)}
                               </small>
@@ -459,10 +474,10 @@ function BankWorkspace() {
                               tone={account.debitBlocked ? "attention" : "good"}
                             >
                               {account.state === "CLOSED"
-                                ? "Closed"
+                                ? t("Closed")
                                 : account.debitBlocked
-                                  ? "Outgoing frozen"
-                                  : "Active"}
+                                  ? t("Outgoing frozen")
+                                  : t("Active")}
                             </Badge>
                             <Icon name="arrow" />
                           </button>
@@ -471,40 +486,47 @@ function BankWorkspace() {
                     ) : (
                       <div className="card">
                         <p className="muted">
-                          Your accounts will appear here after your application
-                          is approved.
+                          {t(
+                            "Your accounts will appear here after your application is approved.",
+                          )}
                         </p>
                         <a className="text-link" href="#/applications">
-                          Explore the account
+                          {t("Explore the account")}
                         </a>
                       </div>
                     )}
                   </div>
                 </section>
-                <aside className="right-column" aria-label="Banking guidance">
+                <aside
+                  className="right-column"
+                  aria-label={t("Banking guidance")}
+                >
                   <div className="card calm-card">
                     <span className="feature-icon">
                       <Icon name="shield" />
                     </span>
                     <h2>
-                      A clear path.
-                      <br /> At every step.
+                      {t("A clear path.")}
+                      <br /> {t("At every step.")}
                     </h2>
                     <p>
-                      Your application, account and support requests keep their
-                      references when you sign out or come back later.
+                      {t(
+                        "Your application, account and support requests keep their references when you sign out or come back later.",
+                      )}
                     </p>
                     <div className="divider" />
                     <a className="text-link" href="#/applications">
-                      View saved progress <span aria-hidden="true">↗</span>
+                      {t("View saved progress")}{" "}
+                      <span aria-hidden="true">↗</span>
                     </a>
                   </div>
                   <div className="card small-tip">
-                    <span className="eyebrow">Good to know</span>
-                    <h3>Available means ready.</h3>
+                    <span className="eyebrow">{t("Good to know")}</span>
+                    <h3>{t("Available means ready.")}</h3>
                     <p>
-                      Your available balance accounts for active holds. Posted
-                      and held amounts are shown separately.
+                      {t(
+                        "Your available balance accounts for active holds. Posted and held amounts are shown separately.",
+                      )}
                     </p>
                   </div>
                 </aside>
@@ -512,7 +534,7 @@ function BankWorkspace() {
             </>
           )}
         </main>
-        <nav className="ui-mobile-nav" aria-label="Mobile navigation">
+        <nav className="ui-mobile-nav" aria-label={t("Mobile navigation")}>
           {[
             ["home", "Home", "home"],
             ["save", "Save", "save"],
@@ -531,8 +553,8 @@ function BankWorkspace() {
           ))}
         </nav>
         <footer className="app-footer">
-          <span>A little more clarity. Every day.</span>
-          <span>TST · Synthetic demonstration · No monetary value</span>
+          <span>{t("A little more clarity. Every day.")}</span>
+          <span>{t("TST · Synthetic demonstration · No monetary value")}</span>
         </footer>
       </div>
     </div>

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, short, useSession, value } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  short,
+  useSession,
+  value,
+  t,
+  msg,
+} from "@piggybank/web-core";
 import type { Account } from "../types";
 import { doneKey, stableKey } from "../lib/navigation";
 
@@ -22,13 +30,13 @@ type Entry = {
 };
 const tst = (minor: string) => `TST ${(Number(minor) / 100).toFixed(2)}`;
 const stateLabels: Record<string, string> = {
-  DRAFT: "Needs your approval",
-  QUEUED: "Waiting for the next batch",
-  SUBMITTED: "Sent to the rail",
-  SETTLED: "Settled",
-  RETURNED: "Returned to your account",
-  REJECTED: "Rejected by the rail; money released",
-  CANCELLED: "Cancelled",
+  DRAFT: msg("Needs your approval"),
+  QUEUED: msg("Waiting for the next batch"),
+  SUBMITTED: msg("Sent to the rail"),
+  SETTLED: msg("Settled"),
+  RETURNED: msg("Returned to your account"),
+  REJECTED: msg("Rejected by the rail; money released"),
+  CANCELLED: msg("Cancelled"),
 };
 export function BatchTransfers({ accounts }: { accounts: Account[] }) {
   const { client } = useSession();
@@ -68,7 +76,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
         })
         .then(value);
       doneKey(scope);
-      setNotice("Recipient saved.");
+      setNotice(t("Recipient saved."));
       setLabel("");
       setRouting("");
       setNumber("");
@@ -92,7 +100,9 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
         .then(value);
       doneKey(scope);
       setNotice(
-        "Transfer prepared. Approve it to hold the money for the next batch.",
+        t(
+          "Transfer prepared. Approve it to hold the money for the next batch.",
+        ),
       );
       setAmount("");
       void load();
@@ -118,8 +128,8 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
         .then(value);
       setNotice(
         action === "confirmation"
-          ? "Approved. The money is held for the next batch."
-          : "Transfer cancelled.",
+          ? t("Approved. The money is held for the next batch.")
+          : t("Transfer cancelled."),
       );
       void load();
     } catch (e) {
@@ -128,11 +138,11 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
   }
   return (
     <section className="section-space" aria-labelledby="batch-heading">
-      <h2 id="batch-heading">Next-day transfers</h2>
+      <h2 id="batch-heading">{t("Next-day transfers")}</h2>
       <p className="muted">
-        Send to an account at another bank on the synthetic batch rail. Approved
-        before 16:00 UTC on a business day, it settles the next business day.
-        You can cancel until the batch is sent.
+        {t(
+          "Send to an account at another bank on the synthetic batch rail. Approved before 16:00 UTC on a business day, it settles the next business day. You can cancel until the batch is sent.",
+        )}
       </p>
       {error ? <Alert>{error}</Alert> : null}
       {notice ? <p role="status">{notice}</p> : null}
@@ -143,9 +153,9 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
           void addRecipient();
         }}
       >
-        <h3>Add a recipient</h3>
+        <h3>{t("Add a recipient")}</h3>
         <label>
-          Recipient name
+          {t("Recipient name")}
           <input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
@@ -154,7 +164,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
           />
         </label>
         <label>
-          Routing number
+          {t("Routing number")}
           <input
             value={routing}
             onChange={(e) => setRouting(e.target.value)}
@@ -164,7 +174,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
           />
         </label>
         <label>
-          Account number
+          {t("Account number")}
           <input
             value={number}
             onChange={(e) => setNumber(e.target.value)}
@@ -173,7 +183,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
             required
           />
         </label>
-        <button className="secondary">Save recipient</button>
+        <button className="secondary">{t("Save recipient")}</button>
       </form>
       {recipients.length && active.length ? (
         <form
@@ -183,33 +193,36 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
             void create();
           }}
         >
-          <h3>Prepare a transfer</h3>
+          <h3>{t("Prepare a transfer")}</h3>
           <label>
-            From account
+            {t("From account")}
             <select
               value={account}
               onChange={(e) => setAccount(e.target.value)}
               required
             >
-              <option value="">Choose an account</option>
+              <option value="">{t("Choose an account")}</option>
               {active.map((a) => (
                 <option key={a.id} value={a.id}>
-                  Account {short(a.id)}
+                  {t("Account {reference}", { reference: short(a.id) })}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            To recipient
+            {t("To recipient")}
             <select
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
               required
             >
-              <option value="">Choose a recipient</option>
+              <option value="">{t("Choose a recipient")}</option>
               {recipients.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.label} · account ending {r.accountLast4}
+                  {t("{label} · account ending {last4}", {
+                    label: r.label,
+                    last4: r.accountLast4,
+                  })}
                 </option>
               ))}
             </select>
@@ -224,32 +237,34 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
               required
             />
           </label>
-          <button>Prepare transfer</button>
+          <button>{t("Prepare transfer")}</button>
         </form>
       ) : null}
       {entries.length ? (
-        <ul className="card-list" aria-label="Next-day transfers">
+        <ul className="card-list" aria-label={t("Next-day transfers")}>
           {entries.map((e) => (
             <li className="card" key={e.id}>
               <p>
                 <strong>{e.recipientLabel}</strong> · {tst(e.amountMinor)} ·{" "}
-                {stateLabels[e.state] ?? e.state}
+                {t(stateLabels[e.state] ?? e.state)}
                 {e.settlementDate && ["QUEUED", "SUBMITTED"].includes(e.state)
-                  ? ` · settles ${e.settlementDate}`
+                  ? " · " + t("settles {date}", { date: e.settlementDate })
                   : ""}
-                {e.reasonCode ? ` · reason ${e.reasonCode}` : ""}
+                {e.reasonCode
+                  ? " · " + t("reason {code}", { code: e.reasonCode })
+                  : ""}
               </p>
               <div className="row">
                 {e.state === "DRAFT" ? (
                   <>
                     <button onClick={() => approve(e)}>
-                      Confirm identity to approve
+                      {t("Confirm identity to approve")}
                     </button>
                     <button
                       className="secondary"
                       onClick={() => void act(e, "confirmation")}
                     >
-                      Complete approval
+                      {t("Complete approval")}
                     </button>
                   </>
                 ) : null}
@@ -258,7 +273,7 @@ export function BatchTransfers({ accounts }: { accounts: Account[] }) {
                     className="secondary"
                     onClick={() => void act(e, "cancellation")}
                   >
-                    Cancel transfer
+                    {t("Cancel transfer")}
                   </button>
                 ) : null}
               </div>

@@ -7,7 +7,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useSession, value, message, Alert, Busy } from "@piggybank/web-core";
+import {
+  useSession,
+  value,
+  message,
+  Alert,
+  Busy,
+  t,
+} from "@piggybank/web-core";
 import { stableKey } from "../lib/navigation";
 import type { Workspace, Wealth, Review } from "./model";
 export type Consumer = {
@@ -120,10 +127,12 @@ export function ConsumerProvider({ children }: { children: ReactNode }) {
         {error ? (
           <Alert>
             {error}
-            <button onClick={() => void refresh()}>Retry workspace</button>
+            <button onClick={() => void refresh()}>
+              {t("Retry workspace")}
+            </button>
           </Alert>
         ) : (
-          <Busy label="Opening your financial workspace…" />
+          <Busy label={t("Opening your financial workspace…")} />
         )}
       </>
     );

@@ -11,6 +11,7 @@ import {
   useSession,
   value,
   type Schema,
+  t,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { navigate, stableKey, doneKey } from "../lib/navigation";
@@ -43,18 +44,18 @@ export function BalanceCard({ account }: { account: Account }) {
     <article className="balance-card">
       <div className="balance-orbit" aria-hidden="true" />
       <div className="spread">
-        <span className="balance-label">Everyday account</span>
+        <span className="balance-label">{t("Everyday account")}</span>
         <Badge tone={account.debitBlocked ? "attention" : "good"}>
           {account.state === "CLOSED"
-            ? "Closed"
+            ? t("Closed")
             : account.debitBlocked
-              ? "Outgoing frozen"
-              : "Active"}
+              ? t("Outgoing frozen")
+              : t("Active")}
         </Badge>
       </div>
       <div className="reference">•••• {short(account.id)}</div>
       <div className="balance-main">
-        <span>Available balance</span>
+        <span>{t("Available balance")}</span>
         <strong
           className={`money ${balance && balance.available.minorUnits.length > 15 ? "long-money" : ""}`}
         >
@@ -65,33 +66,35 @@ export function BalanceCard({ account }: { account: Account }) {
         <div role="alert">
           {error}{" "}
           <button className="quiet light" onClick={() => void load()}>
-            Refresh balance
+            {t("Refresh balance")}
           </button>
         </div>
       ) : balance ? (
         <>
           <div className="balance-parts">
             <div>
-              <span>Posted</span>
+              <span>{t("Posted")}</span>
               <strong>{money(balance.booked)}</strong>
             </div>
             <div>
-              <span>Held</span>
+              <span>{t("Held")}</span>
               <strong>{money(balance.held)}</strong>
             </div>
           </div>
           <div className="balance-asof spread">
-            <span>From your account · {time(balance.asOf)}</span>
+            <span>
+              {t("From your account · {time}", { time: time(balance.asOf) })}
+            </span>
             <button
               className="quiet light balance-refresh"
               onClick={() => void load()}
             >
-              Refresh
+              {t("Refresh")}
             </button>
           </div>
         </>
       ) : (
-        <Busy label="Updating your balance…" />
+        <Busy label={t("Updating your balance…")} />
       )}
     </article>
   );
@@ -124,7 +127,9 @@ export function AccountsView({
     if (
       kind === "closure" &&
       !window.confirm(
-        "Request closure for this account? Current balances, holds and obligations will be checked.",
+        t(
+          "Request closure for this account? Current balances, holds and obligations will be checked.",
+        ),
       )
     )
       return;
@@ -142,7 +147,7 @@ export function AccountsView({
           }),
         );
         doneKey("pb:support:" + account.id);
-        notify("Your support request is saved: " + short(result.caseId));
+        notify(t("Your support request is saved: ") + short(result.caseId));
       } else if (kind === "freeze") {
         await value(
           await client.POST("/api/v1/accounts/{id}/freeze", {
@@ -150,7 +155,9 @@ export function AccountsView({
           }),
         );
         notify(
-          "Outgoing activity is frozen. Contact support when you need it reviewed.",
+          t(
+            "Outgoing activity is frozen. Contact support when you need it reviewed.",
+          ),
         );
       } else {
         await value(
@@ -158,7 +165,7 @@ export function AccountsView({
             params: { path: { id: account.id } },
           }),
         );
-        notify("Your account is closed. Its history remains available.");
+        notify(t("Your account is closed. Its history remains available."));
       }
       await refresh();
     } catch (e) {
@@ -170,9 +177,11 @@ export function AccountsView({
   return (
     <>
       <PageTitle
-        eyebrow="Your everyday accounts"
-        title="A clearer view of your money."
-        description="Available, posted and held balances are shown separately, directly from your account."
+        eyebrow={t("Your everyday accounts")}
+        title={t("A clearer view of your money.")}
+        description={t(
+          "Available, posted and held balances are shown separately, directly from your account.",
+        )}
       />
       <p>
         <a className="text-link" href="#/save/interest">
@@ -181,9 +190,9 @@ export function AccountsView({
       </p>
       {!account ? (
         <div className="card">
-          <h2>Your first account starts with an application.</h2>
+          <h2>{t("Your first account starts with an application.")}</h2>
           <a className="text-link" href="#/applications">
-            Explore your account options
+            {t("Explore your account options")}
           </a>
         </div>
       ) : (
@@ -191,7 +200,7 @@ export function AccountsView({
           <div
             className="account-selector"
             role="group"
-            aria-label="Choose account"
+            aria-label={t("Choose account")}
           >
             {accounts.map((item) => (
               <button
@@ -211,11 +220,12 @@ export function AccountsView({
               account={account}
             />
             <div className="card">
-              <span className="eyebrow">Account care</span>
-              <h2>You're in control.</h2>
+              <span className="eyebrow">{t("Account care")}</span>
+              <h2>{t("You're in control.")}</h2>
               <p className="muted">
-                Freeze outgoing activity, ask for help, or request closure once
-                balances and obligations are clear.
+                {t(
+                  "Freeze outgoing activity, ask for help, or request closure once balances and obligations are clear.",
+                )}
               </p>
               <div className="account-actions">
                 {account.state !== "CLOSED" ? (
@@ -226,26 +236,26 @@ export function AccountsView({
                       onClick={() => void action("freeze")}
                     >
                       {account.debitBlocked
-                        ? "Outgoing frozen"
-                        : "Freeze outgoing activity"}
+                        ? t("Outgoing frozen")
+                        : t("Freeze outgoing activity")}
                     </button>
                     <button
                       className="quiet"
                       disabled={busy}
                       onClick={() => void action("closure")}
                     >
-                      Request account closure
+                      {t("Request account closure")}
                     </button>
                   </>
                 ) : (
-                  <Badge tone="good">Closed · History retained</Badge>
+                  <Badge tone="good">{t("Closed · History retained")}</Badge>
                 )}
                 <button
                   className="quiet"
                   disabled={busy}
                   onClick={() => void action("service-requests")}
                 >
-                  <Icon name="support" /> Request support
+                  <Icon name="support" /> {t("Request support")}
                 </button>
               </div>
             </div>
@@ -324,10 +334,11 @@ export function History({ account }: { account: Account }) {
     <section className="card section-space">
       <div className="section-title">
         <div>
-          <h2>Transaction history</h2>
+          <h2>{t("Transaction history")}</h2>
           <p className="hint">
-            Posted movements and linked corrections, kept in a consistent
-            snapshot.
+            {t(
+              "Posted movements and linked corrections, kept in a consistent snapshot.",
+            )}
           </p>
         </div>
         <button
@@ -335,7 +346,7 @@ export function History({ account }: { account: Account }) {
           disabled={busy}
           onClick={() => void load()}
         >
-          Refresh history
+          {t("Refresh history")}
         </button>
       </div>
       <form
@@ -346,7 +357,7 @@ export function History({ account }: { account: Account }) {
         }}
       >
         <label>
-          From
+          {t("From")}
           <input
             type="date"
             required
@@ -355,7 +366,7 @@ export function History({ account }: { account: Account }) {
           />
         </label>
         <label>
-          To, exclusive
+          {t("To, exclusive")}
           <input
             type="date"
             required
@@ -364,7 +375,7 @@ export function History({ account }: { account: Account }) {
           />
         </label>
         <button className="secondary" disabled={busy}>
-          Apply dates
+          {t("Apply dates")}
         </button>
       </form>
       {error ? <Alert>{error}</Alert> : null}
@@ -374,14 +385,14 @@ export function History({ account }: { account: Account }) {
         <div className="table-wrap">
           <table>
             <caption className="visually-hidden">
-              Posted account movements
+              {t("Posted account movements")}
             </caption>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Movement</th>
-                <th>Reference</th>
-                <th>Amount</th>
+                <th>{t("Date")}</th>
+                <th>{t("Movement")}</th>
+                <th>{t("Reference")}</th>
+                <th>{t("Amount")}</th>
               </tr>
             </thead>
             <tbody>
@@ -394,8 +405,10 @@ export function History({ account }: { account: Account }) {
                     </strong>
                     <div className="hint">
                       {item.originalBatchId
-                        ? "Linked to " + short(item.originalBatchId)
-                        : "Posted"}
+                        ? t("Linked to {reference}", {
+                            reference: short(item.originalBatchId),
+                          })
+                        : t("Posted")}
                     </div>
                   </td>
                   <td className="reference">{short(item.batchId)}</td>
@@ -406,13 +419,16 @@ export function History({ account }: { account: Account }) {
           </table>
         </div>
       ) : (
-        <div className="empty">No posted movements in this period.</div>
+        <div className="empty">{t("No posted movements in this period.")}</div>
       )}
       {page ? (
         <div className="spread history-footer">
           <small className="muted">
-            {items.length} of {page.total} movements · Snapshot{" "}
-            {time(page.asOf)}
+            {t("{shown} of {total} movements · Snapshot {time}", {
+              shown: items.length,
+              total: page.total,
+              time: time(page.asOf),
+            })}
           </small>
           {page.next ? (
             <button
@@ -420,7 +436,7 @@ export function History({ account }: { account: Account }) {
               disabled={busy}
               onClick={() => void load(page.next!)}
             >
-              Load more
+              {t("Load more")}
             </button>
           ) : null}
         </div>

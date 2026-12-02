@@ -6,6 +6,7 @@ import {
   time,
   useSession,
   value,
+  t,
 } from "@piggybank/web-core";
 import type { Cases } from "../types";
 import { stableKey, doneKey } from "../lib/navigation";
@@ -25,16 +26,18 @@ export function SupportView({
   return (
     <>
       <PageTitle
-        eyebrow="A little help along the way"
-        title="Your support space."
-        description="Keep track of requests and provide additional information when our team needs it."
+        eyebrow={t("A little help along the way")}
+        title={t("Your support space.")}
+        description={t(
+          "Keep track of requests and provide additional information when our team needs it.",
+        )}
       />
       {error ? <Alert>{error}</Alert> : null}
       <section className="card">
         <div className="section-title">
-          <h2>Your requests</h2>
+          <h2>{t("Your requests")}</h2>
           <button className="secondary" onClick={() => void changed()}>
-            Refresh requests
+            {t("Refresh requests")}
           </button>
         </div>
         {cases.length ? (
@@ -44,7 +47,7 @@ export function SupportView({
                 <div className="spread">
                   <div>
                     <strong>
-                      Request{" "}
+                      {t("Request")}{" "}
                       <span className="reference">{short(item.id)}</span>
                     </strong>
                     <p className="hint">{time(item.createdAt)}</p>
@@ -76,7 +79,7 @@ export function SupportView({
                     }}
                   >
                     <label>
-                      Additional synthetic information
+                      {t("Additional synthetic information")}
                       <textarea
                         required
                         maxLength={32768}
@@ -90,7 +93,7 @@ export function SupportView({
                       />
                     </label>
                     <button className="secondary form-actions" disabled={busy}>
-                      Send information
+                      {t("Send information")}
                     </button>
                   </form>
                 ) : null}
@@ -99,8 +102,9 @@ export function SupportView({
           </div>
         ) : (
           <div className="empty">
-            You have no support requests. Open an account's details to create a
-            request linked to it.
+            {t(
+              "You have no support requests. Open an account's details to create a request linked to it.",
+            )}
           </div>
         )}
       </section>
