@@ -155,7 +155,10 @@ async fn main() -> anyhow::Result<()> {
         app = app
             .merge(documents::router(
                 identity.clone(),
-                bank_documents::statements::Records::new(Module::Documents.connect().await?),
+                bank_documents::statements::Records::new(
+                    Module::Documents.connect().await?,
+                    bank_core::reads::LedgerReads::new(service).await?,
+                ),
                 authority.clone(),
             ))
             .merge(internal::documents(

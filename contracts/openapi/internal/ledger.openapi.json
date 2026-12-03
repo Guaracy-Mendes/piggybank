@@ -754,6 +754,514 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/periodic-status": {
+      "get": {
+        "operationId": "internalPeriodicStatus",
+        "summary": "Periodic activations and finalization watermarks of accounts, with Core's business date (statement readiness)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accounts",
+            "in": "query",
+            "required": true,
+            "description": "Comma-separated account identifiers (at most 100).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Periodic status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asOfDate",
+                    "accounts"
+                  ],
+                  "properties": {
+                    "asOfDate": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "Core's business date (UTC)."
+                    },
+                    "accounts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "activationId",
+                            "policyId",
+                            "firstPeriodStart",
+                            "stoppedAt",
+                            "finalizedThrough"
+                          ],
+                          "properties": {
+                            "activationId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "policyId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "firstPeriodStart": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "stoppedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "finalizedThrough": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/accounts/{id}/statement-source": {
+      "get": {
+        "operationId": "internalStatementSource",
+        "summary": "The exact journal snapshot and periodic status of one account-month, read after in-flight postings committed",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "periodStart",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statement source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "asOfDate",
+                        "accounts"
+                      ],
+                      "properties": {
+                        "asOfDate": {
+                          "type": "string",
+                          "format": "date",
+                          "description": "Core's business date (UTC)."
+                        },
+                        "accounts": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "activationId",
+                                "policyId",
+                                "firstPeriodStart",
+                                "stoppedAt",
+                                "finalizedThrough"
+                              ],
+                              "properties": {
+                                "activationId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "policyId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "firstPeriodStart": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "stoppedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                },
+                                "finalizedThrough": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "accountId",
+                        "periodStart",
+                        "snapshot"
+                      ],
+                      "properties": {
+                        "accountId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "periodStart": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "snapshot": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "openingMinor",
+                            "closingMinor",
+                            "items",
+                            "linkedCorrections",
+                            "totals"
+                          ],
+                          "properties": {
+                            "openingMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "closingMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "items": {
+                              "type": "array",
+                              "maxItems": 1000,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "batchId",
+                                  "businessDate",
+                                  "postedAt",
+                                  "kind",
+                                  "deltaMinor",
+                                  "originalBatchId"
+                                ],
+                                "properties": {
+                                  "batchId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "businessDate": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "postedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "deltaMinor": {
+                                    "type": "string",
+                                    "pattern": "^-?[0-9]+$"
+                                  },
+                                  "originalBatchId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "uuid"
+                                  }
+                                }
+                              }
+                            },
+                            "linkedCorrections": {
+                              "type": "array",
+                              "maxItems": 1000,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "batchId",
+                                  "businessDate",
+                                  "postedAt",
+                                  "kind",
+                                  "deltaMinor",
+                                  "originalBatchId"
+                                ],
+                                "properties": {
+                                  "batchId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "businessDate": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "postedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "deltaMinor": {
+                                    "type": "string",
+                                    "pattern": "^-?[0-9]+$"
+                                  },
+                                  "originalBatchId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "uuid"
+                                  }
+                                }
+                              }
+                            },
+                            "totals": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "creditsMinor",
+                                "debitsMinor",
+                                "netMinor",
+                                "feesMinor",
+                                "interestMinor",
+                                "correctionsMinor",
+                                "itemCount",
+                                "linkedCorrectionCount"
+                              ],
+                              "properties": {
+                                "creditsMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "debitsMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "netMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "feesMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "interestMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "correctionsMinor": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]+$"
+                                },
+                                "itemCount": {
+                                  "type": "integer"
+                                },
+                                "linkedCorrectionCount": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/statement-cycle": {
+      "get": {
+        "operationId": "internalStatementCycle",
+        "summary": "The statement cycle's month in Core's clock and the accounts still awaiting periodic finalization for it",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statement cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "asOfDate",
+                    "month",
+                    "pending"
+                  ],
+                  "properties": {
+                    "asOfDate": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "month": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/accounts/{id}/registration": {
+      "get": {
+        "operationId": "internalAccountRegistration",
+        "summary": "Who owns an account and when it opened (documents' projection of owners)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account registration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "accountId",
+                    "owners",
+                    "openedAt"
+                  ],
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "owners": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "openedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

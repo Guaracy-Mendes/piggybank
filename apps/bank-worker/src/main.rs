@@ -34,6 +34,10 @@ fn subscriptions() -> Vec<Subscription> {
             consumer: bank_controls::monitoring::MONITORING_CONSUMER,
             bindings: vec![(Module::Core, "journal.batch-posted")],
         },
+        Subscription {
+            consumer: bank_documents::statements::ACCOUNTS_CONSUMER,
+            bindings: vec![(Module::Core, "account.changed")],
+        },
     ]
 }
 
@@ -165,36 +169,9 @@ async fn react_to_security(
     )
     .await
 }
-/// Ledger reads a worker needs: in process where this service may hold the ledger's role, otherwise through the
-/// ledger's internal API (P5).
-#[derive(Clone)]
-enum LedgerReads {
-    Local(bank_core::Core),
-    Remote(bank_identity::internal::ServiceClient),
-}
-impl LedgerReads {
-    async fn new(service: Service) -> anyhow::Result<Self> {
-        Ok(if service.may_use(Module::Core) {
-            Self::Local(bank_core::Core::new(Module::Core.connect().await?))
-        } else {
-            Self::Remote(bank_identity::internal::ServiceClient::new()?)
-        })
-    }
-    async fn monitoring_batch(&self, id: Uuid) -> anyhow::Result<serde_json::Value> {
-        match self {
-            Self::Local(core) => core.monitoring_batch(id).await,
-            Self::Remote(client) => {
-                client
-                    .get(
-                        Service::Ledger,
-                        &format!("/internal/v1/ledger/journal/{id}"),
-                        None,
-                    )
-                    .await
-            }
-        }
-    }
-}
+// Ledger reads a worker needs: in process where this service may hold the ledger's role, otherwise through the
+// ledger's internal API (P5).
+use bank_core::reads::LedgerReads;
 
 /// controls: transaction monitoring's own projection of the ledger's postings.
 async fn record_postings(
@@ -233,6 +210,53 @@ async fn record_postings(
                                 bank_controls::monitoring::MONITORING_CONSUMER,
                                 &payload,
                             )
+                            .await
+                    }
+                }
+            }
+        },
+    )
+    .await
+}
+/// documents: its own projection of account owners and opening times, from the ledger's account events. The upsert is
+/// idempotent, so redelivery and reordering are harmless.
+async fn record_accounts(
+    records: bank_documents::statements::Records,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(4);
+    consume(
+        broker,
+        subscription,
+        stop,
+        "DOCUMENTS_PROJECTION_RETRY",
+        |payload| {
+            let records = records.clone();
+            async move {
+                let store = EventStore::new(records.pool.clone(), Module::Documents);
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event)
+                        if event.validate().is_ok() && event.event_type == "account.changed" =>
+                    {
+                        let registration = records
+                            .ledger
+                            .account_registration(event.aggregate_id)
+                            .await?;
+                        if registration["accountId"] != serde_json::json!(event.aggregate_id) {
+                            return store
+                                .quarantine(
+                                    bank_documents::statements::ACCOUNTS_CONSUMER,
+                                    &event,
+                                    "MISMATCHED_ACCOUNT_REGISTRATION",
+                                )
+                                .await;
+                        }
+                        records.record_account(&registration).await.map(|_| ())
+                    }
+                    _ => {
+                        store
+                            .quarantine_raw(bank_documents::statements::ACCOUNTS_CONSUMER, &payload)
                             .await
                     }
                 }
@@ -953,10 +977,29 @@ async fn main() -> anyhow::Result<()> {
         });
     }
     if service.runs(Service::Documents) {
-        tasks.spawn(statement_work(
-            bank_documents::statements::Records::new(Module::Documents.connect().await?),
-            receiver.clone(),
-        ));
+        let records = bank_documents::statements::Records::new(
+            Module::Documents.connect().await?,
+            LedgerReads::new(service).await?,
+        );
+        tasks.spawn(statement_work(records.clone(), receiver.clone()));
+        let (accounts_broker, accounts_stop) = (broker.clone(), receiver.clone());
+        tasks.spawn(async move {
+            while record_accounts(
+                records.clone(),
+                accounts_broker.clone(),
+                accounts_stop.clone(),
+            )
+            .await
+            .is_err()
+                && !*accounts_stop.borrow()
+            {
+                tracing::warn!(
+                    code = "DOCUMENTS_CONSUMER_RECONNECT",
+                    "restarting documents account projection consumer"
+                );
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
     }
     let projections = service.runs(Service::Data);
     let mut core_data = None;

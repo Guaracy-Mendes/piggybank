@@ -16,6 +16,7 @@ pub mod payments;
 pub mod products;
 pub mod profile;
 pub mod rail;
+pub mod reads;
 pub mod reconciliation;
 use anyhow::{Result, ensure};
 use bank_platform::{

@@ -229,6 +229,22 @@ impl Entitlements {
         .ok_or_else(|| anyhow::anyhow!("No authoritative person link"))?;
         Ok(PartyId(id))
     }
+    /// The actor's linked person and current unscoped role grants (what services that do not own controls check).
+    pub async fn current_roles(&self, actor: &ActorContext) -> Result<(PartyId, Vec<String>)> {
+        let person = self.person(actor).await?;
+        let roles: Vec<String> = sqlx::query_scalar("SELECT DISTINCT role FROM controls.role_grants WHERE person_id=$1 AND scope IS NULL AND revoked_at IS NULL AND valid_from<=$2 AND valid_until>$2 ORDER BY role")
+            .bind(person.0).bind(self.clock.now()).fetch_all(&self.pool).await?;
+        Ok((person, roles))
+    }
+    /// Whether controls knows this person (an authoritative identity link exists).
+    pub async fn person_known(&self, person: Uuid) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM controls.person_links WHERE person_id=$1)",
+        )
+        .bind(person)
+        .fetch_one(&self.pool)
+        .await?)
+    }
     async fn has_role(&self, person: PartyId, role: &str, scope: Option<Uuid>) -> Result<bool> {
         Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM controls.role_grants WHERE person_id=$1 AND role=$2 AND (scope IS NULL OR scope=$3) AND revoked_at IS NULL AND valid_from<=$4 AND valid_until>$4)")
             .bind(person.0).bind(role).bind(scope).bind(self.clock.now()).fetch_one(&self.pool).await?)

@@ -44,8 +44,11 @@ impl S {
         let db = TestDatabase::new().await?;
         let c = Entitlements::new(db.module(Module::Controls).await?);
         let sec = Security::new(db.module(Module::Controls).await?);
-        let r = Records::new(db.module(Module::Documents).await?);
         let core = bank_core::Core::new(db.module(Module::Core).await?);
+        let r = Records::new(
+            db.module(Module::Documents).await?,
+            bank_core::reads::LedgerReads::Local(core.clone()),
+        );
         let alice = actor("alice", TrustContext::Customer);
         let bob = actor("bob", TrustContext::Customer);
         let support = actor("support", TrustContext::Workforce);

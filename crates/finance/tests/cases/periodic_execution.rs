@@ -211,8 +211,13 @@ async fn monthly_fee_finalizes_once_posts_balanced_native_money_exports_gl_and_c
     let statement_ready = |f: &Fixture| {
         let pool = f.db.migrator.clone();
         async move {
+            // documents' projection of the account and the ledger's periodic status, as the services pass them (P5).
+            sqlx::query("SELECT documents.record_account(core.account_registration($1))")
+                .bind(account.0)
+                .execute(&pool)
+                .await?;
             let readiness: serde_json::Value = sqlx::query_scalar(
-                "SELECT documents.statement_readiness($1,date_trunc('month',$2::date)::date)",
+                "SELECT documents.statement_readiness($1,date_trunc('month',$2::date)::date,core.periodic_status(ARRAY[$1]::uuid[]))",
             )
             .bind(account.0)
             .bind(start)

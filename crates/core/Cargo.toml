@@ -11,6 +11,7 @@ futures-util.workspace = true
 bank-platform.workspace = true
 bank-rails.workspace = true
 bank-controls.workspace = true
+bank-identity.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

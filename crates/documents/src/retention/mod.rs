@@ -36,12 +36,14 @@ pub struct DataRequestInput {
     #[serde(default)]
     pub detail: String,
 }
-async fn workforce(controls: &Authority, actor: &ActorContext) -> Result<(Value, Uuid)> {
+/// The workforce actor, its person and current role grants, as controls answered for this request.
+async fn workforce(
+    controls: &Authority,
+    actor: &ActorContext,
+) -> Result<(Value, Uuid, Vec<String>)> {
     ensure!(actor.trust == TrustContext::Workforce, "Workforce required");
-    Ok((
-        serde_json::to_value(actor)?,
-        controls.person(actor).await?.0,
-    ))
+    let (person, roles) = controls.roles(actor).await?;
+    Ok((serde_json::to_value(actor)?, person.0, roles))
 }
 impl Records {
     pub async fn place_hold(
@@ -51,14 +53,20 @@ impl Records {
         key: Uuid,
         input: &HoldInput,
     ) -> Result<Value> {
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
+        let known = match (input.scope.as_str(), input.person_id) {
+            ("PERSON", Some(person)) => controls.person_known(person).await?,
+            _ => false,
+        };
         self.call(
-            "SELECT documents.place_legal_hold($1,$2,$3,$4)",
+            "SELECT documents.place_legal_hold($1,$2,$3,$4,$5,$6)",
             vec![
                 Bind::Json(a),
                 Bind::Id(p),
                 Bind::Id(key),
                 Bind::Json(serde_json::to_value(input)?),
+                Bind::Texts(roles),
+                Bind::Flag(known),
             ],
         )
         .await
@@ -74,14 +82,15 @@ impl Records {
             (3..=500).contains(&reason.trim().len()),
             "Release reason required"
         );
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
         self.call(
-            "SELECT documents.release_legal_hold($1,$2,$3,$4)",
+            "SELECT documents.release_legal_hold($1,$2,$3,$4,$5)",
             vec![
                 Bind::Json(a),
                 Bind::Id(p),
                 Bind::Id(hold),
                 Bind::Text(reason.into()),
+                Bind::Texts(roles),
             ],
         )
         .await
@@ -93,15 +102,16 @@ impl Records {
         version: Uuid,
         reason: &str,
     ) -> Result<Value> {
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
         let result = self
             .call(
-                "SELECT documents.dispose_statement($1,$2,$3,$4)",
+                "SELECT documents.dispose_statement($1,$2,$3,$4,$5)",
                 vec![
                     Bind::Json(a),
                     Bind::Id(p),
                     Bind::Id(version),
                     Bind::Text(reason.into()),
+                    Bind::Texts(roles),
                 ],
             )
             .await?;
@@ -120,15 +130,16 @@ impl Records {
         request: Uuid,
         reason: &str,
     ) -> Result<Value> {
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
         let result = self
             .call(
-                "SELECT documents.dispose_data_export($1,$2,$3,$4)",
+                "SELECT documents.dispose_data_export($1,$2,$3,$4,$5)",
                 vec![
                     Bind::Json(a),
                     Bind::Id(p),
                     Bind::Id(request),
                     Bind::Text(reason.into()),
+                    Bind::Texts(roles),
                 ],
             )
             .await?;
@@ -167,18 +178,23 @@ impl Records {
         actor: &ActorContext,
         request: Uuid,
     ) -> Result<Value> {
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
         self.call(
-            "SELECT documents.process_data_request($1,$2,$3)",
-            vec![Bind::Json(a), Bind::Id(p), Bind::Id(request)],
+            "SELECT documents.process_data_request($1,$2,$3,$4)",
+            vec![
+                Bind::Json(a),
+                Bind::Id(p),
+                Bind::Id(request),
+                Bind::Texts(roles),
+            ],
         )
         .await
     }
     pub async fn data_requests(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = workforce(controls, actor).await?;
+        let (a, p, roles) = workforce(controls, actor).await?;
         self.call(
-            "SELECT documents.staff_data_requests($1,$2)",
-            vec![Bind::Json(a), Bind::Id(p)],
+            "SELECT documents.staff_data_requests($1,$2,$3)",
+            vec![Bind::Json(a), Bind::Id(p), Bind::Texts(roles)],
         )
         .await
     }

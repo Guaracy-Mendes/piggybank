@@ -57,36 +57,14 @@
       ]
     },
     "documents": {
-      "documents.account_owners": [
-        "core.account_relationships"
-      ],
-      "documents.account_statement_periods": [
-        "core.account_registry"
-      ],
       "documents.acknowledge_periodic_preview": [
         "controls.person_links",
         "core.account_relationships",
         "core.periodic_disclosure_material_v1",
         "core.periodic_policy_canonical"
       ],
-      "documents.customer_documents": [
-        "core.account_relationships"
-      ],
-      "documents.generate_due_statements": [
-        "core.account_registry",
-        "core.account_relationships",
-        "core.periodic_activation_stops",
-        "core.periodic_activations",
-        "core.periodic_finalizations"
-      ],
-      "documents.generate_statement_internal": [
-        "core.ledger_accounts"
-      ],
       "documents.guard_activated_withdrawal": [
         "core.periodic_activations"
-      ],
-      "documents.is_owner": [
-        "core.account_relationships"
       ],
       "documents.periodic_enrollment": [
         "core.periodic_activation_receipt",
@@ -100,9 +78,6 @@
       "documents.periodic_preview_review": [
         "core.periodic_policy_canonical"
       ],
-      "documents.person_hold_active": [
-        "core.account_relationships"
-      ],
       "documents.personal_data_export": [
         "controls.evidence_objects",
         "controls.person_links",
@@ -111,10 +86,6 @@
         "data.notification_preferences",
         "data.processing_restrictions",
         "journeys.applications"
-      ],
-      "documents.place_legal_hold": [
-        "controls.person_links",
-        "core.account_registry"
       ],
       "documents.process_data_request": [
         "data.notification_preference_history",
@@ -127,12 +98,6 @@
       ],
       "documents.published_periodic_offer": [
         "core.periodic_policy_canonical"
-      ],
-      "documents.record_digest": [
-        "core.periodic_policy_canonical"
-      ],
-      "documents.records_today": [
-        "core.periodic_clock"
       ],
       "documents.request_periodic_enrollment": [
         "core.account_registry",
@@ -148,25 +113,8 @@
         "controls.case_queue_members",
         "controls.role_grants"
       ],
-      "documents.require_records_actor": [
-        "controls.person_links",
-        "controls.role_grants"
-      ],
-      "documents.staff_documents": [
-        "core.account_registry"
-      ],
       "documents.stage_periodic_offer": [
         "core.periodic_policy_canonical"
-      ],
-      "documents.statement_readiness": [
-        "core.account_registry",
-        "core.periodic_activation_stops",
-        "core.periodic_activations",
-        "core.periodic_finalizations"
-      ],
-      "documents.statement_snapshot": [
-        "core.journal_batches",
-        "core.journal_entries"
       ]
     },
     "finance": {

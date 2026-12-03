@@ -36,6 +36,13 @@ struct Person {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Roles {
+    person_id: Uuid,
+    roles: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Proof {
     id: Uuid,
     kind: String,
@@ -67,6 +74,40 @@ impl Authority {
                     )
                     .await?;
                 Ok(PartyId(person.person_id))
+            }
+        }
+    }
+
+    /// The actor's linked person and current unscoped role grants.
+    pub async fn roles(&self, actor: &ActorContext) -> Result<(PartyId, Vec<String>)> {
+        match self {
+            Authority::Local(controls) => controls.current_roles(actor).await,
+            Authority::Remote(client) => {
+                let roles: Roles = client
+                    .get(
+                        Service::Controls,
+                        "/internal/v1/controls/roles",
+                        Some(actor),
+                    )
+                    .await?;
+                Ok((PartyId(roles.person_id), roles.roles))
+            }
+        }
+    }
+
+    /// Whether controls knows this person.
+    pub async fn person_known(&self, person: Uuid) -> Result<bool> {
+        match self {
+            Authority::Local(controls) => controls.person_known(person).await,
+            Authority::Remote(client) => {
+                let path = format!("/internal/v1/controls/people/{person}");
+                match client.get::<Person>(Service::Controls, &path, None).await {
+                    Ok(known) => Ok(known.person_id == person),
+                    Err(error) if bank_platform::remote::status_of(&error) == Some(404) => {
+                        Ok(false)
+                    }
+                    Err(error) => Err(error),
+                }
             }
         }
     }

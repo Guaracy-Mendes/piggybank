@@ -1,0 +1,119 @@
+//! What other services read from the ledger (ADR 0003, P5): the facts statements need and the journal batches
+//! monitoring records. In process where this process may hold the ledger's role, otherwise through the ledger's
+//! internal API (`/internal/v1/ledger/...`). Both return the same JSON.
+use crate::Core;
+use anyhow::Result;
+use bank_identity::internal::ServiceClient;
+use bank_platform::{database::Module, service::Service};
+use chrono::NaiveDate;
+use serde_json::Value;
+use uuid::Uuid;
+
+impl Core {
+    /// `{"asOfDate", "accounts": {"<id>": periodic activations with their finalization watermark}}`.
+    pub async fn periodic_status(&self, accounts: &[Uuid]) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.periodic_status($1)")
+            .bind(accounts)
+            .fetch_one(&self.pool)
+            .await?)
+    }
+    /// The periodic status and exact journal snapshot of one account-month, read after in-flight postings committed.
+    pub async fn statement_source(&self, account: Uuid, period_start: NaiveDate) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.statement_source($1,$2)")
+            .bind(account)
+            .bind(period_start)
+            .fetch_one(&self.pool)
+            .await?)
+    }
+    /// The statement cycle's month and the accounts still awaiting periodic finalization for it.
+    pub async fn statement_cycle(&self) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.statement_cycle()")
+            .fetch_one(&self.pool)
+            .await?)
+    }
+    /// Who owns an account and when it opened.
+    pub async fn account_registration(&self, account: Uuid) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.account_registration($1)")
+            .bind(account)
+            .fetch_one(&self.pool)
+            .await?)
+    }
+}
+
+#[derive(Clone)]
+pub enum LedgerReads {
+    Local(Core),
+    Remote(ServiceClient),
+}
+
+impl LedgerReads {
+    pub async fn new(service: Service) -> Result<Self> {
+        Ok(if service.may_use(Module::Core) {
+            Self::Local(Core::new(Module::Core.connect().await?))
+        } else {
+            Self::Remote(ServiceClient::new()?)
+        })
+    }
+
+    async fn get(&self, path: String) -> Result<Value> {
+        match self {
+            Self::Local(_) => unreachable!("local reads call Core directly"),
+            Self::Remote(client) => client.get(Service::Ledger, &path, None).await,
+        }
+    }
+
+    pub async fn periodic_status(&self, accounts: &[Uuid]) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.periodic_status(accounts).await,
+            Self::Remote(_) => {
+                let list = accounts
+                    .iter()
+                    .map(Uuid::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                self.get(format!(
+                    "/internal/v1/ledger/periodic-status?accounts={list}"
+                ))
+                .await
+            }
+        }
+    }
+
+    pub async fn statement_source(&self, account: Uuid, period_start: NaiveDate) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.statement_source(account, period_start).await,
+            Self::Remote(_) => {
+                self.get(format!(
+                    "/internal/v1/ledger/accounts/{account}/statement-source?periodStart={period_start}"
+                ))
+                .await
+            }
+        }
+    }
+
+    pub async fn statement_cycle(&self) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.statement_cycle().await,
+            Self::Remote(_) => self.get("/internal/v1/ledger/statement-cycle".into()).await,
+        }
+    }
+
+    pub async fn account_registration(&self, account: Uuid) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.account_registration(account).await,
+            Self::Remote(_) => {
+                self.get(format!(
+                    "/internal/v1/ledger/accounts/{account}/registration"
+                ))
+                .await
+            }
+        }
+    }
+
+    pub async fn monitoring_batch(&self, id: Uuid) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.monitoring_batch(id).await,
+            Self::Remote(_) => self.get(format!("/internal/v1/ledger/journal/{id}")).await,
+        }
+    }
+}

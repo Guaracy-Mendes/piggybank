@@ -2,6 +2,7 @@
 use anyhow::Result;
 use bank_controls::{authority::Authority, entitlements::Entitlements};
 use bank_core::Core;
+use bank_core::reads::LedgerReads;
 use bank_documents::{
     retention::{DataRequestInput, HoldInput, Restricted},
     statements::{AccessDenied, NotReady, Records},
@@ -63,7 +64,10 @@ impl F {
         let db = TestDatabase::new().await?;
         let core = Core::new(db.module(Module::Core).await?);
         let c = Entitlements::new(db.module(Module::Controls).await?);
-        let r = Records::new(db.module(Module::Documents).await?);
+        let r = Records::new(
+            db.module(Module::Documents).await?,
+            LedgerReads::Local(core.clone()),
+        );
         let alice = actor("alice", TrustContext::Customer);
         let bob = actor("bob", TrustContext::Customer);
         let officer = actor("officer", TrustContext::Workforce);
@@ -105,6 +109,9 @@ impl F {
             .bind(alice_person)
             .execute(&db.migrator)
             .await?;
+        // documents' projection of owners, as its worker records it from the ledger's account events (P5).
+        r.record_account(&core.account_registration(account).await?)
+            .await?;
         Ok(Self {
             a: Authority::Local(c.clone()),
             db,
@@ -122,7 +129,10 @@ impl F {
         })
     }
     async fn clock(&self, at: &str) -> Result<()> {
-        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE OR REPLACE FUNCTION core.periodic_clock() RETURNS timestamptz LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $$ SELECT '{at}T00:00:00Z'::timestamptz $$"))).execute(&self.db.migrator).await?;
+        // The ledger's business clock and documents' records clock move together, as wall clocks do in production.
+        for clock in ["core.periodic_clock", "documents.records_clock"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE OR REPLACE FUNCTION {clock}() RETURNS timestamptz LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $$ SELECT '{at}T00:00:00Z'::timestamptz $$"))).execute(&self.db.migrator).await?;
+        }
         Ok(())
     }
     /// Native runtime funding: Core assigns the booking date from its clock.

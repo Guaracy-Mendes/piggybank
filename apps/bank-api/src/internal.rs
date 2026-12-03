@@ -81,6 +81,16 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             "/internal/v1/ledger/product-versions/{id}",
             get(product_version),
         )
+        .route("/internal/v1/ledger/periodic-status", get(periodic_status))
+        .route(
+            "/internal/v1/ledger/accounts/{id}/statement-source",
+            get(statement_source),
+        )
+        .route("/internal/v1/ledger/statement-cycle", get(statement_cycle))
+        .route(
+            "/internal/v1/ledger/accounts/{id}/registration",
+            get(account_registration),
+        )
         .with_state(Arc::new((identity, core, controls)))
 }
 
@@ -182,6 +192,68 @@ async fn product_version(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<U
         return status.into_response();
     }
     reply(s.1.product(id).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AccountsQuery {
+    accounts: String,
+}
+
+async fn periodic_status(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Query(q): Query<AccountsQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let accounts: Result<Vec<Uuid>, _> = q
+        .accounts
+        .split(',')
+        .filter(|a| !a.is_empty())
+        .map(Uuid::parse_str)
+        .collect();
+    match accounts {
+        Ok(accounts) if accounts.len() <= 100 => reply(s.1.periodic_status(&accounts).await),
+        _ => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SourceQuery {
+    period_start: NaiveDate,
+}
+
+async fn statement_source(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(q): Query<SourceQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.statement_source(id, q.period_start).await)
+}
+
+async fn statement_cycle(State(s): State<Ledger>, h: HeaderMap) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.statement_cycle().await)
+}
+
+async fn account_registration(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.account_registration(id).await)
 }
 
 async fn publish_product(
@@ -373,6 +445,8 @@ type ControlsState = Arc<(IdentityService, Entitlements)>;
 pub fn controls(identity: IdentityService, controls: Entitlements) -> Router {
     Router::new()
         .route("/internal/v1/controls/person", get(controls_person))
+        .route("/internal/v1/controls/roles", get(controls_roles))
+        .route("/internal/v1/controls/people/{id}", get(controls_known))
         .route(
             "/internal/v1/controls/changes/{id}/execution",
             post(change_execution),
@@ -390,6 +464,33 @@ async fn controls_person(State(s): State<ControlsState>, h: HeaderMap) -> Respon
             .await
             .map(|person| serde_json::json!({"personId": person.0})),
     )
+}
+
+async fn controls_roles(State(s): State<ControlsState>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.current_roles(&actor)
+            .await
+            .map(|(person, roles)| serde_json::json!({"personId": person.0, "roles": roles})),
+    )
+}
+
+async fn controls_known(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    match s.1.person_known(id).await {
+        Ok(true) => Json(serde_json::json!({"personId": id})).into_response(),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => failure(error),
+    }
 }
 
 #[derive(Deserialize)]
