@@ -411,3 +411,42 @@ impl Operations {
         Ok(parts)
     }
 }
+
+/// A person's data held by other services, for documents' personal-data export (P5 step 4C): each owner reports its
+/// own part (`bank_platform::facts::PERSONAL`), in process where this process runs the owner and through
+/// `/internal/v1/<owner>/personal-data` otherwise. Controls answers first: its identity links are part of the
+/// subject the other owners are asked about.
+#[derive(Clone)]
+pub struct PersonalData {
+    service: Service,
+    client: ServiceClient,
+}
+
+impl PersonalData {
+    pub fn new(service: Service) -> Result<Self> {
+        Ok(Self {
+            service,
+            client: ServiceClient::new()?,
+        })
+    }
+
+    async fn part(&self, owner: Service, subject: &Value) -> Result<Value> {
+        if self.service.runs(owner) {
+            bank_platform::facts::service_personal_data(owner, subject).await
+        } else {
+            let path = format!("/internal/v1/{}/personal-data", owner.name());
+            self.client.post(owner, &path, None, subject).await
+        }
+    }
+
+    pub async fn compose(&self, person: Uuid) -> Result<Value> {
+        let mut parts = self
+            .part(Service::Controls, &json!({"personId": person}))
+            .await?;
+        let subject = json!({"personId": person, "links": parts["links"].clone()});
+        for owner in [Service::Ledger, Service::Onboarding, Service::Data] {
+            bank_platform::facts::merge(&mut parts, self.part(owner, &subject).await?);
+        }
+        Ok(parts)
+    }
+}

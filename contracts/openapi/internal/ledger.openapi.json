@@ -3,7 +3,7 @@
   "info": {
     "title": "Piggybank ledger internal API",
     "version": "1.0.0",
-    "description": "What the ledger (Core) offers decoupled services: accounts, authority, balances, history, restrictions and product publication. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it. See ADR 0003, P5 later steps."
+    "description": "What the ledger (Core) offers decoupled services: accounts, authority, balances, history, restrictions and product publication. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it. See ADR 0003, P5 later steps."
   },
   "servers": [
     {
@@ -1262,6 +1262,48 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/personal-data": {
+      "post": {
+        "operationId": "internalLedgerPersonalData",
+        "summary": "This service's part of a person's data export (documents composes the export, P5 step 4C)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalDataSubject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The person's verified contacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDataPart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid subject"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1360,6 +1402,42 @@
             }
           }
         }
+      },
+      "PersonalDataSubject": {
+        "type": "object",
+        "required": [
+          "personId"
+        ],
+        "description": "The person asked about: {\"personId\", \"links\"}. The links are the identity links controls reported.",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "issuer",
+                "subject"
+              ],
+              "properties": {
+                "issuer": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PersonalDataPart": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "The merged `<schema>.personal_data(subject)` parts of the modules this service owns. The person's verified contacts."
       }
     }
   }

@@ -172,20 +172,33 @@ impl Records {
         )
         .await
     }
+    /// Processes a data-subject request. An EXPORT not yet decided needs the person's data held by other services:
+    /// `personal_data(person)` composes their parts (`bank_platform::facts::PERSONAL`, P5 step 4C), and documents
+    /// adds its own records. A RESTRICTION is applied by data from documents' `data-request.restricted` event.
     pub async fn process_request(
         &self,
         controls: &Authority,
         actor: &ActorContext,
         request: Uuid,
+        personal_data: impl AsyncFnOnce(Uuid) -> Result<Value>,
     ) -> Result<Value> {
         let (a, p, roles) = workforce(controls, actor).await?;
+        let subject: Option<Uuid> = sqlx::query_scalar("SELECT documents.data_request_subject($1)")
+            .bind(request)
+            .fetch_one(&self.pool)
+            .await?;
+        let parts = match subject {
+            Some(person) => personal_data(person).await?,
+            None => Value::Null,
+        };
         self.call(
-            "SELECT documents.process_data_request($1,$2,$3,$4)",
+            "SELECT documents.process_data_request($1,$2,$3,$4,$5)",
             vec![
                 Bind::Json(a),
                 Bind::Id(p),
                 Bind::Id(request),
                 Bind::Texts(roles),
+                Bind::Json(parts),
             ],
         )
         .await

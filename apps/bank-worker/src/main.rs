@@ -28,7 +28,10 @@ fn subscriptions() -> Vec<Subscription> {
         },
         Subscription {
             consumer: bank_data::alerts::SECURITY_CONSUMER,
-            bindings: vec![(Module::Controls, "recovery.completed")],
+            bindings: vec![
+                (Module::Controls, "recovery.completed"),
+                (Module::Documents, "data-request.restricted"),
+            ],
         },
         Subscription {
             consumer: bank_controls::monitoring::MONITORING_CONSUMER,
@@ -139,7 +142,8 @@ async fn project_core(
     )
     .await
 }
-/// data: customer notices for controls' security events (recovery.completed).
+/// data: applies other services' decisions to its own tables (controls' recovery.completed, documents'
+/// data-request.restricted).
 async fn react_to_security(
     alerts: bank_data::alerts::Alerts,
     broker: Broker,
@@ -156,7 +160,7 @@ async fn react_to_security(
             async move {
                 match serde_json::from_slice::<EventEnvelope>(&payload) {
                     Ok(event) if event.validate().is_ok() => {
-                        alerts.recovery_completed(&event).await.map(|_| ())
+                        alerts.security_event(&event).await.map(|_| ())
                     }
                     _ => {
                         EventStore::new(alerts.pool.clone(), Module::Data)

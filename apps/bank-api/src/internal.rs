@@ -602,6 +602,41 @@ async fn operations_trace(
     reply(bank_platform::facts::service_trace(s.1, id).await)
 }
 
+/// A service's own part of a person's data (`bank_platform::facts::PERSONAL`), for documents' personal-data export
+/// (P5 step 4C). The body is the subject: `{"personId"}` for controls, `{"personId", "links"}` for the others.
+pub fn personal_data(identity: IdentityService, service: Service) -> Router {
+    let router = match service {
+        Service::Controls => Router::new().route(
+            "/internal/v1/controls/personal-data",
+            post(personal_data_part),
+        ),
+        Service::Ledger => Router::new().route(
+            "/internal/v1/ledger/personal-data",
+            post(personal_data_part),
+        ),
+        Service::Onboarding => Router::new().route(
+            "/internal/v1/onboarding/personal-data",
+            post(personal_data_part),
+        ),
+        Service::Data => {
+            Router::new().route("/internal/v1/data/personal-data", post(personal_data_part))
+        }
+        _ => Router::new(),
+    };
+    router.with_state(Arc::new((identity, service)))
+}
+
+async fn personal_data_part(
+    State(s): State<OperationsState>,
+    h: HeaderMap,
+    Json(subject): Json<Value>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_platform::facts::service_personal_data(s.1, &subject).await)
+}
+
 // ===================== Data =====================
 
 type Data = Arc<(IdentityService, bank_data::alerts::Alerts)>;

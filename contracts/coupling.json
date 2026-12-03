@@ -78,20 +78,6 @@
       "documents.periodic_preview_review": [
         "core.periodic_policy_canonical"
       ],
-      "documents.personal_data_export": [
-        "controls.evidence_objects",
-        "controls.person_links",
-        "core.contacts",
-        "core.parties",
-        "data.notification_preferences",
-        "data.processing_restrictions",
-        "journeys.applications"
-      ],
-      "documents.process_data_request": [
-        "data.notification_preference_history",
-        "data.notification_preferences",
-        "data.processing_restrictions"
-      ],
       "documents.publish_periodic_offer": [
         "controls.change_proposals",
         "core.periodic_policy_canonical"

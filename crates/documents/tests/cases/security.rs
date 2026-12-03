@@ -121,6 +121,22 @@ impl S {
         alerts.pool.close().await;
         Ok(())
     }
+    /// data's reaction to documents' data-request.restricted events, as its worker applies them (twice: exactly once).
+    async fn apply_restrictions(&self) -> Result<()> {
+        let alerts = bank_data::alerts::Alerts::new(self.db.module(Module::Data).await?);
+        let events: Vec<Value> = sqlx::query_scalar("SELECT document FROM documents.outbox WHERE document->>'eventType'='data-request.restricted' ORDER BY created_at")
+            .fetch_all(&self.db.migrator)
+            .await?;
+        assert!(!events.is_empty());
+        for event in events {
+            let event: bank_platform::domain::EventEnvelope = serde_json::from_value(event)?;
+            assert!(event.validate().is_ok());
+            assert!(alerts.security_event(&event).await?);
+            assert!(alerts.security_event(&event).await?);
+        }
+        alerts.pool.close().await;
+        Ok(())
+    }
     async fn person(&self, who: &ActorContext) -> Result<Uuid> {
         Ok(self.c.person(who).await?.0)
     }
@@ -482,7 +498,7 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         )
         .await?;
     let done =
-        s.r.process_request(&s.a, &s.officer, id(&restriction["id"]))
+        s.r.process_request(&s.a, &s.officer, id(&restriction["id"]), no_export)
             .await?;
     assert_eq!(done["outcome"], "PARTIALLY_RESTRICTED");
     let statuses: Vec<&str> = done["items"]
@@ -499,6 +515,16 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
             "RESTRICTED_LEGAL_BASIS",
             "RESTRICTED_RETENTION"
         ]
+    );
+    // Documents decided; data applies the decision to its own tables from the event, exactly once.
+    let restrictions = "SELECT count(*) FROM data.processing_restrictions";
+    assert_eq!(s.count(restrictions).await?, 0);
+    s.apply_restrictions().await?;
+    assert_eq!(s.count(restrictions).await?, 2);
+    assert_eq!(
+        s.count("SELECT count(*) FROM data.notification_preference_history WHERE purpose='MARKETING' AND NOT enabled")
+            .await?,
+        1
     );
     // A later preference cannot re-enable a restricted purpose.
     sqlx::query("SELECT data.set_notification_preference($1,$2,'MARKETING',true)")
@@ -523,8 +549,11 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         )
         .await?;
     let exported =
-        s.r.process_request(&s.a, &s.officer, id(&export["id"]))
-            .await?;
+        s.r.process_request(&s.a, &s.officer, id(&export["id"]), async |person| {
+            assert_eq!(person, alice);
+            s.db.personal_data(person).await
+        })
+        .await?;
     assert_eq!(exported["outcome"], "PARTIALLY_RESTRICTED");
     let document = &exported["export"];
     assert_eq!(document["source"], "DOCUMENTS_PERSONAL_DATA_EXPORT_V1");
@@ -552,4 +581,9 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         json!([])
     );
     s.close().await
+}
+
+/// Requests other than an undecided EXPORT never ask other services for the person's data.
+async fn no_export(_: Uuid) -> Result<Value> {
+    anyhow::bail!("Only an undecided export composes personal data")
 }

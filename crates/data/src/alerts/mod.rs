@@ -11,7 +11,8 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// data's queue for controls' `recovery.completed` events (P5: controls no longer writes data's tables).
+/// data's queue for other services' decisions it applies to its own tables (P5): controls' `recovery.completed`
+/// and documents' `data-request.restricted`.
 pub const SECURITY_CONSUMER: &str = "data-security-v1";
 
 #[derive(Clone)]
@@ -36,6 +37,58 @@ impl Alerts {
     /// Open quality alerts, as controls' paging needs them (P5: controls no longer reads data's tables).
     pub async fn open_quality_alerts(&self) -> Result<Value> {
         self.scalar("SELECT data.open_quality_alerts()").await
+    }
+    /// Applies an event from the security queue (`SECURITY_CONSUMER`); anything unregistered is quarantined.
+    pub async fn security_event(&self, event: &EventEnvelope) -> Result<bool> {
+        if event.producer == "documents" {
+            self.restriction_decided(event).await
+        } else {
+            self.recovery_completed(event).await
+        }
+    }
+    /// Applies documents' processing-restriction decision (`data-request.restricted`) to data's restrictions and
+    /// preferences, exactly once per event.
+    pub async fn restriction_decided(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Data);
+        if event.schema_version != 1
+            || event.producer != "documents"
+            || event.event_type != "data-request.restricted"
+        {
+            store
+                .quarantine(SECURITY_CONSUMER, event, "UNREGISTERED_DOCUMENTS_EVENT")
+                .await?;
+            return Ok(false);
+        }
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let purposes: Option<Vec<String>> = event
+            .data
+            .get("purposes")
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        let (Some(request), Some(person), Some(purposes), Some(applied), Some(actor)) = (
+            field("requestId").and_then(|v| Uuid::parse_str(v).ok()),
+            field("personId").and_then(|v| Uuid::parse_str(v).ok()),
+            purposes,
+            field("appliedAt").and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok()),
+            event.data.get("actor").filter(|v| v.is_object()),
+        ) else {
+            store
+                .quarantine(SECURITY_CONSUMER, event, "INVALID_RESTRICTION_FACT")
+                .await?;
+            return Ok(false);
+        };
+        let Some(mut consumption) = store.begin(SECURITY_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT data.apply_processing_restriction($1,$2,$3,$4,$5)")
+            .bind(request)
+            .bind(person)
+            .bind(purposes)
+            .bind(actor)
+            .bind(applied)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
     }
     /// Queues the customer's recovery notice from controls' `recovery.completed`, exactly once per event.
     pub async fn recovery_completed(&self, event: &EventEnvelope) -> Result<bool> {

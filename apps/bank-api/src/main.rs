@@ -69,7 +69,9 @@ async fn main() -> anyhow::Result<()> {
     // Every service but controls serves its operations facts and trace parts; controls composes them.
     for owner in Service::DOMAIN {
         if service.runs(owner) {
-            app = app.merge(internal::operations(identity.clone(), owner));
+            app = app
+                .merge(internal::operations(identity.clone(), owner))
+                .merge(internal::personal_data(identity.clone(), owner));
         }
     }
     if service.runs(Service::Controls) {
@@ -160,6 +162,7 @@ async fn main() -> anyhow::Result<()> {
                     bank_core::reads::LedgerReads::new(service).await?,
                 ),
                 authority.clone(),
+                remote::PersonalData::new(service)?,
             ))
             .merge(internal::documents(
                 identity.clone(),

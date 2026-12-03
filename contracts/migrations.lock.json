@@ -87,6 +87,7 @@
     "0084_controls_decoupling.sql": "a13055591f318f144a662b9d220b3f5c51b1a6b4fad2096aca2a1692b36fb8898fb4c1a70392845e40bc2a37634afff0",
     "0085_controls_monitoring_projection.sql": "db03bdef45c4bd371d3a1a9cbb6e4cc3d950230efb048a6b29f0249ca51358373bbf41103666155aca5f657cefee5a34",
     "0086_operations_composition.sql": "3e5d4206ac36cc9b0c78826394d6f008eab7e2e479859e6e055001da9b41230228c641e9ec68b0050c2cfd85bc008b8e",
-    "0087_documents_records_decoupling.sql": "5e6d79d2c99844689d5fd3a7fae8bf2472ae3c969a50a7aa856e4f0b35cecbe8cff50166e42df7ed42d29d71b1a1db75"
+    "0087_documents_records_decoupling.sql": "5e6d79d2c99844689d5fd3a7fae8bf2472ae3c969a50a7aa856e4f0b35cecbe8cff50166e42df7ed42d29d71b1a1db75",
+    "0088_documents_data_requests.sql": "c07e83298312909be68914de85a971bb72981fc08cd537562fcac404656ef1dab45a7d4152425218863a881e566e93ed"
   }
 }

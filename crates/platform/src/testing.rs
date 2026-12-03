@@ -75,6 +75,20 @@ impl TestDatabase {
     pub async fn module(&self, module: Module) -> Result<PgPool> {
         connect(&self.module_url(module)).await
     }
+    /// A person's personal-data parts, each read with its owner's own role, composed as documents' export composes
+    /// them (P5 step 4C): controls first, then the others asked about the identity links controls reported.
+    pub async fn personal_data(&self, person: uuid::Uuid) -> Result<serde_json::Value> {
+        let mut parts = serde_json::json!({});
+        let mut subject = serde_json::json!({"personId": person});
+        for module in crate::facts::PERSONAL {
+            let pool = self.module(module).await?;
+            let part = crate::facts::module_personal_data(&pool, module, &subject).await;
+            pool.close().await;
+            crate::facts::merge(&mut parts, part?);
+            subject["links"] = parts["links"].clone();
+        }
+        Ok(parts)
+    }
     pub async fn close(self) -> Result<()> {
         self.migrator.close().await;
         sqlx::query(sqlx::AssertSqlSafe(format!(

@@ -3,7 +3,7 @@
   "info": {
     "title": "Piggybank controls internal API",
     "version": "1.0.0",
-    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker). Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
+    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker). Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
   },
   "servers": [
     {
@@ -292,6 +292,48 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/personal-data": {
+      "post": {
+        "operationId": "internalControlsPersonalData",
+        "summary": "This service's part of a person's data export (documents composes the export, P5 step 4C)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalDataSubject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The person's identity links and the count of identity evidence controls keeps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDataPart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid subject"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -312,6 +354,44 @@
         "schema": {
           "type": "string"
         }
+      }
+    },
+    "schemas": {
+      "PersonalDataSubject": {
+        "type": "object",
+        "required": [
+          "personId"
+        ],
+        "description": "The person asked about: {\"personId\"}. The links are the identity links controls reported.",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "issuer",
+                "subject"
+              ],
+              "properties": {
+                "issuer": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PersonalDataPart": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "The merged `<schema>.personal_data(subject)` parts of the modules this service owns. The person's identity links and the count of identity evidence controls keeps."
       }
     }
   }

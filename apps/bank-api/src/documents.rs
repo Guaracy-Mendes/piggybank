@@ -19,8 +19,18 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Records, Authority)>;
-pub fn router(identity: IdentityService, records: Records, controls: Authority) -> Router {
+type App = Arc<(
+    IdentityService,
+    Records,
+    Authority,
+    crate::remote::PersonalData,
+)>;
+pub fn router(
+    identity: IdentityService,
+    records: Records,
+    controls: Authority,
+    personal: crate::remote::PersonalData,
+) -> Router {
     Router::new()
         .route("/api/v1/documents", get(customer_documents))
         .route("/api/v1/accounts/{id}/statements", post(customer_generate))
@@ -64,7 +74,7 @@ pub fn router(identity: IdentityService, records: Records, controls: Authority) 
             "/api/v1/staff/documents/data-requests/{id}/export-disposal",
             post(dispose_export),
         )
-        .with_state(Arc::new((identity, records, controls)))
+        .with_state(Arc::new((identity, records, controls, personal)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
     // An owner's refusal through its internal API keeps its status (P5).
@@ -311,7 +321,7 @@ async fn process_request(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, StatusCode> {
     let actor = staff(&a, &h, true).await?;
-    a.1.process_request(&a.2, &actor, id)
+    a.1.process_request(&a.2, &actor, id, async |person| a.3.compose(person).await)
         .await
         .map(Json)
         .map_err(error)

@@ -2,6 +2,9 @@
 //! sections (`<schema>.operations_facts()`) and its own part of a trace (`<schema>.trace_facts(id)`). A service serves
 //! the merge of its modules' facts; the operations report and traces in controls, and every service's `/metrics`,
 //! are composed from them instead of one function reading every schema.
+//!
+//! The same holds for a person's data export (P5 step 4C): each module that keeps personal data reports its own part
+//! (`<schema>.personal_data(subject)`), and documents composes the export from the parts.
 use crate::{database::Module, service::Service};
 use anyhow::Result;
 use serde_json::{Map, Value};
@@ -31,6 +34,38 @@ pub async fn module_facts(pool: &PgPool, module: Module) -> Result<Value> {
 pub async fn module_trace(pool: &PgPool, module: Module, id: Uuid) -> Result<Value> {
     let sql = sqlx::AssertSqlSafe(format!("SELECT {}.trace_facts($1)", module.name()));
     Ok(sqlx::query_scalar(sql).bind(id).fetch_one(pool).await?)
+}
+
+/// Modules that keep part of a person's data, in the order the export composes them: controls first, because its
+/// identity links are part of the subject the others are asked about.
+pub const PERSONAL: [Module; 4] = [
+    Module::Controls,
+    Module::Core,
+    Module::Journeys,
+    Module::Data,
+];
+
+/// One module's part of a person's data, read with that module's own role. `subject` is `{"personId", "links"}`.
+pub async fn module_personal_data(pool: &PgPool, module: Module, subject: &Value) -> Result<Value> {
+    let sql = sqlx::AssertSqlSafe(format!("SELECT {}.personal_data($1)", module.name()));
+    Ok(sqlx::query_scalar(sql)
+        .bind(subject)
+        .fetch_one(pool)
+        .await?)
+}
+
+/// The merged personal-data parts of the modules a service owns.
+pub async fn service_personal_data(service: Service, subject: &Value) -> Result<Value> {
+    let mut parts = Value::Object(Map::new());
+    for module in service.modules() {
+        if PERSONAL.contains(&module) {
+            merge(
+                &mut parts,
+                module_personal_data(&module.connect().await?, module, subject).await?,
+            );
+        }
+    }
+    Ok(parts)
 }
 
 /// Deep merge of JSON objects: nested objects merge key by key, anything else is replaced.

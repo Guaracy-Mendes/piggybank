@@ -596,12 +596,12 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
             .is_err()
     );
     assert!(
-        f.r.process_request(&f.a, &f.support, id(&req["id"]))
+        f.r.process_request(&f.a, &f.support, id(&req["id"]), no_export)
             .await
             .is_err()
     );
     let done =
-        f.r.process_request(&f.a, &f.officer, id(&req["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&req["id"]), no_export)
             .await?;
     assert_eq!(done["outcome"], "PARTIALLY_RESTRICTED");
     let statuses: Vec<&str> = done["items"]
@@ -619,7 +619,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         ]
     );
     assert_eq!(
-        f.r.process_request(&f.a, &f.officer, id(&req["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&req["id"]), no_export)
             .await?["items"],
         done["items"]
     );
@@ -633,7 +633,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         f.r.submit_request(&f.a, &f.alice, Uuid::new_v4(), &access_input)
             .await?;
     let exported =
-        f.r.process_request(&f.a, &f.officer, id(&access["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&access["id"]), no_export)
             .await?;
     assert_eq!(exported["outcome"], "ALLOWED");
     assert_eq!(exported["export"]["statements"][0]["versionId"], oct["id"]);
@@ -645,7 +645,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         f.r.submit_request(&f.a, &f.alice, Uuid::new_v4(), &fix)
             .await?;
     assert_eq!(
-        f.r.process_request(&f.a, &f.officer, id(&correction["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&correction["id"]), no_export)
             .await?["outcome"],
         "RESTRICTED"
     );
@@ -766,4 +766,9 @@ async fn concurrent_generation_converges_on_one_version() -> Result<()> {
         1
     );
     f.close().await
+}
+
+/// Requests other than an undecided EXPORT never ask other services for the person's data.
+async fn no_export(_: Uuid) -> Result<Value> {
+    anyhow::bail!("Only an undecided export composes personal data")
 }
