@@ -203,6 +203,7 @@ platform-images:
 .PHONY: migrations-check migrations-lock test-deployment ci
 migrations-check:
 	python3 scripts/migrations.py check
+	python3 scripts/coupling.py --check
 
 # Run after a migration is applied to a shared environment (it becomes immutable).
 migrations-lock:

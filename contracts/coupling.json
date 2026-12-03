@@ -1,0 +1,382 @@
+{
+  "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
+  "services": {
+    "controls": {
+      "controls.assisted_permits": [
+        "core.account_relationships"
+      ],
+      "controls.case_changed": [
+        "core.periodic_policy_canonical"
+      ],
+      "controls.complete_recovery": [
+        "data.queue_notification"
+      ],
+      "controls.evaluate_monitoring": [
+        "core.account_registry",
+        "core.periodic_policy_canonical"
+      ],
+      "controls.metrics_snapshot": [
+        "core.account_registry",
+        "core.journal_batches",
+        "core.journal_entries",
+        "data.notifications",
+        "data.quality_alerts",
+        "data.transaction_views",
+        "payments.intents"
+      ],
+      "controls.monitoring_facts": [
+        "core.journal_batches",
+        "core.journal_entries",
+        "data.transaction_views"
+      ],
+      "controls.monitoring_scan": [
+        "core.journal_batches",
+        "data.transaction_views"
+      ],
+      "controls.monitoring_tick": [
+        "data.transaction_views"
+      ],
+      "controls.open_assisted_session": [
+        "core.account_relationships"
+      ],
+      "controls.operation_trace": [
+        "core.journal_batches",
+        "core.journal_entries",
+        "data.notifications",
+        "data.transaction_views",
+        "payments.intents",
+        "payments.rail_receipts",
+        "payments.rail_submissions"
+      ],
+      "controls.operations_counts": [
+        "finance.periodic_issues",
+        "finance.reconciliation_issues",
+        "payments.intents",
+        "payments.rail_submissions",
+        "payments.reconciliation_breaks",
+        "payments.recovery_requests"
+      ],
+      "controls.operations_snapshot": [
+        "core.periodic_policy_canonical",
+        "data.notifications",
+        "data.quality_alerts"
+      ],
+      "controls.page_tick": [
+        "data.quality_alerts"
+      ],
+      "controls.recovery_risk": [
+        "core.account_relationships",
+        "core.contact_changes",
+        "core.parties"
+      ],
+      "controls.request_recovery": [
+        "core.parties"
+      ],
+      "identity.consent_authorize": [
+        "core.account_relationships",
+        "core.ledger_accounts"
+      ],
+      "identity.contact_code_issue": [
+        "simulator.deliver_contact_code"
+      ]
+    },
+    "data": {
+      "data.acknowledge_quality_alert": [
+        "controls.case_actions",
+        "controls.case_changed",
+        "controls.cases"
+      ],
+      "data.customer_messages": [
+        "documents.require_periodic_actor"
+      ],
+      "data.derive_notifications": [
+        "core.account_relationships",
+        "core.consumer_tokens",
+        "core.journal_batches",
+        "core.journal_entries",
+        "documents.data_request_outcomes",
+        "documents.data_requests",
+        "documents.statement_versions"
+      ],
+      "data.person_party": [
+        "controls.person_links",
+        "core.parties"
+      ],
+      "data.quality_findings": [
+        "core.account_registry",
+        "core.journal_batches",
+        "core.journal_entries",
+        "core.outbox",
+        "payments.intents",
+        "payments.rail_submissions",
+        "payments.reconciliation_breaks"
+      ],
+      "data.quality_scan": [
+        "controls.open_case"
+      ],
+      "data.quality_view": [
+        "controls.cases",
+        "core.account_registry",
+        "core.journal_batches",
+        "core.journal_entries"
+      ],
+      "data.queue_notification": [
+        "core.contacts"
+      ],
+      "data.repair_projection": [
+        "core.journal_batches",
+        "core.journal_entries",
+        "core.outbox"
+      ],
+      "data.require_staff": [
+        "controls.require_staff"
+      ],
+      "data.set_notification_preference": [
+        "documents.require_periodic_actor"
+      ]
+    },
+    "documents": {
+      "documents.account_owners": [
+        "core.account_relationships"
+      ],
+      "documents.account_statement_periods": [
+        "core.account_registry"
+      ],
+      "documents.acknowledge_periodic_preview": [
+        "controls.person_links",
+        "core.account_relationships",
+        "core.periodic_disclosure_material_v1",
+        "core.periodic_policy_canonical"
+      ],
+      "documents.customer_documents": [
+        "core.account_relationships"
+      ],
+      "documents.generate_due_statements": [
+        "core.account_registry",
+        "core.account_relationships",
+        "core.periodic_activation_stops",
+        "core.periodic_activations",
+        "core.periodic_finalizations"
+      ],
+      "documents.generate_statement_internal": [
+        "core.ledger_accounts"
+      ],
+      "documents.guard_activated_withdrawal": [
+        "core.periodic_activations"
+      ],
+      "documents.is_owner": [
+        "core.account_relationships"
+      ],
+      "documents.periodic_enrollment": [
+        "core.periodic_activation_receipt",
+        "core.periodic_activations",
+        "core.periodic_policy_canonical"
+      ],
+      "documents.periodic_offer_material_v1": [
+        "core.periodic_policies",
+        "core.periodic_policy_canonical"
+      ],
+      "documents.periodic_preview_review": [
+        "core.periodic_policy_canonical"
+      ],
+      "documents.person_hold_active": [
+        "core.account_relationships"
+      ],
+      "documents.personal_data_export": [
+        "controls.evidence_objects",
+        "controls.person_links",
+        "core.contacts",
+        "core.parties",
+        "data.notification_preferences",
+        "data.processing_restrictions",
+        "journeys.applications"
+      ],
+      "documents.place_legal_hold": [
+        "controls.person_links",
+        "core.account_registry"
+      ],
+      "documents.process_data_request": [
+        "data.notification_preference_history",
+        "data.notification_preferences",
+        "data.processing_restrictions"
+      ],
+      "documents.publish_periodic_offer": [
+        "controls.change_proposals",
+        "core.periodic_policy_canonical"
+      ],
+      "documents.published_periodic_offer": [
+        "core.periodic_policy_canonical"
+      ],
+      "documents.record_digest": [
+        "core.periodic_policy_canonical"
+      ],
+      "documents.records_today": [
+        "core.periodic_clock"
+      ],
+      "documents.request_periodic_enrollment": [
+        "core.account_registry",
+        "core.account_relationships",
+        "core.ledger_accounts",
+        "core.periodic_clock",
+        "core.periodic_policy_canonical"
+      ],
+      "documents.require_periodic_actor": [
+        "controls.person_links"
+      ],
+      "documents.require_periodic_finance_person": [
+        "controls.case_queue_members",
+        "controls.role_grants"
+      ],
+      "documents.require_records_actor": [
+        "controls.person_links",
+        "controls.role_grants"
+      ],
+      "documents.staff_documents": [
+        "core.account_registry"
+      ],
+      "documents.stage_periodic_offer": [
+        "core.periodic_policy_canonical"
+      ],
+      "documents.statement_readiness": [
+        "core.account_registry",
+        "core.periodic_activation_stops",
+        "core.periodic_activations",
+        "core.periodic_finalizations"
+      ],
+      "documents.statement_snapshot": [
+        "core.journal_batches",
+        "core.journal_entries"
+      ]
+    },
+    "finance": {
+      "finance.audit_delivery_receipt": [
+        "controls.audit_events"
+      ],
+      "finance.confirm_audit_delivery": [
+        "controls.audit_events"
+      ],
+      "finance.digest": [
+        "core.periodic_policy_canonical"
+      ],
+      "finance.forecast_document": [
+        "controls.cases"
+      ],
+      "finance.guard_audit_pending": [
+        "controls.audit_events"
+      ],
+      "finance.liquidity_audit": [
+        "controls.append_audit"
+      ],
+      "finance.record_forecast": [
+        "controls.cases",
+        "controls.open_case",
+        "controls.require_staff"
+      ],
+      "finance.record_liquidity_execution": [
+        "core.liquidity_action_receipts"
+      ],
+      "finance.require_liquidity": [
+        "controls.require_staff"
+      ]
+    },
+    "ledger": {
+      "core.activate_periodic": [
+        "controls.change_proposals",
+        "documents.periodic_enrollment_consents",
+        "documents.periodic_offer_material_v1",
+        "documents.published_periodic_offer",
+        "documents.require_periodic_actor",
+        "documents.require_periodic_finance_person",
+        "finance.chart_versions"
+      ],
+      "core.capture_periodic_basis": [
+        "controls.case_queue_members",
+        "controls.person_links",
+        "controls.role_grants"
+      ],
+      "core.consumer_actor": [
+        "documents.require_periodic_actor"
+      ],
+      "core.consumer_approval": [
+        "identity.step_up_proofs"
+      ],
+      "core.consumer_authorization": [
+        "identity.step_up_proofs"
+      ],
+      "core.consumer_authorize": [
+        "controls.approval_challenges"
+      ],
+      "core.delegate_reference": [
+        "controls.utc_text"
+      ],
+      "core.delegation_json": [
+        "controls.utc_text"
+      ],
+      "core.execute_finance_correction": [
+        "controls.case_queue_members",
+        "controls.change_proposals",
+        "controls.role_grants"
+      ],
+      "core.execute_liquidity_action": [
+        "controls.role_grants",
+        "finance.digest",
+        "finance.liquidity_action_confirmations",
+        "finance.liquidity_action_decisions",
+        "finance.liquidity_actions",
+        "finance.liquidity_policies",
+        "finance.minor_text"
+      ],
+      "core.finalize_periodic_period": [
+        "documents.periodic_enrollment_withdrawals",
+        "documents.require_periodic_actor"
+      ],
+      "core.periodic_activation_receipt": [
+        "documents.periodic_enrollment_consents"
+      ],
+      "core.periodic_consent_source": [
+        "documents.periodic_enrollment",
+        "documents.periodic_enrollment_consents"
+      ],
+      "core.post_periodic_period": [
+        "documents.periodic_enrollment_withdrawals",
+        "documents.require_periodic_actor",
+        "finance.chart_versions"
+      ],
+      "core.publish_periodic_policy": [
+        "controls.case_queue_members",
+        "controls.change_proposals",
+        "controls.role_grants"
+      ],
+      "core.reverse_batch": [
+        "controls.change_proposals",
+        "documents.require_periodic_finance_person"
+      ],
+      "core.stop_periodic_activation": [
+        "documents.require_periodic_actor"
+      ]
+    },
+    "payments": {
+      "payments.decide_route_change": [
+        "controls.require_staff"
+      ],
+      "payments.propose_route_change": [
+        "controls.require_staff"
+      ],
+      "payments.provider_health": [
+        "core.nonexecution_reasons"
+      ],
+      "payments.route_audit": [
+        "controls.append_audit"
+      ],
+      "payments.route_fallback_allowed": [
+        "core.nonexecution_reasons"
+      ],
+      "payments.routing_view": [
+        "controls.require_staff"
+      ],
+      "payments.valid_route_policy": [
+        "core.nonexecution_reasons"
+      ]
+    }
+  }
+}

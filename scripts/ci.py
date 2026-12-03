@@ -28,6 +28,7 @@ STAGES = [
         ("plan-and-models", ["make", "check"]),
         ("migrations", ["python3", "scripts/migrations.py", "check"]),
         ("kubernetes-manifests", ["python3", "scripts/kubernetes.py", "check"]),
+        ("data-coupling", ["python3", "scripts/coupling.py", "--check"]),
         ("acceptance-manifest", ["python3", "scripts/acceptance.py"]),
         ("mobile-types", ["scripts/mobile.sh", "check"]),
     ]),
