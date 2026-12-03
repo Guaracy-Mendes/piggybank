@@ -11,6 +11,428 @@
     }
   ],
   "paths": {
+    "/api/v1/staff/data-quality": {
+      "get": {
+        "operationId": "dataQuality",
+        "summary": "Projection freshness, owned data-quality alerts and repairs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "workforceSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/data-quality/repairs": {
+      "post": {
+        "operationId": "repairProjection",
+        "summary": "Re-project one journal batch into the Data read model only",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "workforceSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectionRepairInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/data-quality/alerts/{id}/acknowledgement": {
+      "post": {
+        "operationId": "acknowledgeQualityAlert",
+        "summary": "Acknowledge a cleared alert and close its case",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "workforceSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationsNoteInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/notifications": {
+      "get": {
+        "operationId": "staffNotifications",
+        "summary": "Channel availability, notification counts and recent safe deliveries",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "workforceSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/notifications/channels": {
+      "post": {
+        "operationId": "setNotificationChannel",
+        "summary": "Mark a synthetic channel available or unavailable with a reason",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "workforceSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "customerNotifications",
+        "summary": "Own safe messages and purpose preferences",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "post": {
+        "operationId": "setNotificationPreference",
+        "summary": "Set an optional purpose preference; mandatory purposes cannot be disabled",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Native operations record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferenceInput"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/analytics": {
       "get": {
         "operationId": "analyticsView",

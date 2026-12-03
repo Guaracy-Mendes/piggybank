@@ -16,7 +16,7 @@ args=parser.parse_args()
 spec=json.loads(SPEC.read_text())
 paths=set()
 actual_methods={}
-for source in [ROOT/"crates/platform/src/health.rs",ROOT/"crates/identity/src/sessions.rs",ROOT/"apps/bank-api/src/main.rs",ROOT/"apps/bank-api/src/approvals.rs",ROOT/"apps/bank-api/src/operations.rs",ROOT/"apps/bank-api/src/providers.rs",ROOT/"apps/bank-api/src/cases.rs",ROOT/"apps/bank-api/src/journeys.rs",ROOT/"apps/bank-api/src/servicing.rs",ROOT/"apps/bank-api/src/administration.rs",ROOT/"apps/bank-api/src/payments.rs",ROOT/"apps/bank-api/src/finance.rs",ROOT/"apps/bank-api/src/periodic_offers.rs",ROOT/"apps/bank-api/src/consumer.rs",ROOT/"apps/bank-api/src/documents.rs",ROOT/"apps/bank-api/src/monitoring.rs",ROOT/"apps/bank-api/src/security.rs",ROOT/"apps/bank-api/src/metrics.rs",ROOT/"apps/bank-api/src/partners.rs",ROOT/"apps/bank-api/src/assisted.rs",ROOT/"apps/bank-api/src/atm.rs",ROOT/"apps/bank-api/src/batch.rs",ROOT/"apps/bank-api/src/analytics.rs",ROOT/"apps/bank-api/src/audiences.rs",ROOT/"apps/bank-api/src/routing.rs",ROOT/"apps/bank-api/src/liquidity.rs"]:
+for source in [ROOT/"crates/platform/src/health.rs",ROOT/"crates/identity/src/sessions.rs",ROOT/"apps/bank-api/src/main.rs",ROOT/"apps/bank-api/src/approvals.rs",ROOT/"apps/bank-api/src/operations.rs",ROOT/"apps/bank-api/src/providers.rs",ROOT/"apps/bank-api/src/cases.rs",ROOT/"apps/bank-api/src/journeys.rs",ROOT/"apps/bank-api/src/servicing.rs",ROOT/"apps/bank-api/src/administration.rs",ROOT/"apps/bank-api/src/payments.rs",ROOT/"apps/bank-api/src/finance.rs",ROOT/"apps/bank-api/src/periodic_offers.rs",ROOT/"apps/bank-api/src/consumer.rs",ROOT/"apps/bank-api/src/documents.rs",ROOT/"apps/bank-api/src/monitoring.rs",ROOT/"apps/bank-api/src/security.rs",ROOT/"apps/bank-api/src/metrics.rs",ROOT/"apps/bank-api/src/partners.rs",ROOT/"apps/bank-api/src/assisted.rs",ROOT/"apps/bank-api/src/atm.rs",ROOT/"apps/bank-api/src/batch.rs",ROOT/"apps/bank-api/src/analytics.rs",ROOT/"apps/bank-api/src/audiences.rs",ROOT/"apps/bank-api/src/routing.rs",ROOT/"apps/bank-api/src/liquidity.rs",ROOT/"apps/bank-api/src/delegations.rs",ROOT/"apps/bank-api/src/notifications.rs"]:
     content=source.read_text()
     paths.update(re.findall(r'\.route\(\s*"([^"\n]+)"',content))
     for match in re.finditer(r'\.route\(\s*"([^"\n]+)"\s*,',content):
@@ -39,7 +39,7 @@ SERVICE_OF_MODULE={"health":"controls","sessions":"controls","main":"controls","
     "metrics":"controls","partners":"controls","assisted":"controls","operations":"onboarding","journeys":"onboarding",
     "servicing":"onboarding","consumer":"ledger","periodic_offers":"ledger","documents":"documents","analytics":"data",
     "audiences":"data","payments":"payments","atm":"payments","batch":"payments","routing":"payments","finance":"finance",
-    "liquidity":"finance"}
+    "liquidity":"finance","delegations":"ledger","notifications":"data"}
 owner={}
 for source in [p for p in re.findall(r'ROOT/"([^"]+\.rs)"',Path(__file__).read_text())]:
     module=Path(source).stem
@@ -63,6 +63,25 @@ for name,content in outputs.items():
     if args.check:
         if not target.exists() or target.read_text()!=content:raise SystemExit(f"Per-service contract {name} is stale; run make contracts.")
     else:target.write_text(content)
+# Internal APIs (ADR 0003, P5 later steps): authored per owner in contracts/openapi/internal/ and implemented in
+# internal.rs. Every internal route is declared by its owner with the same methods, and none is public.
+INTERNAL=ROOT/"contracts/openapi/internal"
+internal_source=(ROOT/"apps/bank-api/src"/"internal.rs").read_text()  # not a public route module
+internal_routes={}
+for match in re.finditer(r'\.route\(\s*"([^"\n]+)"\s*,\s*(\w+)\(',internal_source):
+    internal_routes.setdefault(match[1],set()).add(match[2])
+declared_internal={}
+for file in sorted(INTERNAL.glob("*.openapi.json")):
+    owner_name=file.name.split(".")[0]
+    if owner_name not in _svc.DOMAIN:raise SystemExit(f"Internal contract {file.name} names no domain service")
+    for path,item in json.loads(file.read_text())["paths"].items():
+        if not path.startswith(f"/internal/v1/{owner_name}/"):raise SystemExit(f"{file.name}: {path} is outside /internal/v1/{owner_name}/")
+        declared_internal[path]=set(item)&{"get","post","put","patch","delete"}
+if internal_routes!=declared_internal:
+    differing=sorted(set(internal_routes)^set(declared_internal)) or sorted(p for p in internal_routes if internal_routes[p]!=declared_internal[p])
+    raise SystemExit(f"Internal router/contract mismatch: {differing}")
+if any(p.startswith("/internal/") for p in spec["paths"]):raise SystemExit("Internal paths must not appear in the public contract")
+subprocess.run([str(ROOT/"scripts/npm.sh"),"exec","--","node","scripts/validate_openapi.mjs",*[str(f) for f in sorted(INTERNAL.glob("*.openapi.json"))]],cwd=ROOT,check=True)
 # API first for events (ADR 0003): the envelope schema and the Rust EventEnvelope must describe the same fields.
 envelope=json.loads((ROOT/"contracts/events/envelope.schema.json").read_text())
 struct=re.search(r"pub struct EventEnvelope \{(.*?)\n\}",(ROOT/"crates/platform/src/domain.rs").read_text(),re.S)

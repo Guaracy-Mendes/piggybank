@@ -1309,6 +1309,258 @@
           }
         ]
       }
+    },
+    "/api/v1/delegations": {
+      "get": {
+        "operationId": "delegations",
+        "summary": "Delegations granted and received",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Partner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "grantDelegation",
+        "summary": "Grant VIEW, or PAY up to a per-payment limit",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "201": {
+            "description": "Delegation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerResult"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delegations/reference": {
+      "post": {
+        "operationId": "delegateReference",
+        "summary": "Short-lived reference to share with an account owner",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Partner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delegations/{id}/revocation": {
+      "post": {
+        "operationId": "revokeDelegation",
+        "summary": "Owner revokes or delegate renounces (prospective)",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current role, relationship, independent-person or state guard denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "description": "Invalid fields"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Current instruction, policy, proof, amount or request identity guard rejected the action"
+          },
+          "200": {
+            "description": "Partner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerResult"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

@@ -1,3 +1,4 @@
+use crate::remote::{Ledger, TermsPublisher};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -7,8 +8,8 @@ use axum::{
 use bank_controls::{
     administration::StaffAccess, entitlements::Entitlements, governance::ChangeKind,
 };
-use bank_core::{Core, products::ProductVersion};
-use bank_documents::{Terms, TermsDraft};
+use bank_core::products::ProductVersion;
+use bank_documents::TermsDraft;
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::PartyId;
 use chrono::{DateTime, Utc};
@@ -20,15 +21,15 @@ use uuid::Uuid;
 struct Services {
     identity: IdentityService,
     controls: Entitlements,
-    core: Core,
-    terms: Terms,
+    ledger: Ledger,
+    terms: TermsPublisher,
 }
 type App = Arc<Services>;
 pub fn router(
     identity: IdentityService,
     controls: Entitlements,
-    core: Core,
-    terms: Terms,
+    ledger: Ledger,
+    terms: TermsPublisher,
 ) -> Router {
     Router::new()
         .route("/api/v1/staff/me", get(access))
@@ -48,7 +49,7 @@ pub fn router(
         .with_state(Arc::new(Services {
             identity,
             controls,
-            core,
+            ledger,
             terms,
         }))
 }
@@ -67,7 +68,7 @@ async fn support_account(
         return Err(StatusCode::FORBIDDEN);
     }
     let balance = s
-        .core
+        .ledger
         .balance(bank_platform::domain::AccountId(case.resource_id))
         .await
         .map_err(error)?;
@@ -89,6 +90,9 @@ async fn support_account(
     ))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(db))
@@ -186,18 +190,15 @@ async fn publish(
         "PRODUCT" => {
             let draft: ProductVersion =
                 serde_json::from_value(details).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            s.core
-                .publish_product(&s.controls, &a.actor, id, &draft)
+            s.ledger
+                .publish_product(&a.actor, id, &draft)
                 .await
                 .map_err(error)?;
         }
         "TERMS" => {
             let draft: TermsDraft =
                 serde_json::from_value(details).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            s.terms
-                .publish(&s.core, &s.controls, &a.actor, id, &draft)
-                .await
-                .map_err(error)?;
+            s.terms.publish(&a.actor, id, &draft).await.map_err(error)?;
         }
         _ => return Err(StatusCode::BAD_REQUEST),
     }

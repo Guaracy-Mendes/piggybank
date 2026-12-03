@@ -21,3 +21,6 @@ spec:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: api-router
+    - podSelector:
+        matchLabels:
+          piggybank.io/role: domain

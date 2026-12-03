@@ -1,0 +1,310 @@
+//! Internal APIs (ADR 0003, P5 later steps): what an owning service offers decoupled services, under
+//! `/internal/v1/<owner>/...`. Contracts: `contracts/openapi/internal/<owner>.openapi.json`.
+//!
+//! These paths are not in the public contract, so the gateway and api-router never route them. Every handler requires
+//! a first-party service token; handlers that act for someone also require the actor the caller built
+//! (`IdentityService::internal_actor`). The owner applies the same authorization and invariants as its public routes.
+use crate::remote::{partner_beneficiaries, partner_payment};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use bank_controls::entitlements::{Action, Entitlements};
+use bank_core::{Core, inquiry::HistoryCursor, products::ProductVersion};
+use bank_documents::{Terms, TermsDraft};
+use bank_identity::IdentityService;
+use bank_platform::{
+    domain::{AccountId, Money, PartyId},
+    remote::classify,
+};
+use chrono::NaiveDate;
+use serde::Deserialize;
+use serde_json::Value;
+use std::sync::Arc;
+use uuid::Uuid;
+
+fn failure(error: anyhow::Error) -> Response {
+    StatusCode::from_u16(classify(&error))
+        .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+        .into_response()
+}
+
+fn reply<T: serde::Serialize>(result: anyhow::Result<T>) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => failure(error),
+    }
+}
+
+fn done(result: anyhow::Result<()>) -> Response {
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => failure(error),
+    }
+}
+
+// ===================== Ledger =====================
+
+type Ledger = Arc<(IdentityService, Core, Entitlements)>;
+
+pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/ledger/people/{person}/accounts",
+            get(accounts),
+        )
+        .route(
+            "/internal/v1/ledger/accounts/{id}/authority",
+            get(authority),
+        )
+        .route("/internal/v1/ledger/accounts/{id}/balance", get(balance))
+        .route("/internal/v1/ledger/accounts/{id}/history", get(history))
+        .route(
+            "/internal/v1/ledger/accounts/{id}/restriction",
+            post(restriction),
+        )
+        .route(
+            "/internal/v1/ledger/products/{proposal}/publication",
+            post(publish_product),
+        )
+        .with_state(Arc::new((identity, core, controls)))
+}
+
+async fn accounts(State(s): State<Ledger>, h: HeaderMap, Path(person): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.accounts_for(PartyId(person)).await)
+}
+
+#[derive(Deserialize)]
+struct AuthorityQuery {
+    action: String,
+}
+
+async fn authority(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AuthorityQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let Some(action) = Action::parse(&q.action) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(s.1.authority(AccountId(id), action).await)
+}
+
+async fn balance(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.balance(AccountId(id)).await)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct HistoryQuery {
+    from: NaiveDate,
+    to: NaiveDate,
+    limit: i64,
+    snapshot_id: Option<Uuid>,
+    after: Option<i32>,
+}
+
+async fn history(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(q): Query<HistoryQuery>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let cursor = q
+        .snapshot_id
+        .zip(q.after)
+        .map(|(snapshot_id, after)| HistoryCursor { snapshot_id, after });
+    reply(
+        s.1.history(&actor, &s.2, AccountId(id), (q.from, q.to), q.limit, cursor)
+            .await,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Restriction {
+    debit_blocked: bool,
+    credit_blocked: bool,
+}
+
+async fn restriction(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(b): Json<Restriction>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    done(
+        s.1.restrict(
+            &actor,
+            &s.2,
+            AccountId(id),
+            b.debit_blocked,
+            b.credit_blocked,
+        )
+        .await,
+    )
+}
+
+async fn publish_product(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(proposal): Path<Uuid>,
+    Json(product): Json<ProductVersion>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    done(s.1.publish_product(&s.2, &actor, proposal, &product).await)
+}
+
+// ===================== Payments =====================
+
+type Payments = Arc<(IdentityService, Arc<bank_payments::Payments>)>;
+
+pub fn payments(identity: IdentityService, payments: Arc<bank_payments::Payments>) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/payments/partner/beneficiaries",
+            get(beneficiaries),
+        )
+        .route("/internal/v1/payments/partner/quotes", post(quote))
+        .route("/internal/v1/payments/partner/payments", post(draft))
+        .route(
+            "/internal/v1/payments/partner/payments/{id}",
+            get(partner_detail),
+        )
+        .with_state(Arc::new((identity, payments)))
+}
+
+fn payment_failure(error: anyhow::Error) -> Response {
+    if error
+        .downcast_ref::<bank_payments::ResourceUnavailable>()
+        .is_some()
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    failure(error)
+}
+
+async fn beneficiaries(State(s): State<Payments>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    match s.1.beneficiaries(&actor).await {
+        Ok(list) => Json(partner_beneficiaries(&list)).into_response(),
+        Err(error) => payment_failure(error),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QuoteInput {
+    payer_account_id: AccountId,
+    beneficiary_id: Uuid,
+    amount: Money,
+    requested_date: NaiveDate,
+}
+
+async fn quote(State(s): State<Payments>, h: HeaderMap, Json(b): Json<QuoteInput>) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    match s
+        .1
+        .quote(
+            &actor,
+            b.payer_account_id,
+            b.beneficiary_id,
+            b.amount,
+            b.requested_date,
+        )
+        .await
+    {
+        Ok(q) => Json(q).into_response(),
+        Err(error) => payment_failure(error),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DraftInput {
+    request_key: Uuid,
+    quote_id: Uuid,
+}
+
+async fn draft(State(s): State<Payments>, h: HeaderMap, Json(b): Json<DraftInput>) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    match s.1.create_intent(&actor, b.request_key, b.quote_id).await {
+        Ok(status) => Json::<Value>(partner_payment(&status)).into_response(),
+        Err(error) => payment_failure(error),
+    }
+}
+
+async fn partner_detail(State(s): State<Payments>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    match s.1.partner_detail(&actor, id).await {
+        Ok(status) => Json::<Value>(partner_payment(&status)).into_response(),
+        Err(error) => payment_failure(error),
+    }
+}
+
+// ===================== Documents =====================
+
+type Documents = Arc<(IdentityService, Terms, Core, Entitlements)>;
+
+pub fn documents(
+    identity: IdentityService,
+    terms: Terms,
+    core: Core,
+    controls: Entitlements,
+) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/documents/terms/{proposal}/publication",
+            post(publish_terms),
+        )
+        .with_state(Arc::new((identity, terms, core, controls)))
+}
+
+async fn publish_terms(
+    State(s): State<Documents>,
+    h: HeaderMap,
+    Path(proposal): Path<Uuid>,
+    Json(draft): Json<TermsDraft>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    done(s.1.publish(&s.2, &s.3, &actor, proposal, &draft).await)
+}

@@ -7,6 +7,7 @@ pub mod domain;
 pub mod events;
 pub mod health;
 pub mod operations;
+pub mod remote;
 pub mod service;
 pub mod states;
 #[cfg(feature = "test-support")]

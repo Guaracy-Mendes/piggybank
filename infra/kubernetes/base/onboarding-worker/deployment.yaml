@@ -157,6 +157,20 @@ spec:
           value: 0.0.0.0:4210
         - name: BANK_RATE_SCOPE
           value: bank-api
+        - name: BANK_SERVICE_CONTROLS_URL
+          value: http://controls-service:4200
+        - name: BANK_SERVICE_ONBOARDING_URL
+          value: http://onboarding-service:4200
+        - name: BANK_SERVICE_LEDGER_URL
+          value: http://ledger-service:4200
+        - name: BANK_SERVICE_DOCUMENTS_URL
+          value: http://documents-service:4200
+        - name: BANK_SERVICE_DATA_URL
+          value: http://data-service:4200
+        - name: BANK_SERVICE_PAYMENTS_URL
+          value: http://payments-service:4200
+        - name: BANK_SERVICE_FINANCE_URL
+          value: http://finance-service:4200
         ports:
         - name: http
           containerPort: 4210

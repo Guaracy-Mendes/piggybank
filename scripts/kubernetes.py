@@ -31,6 +31,9 @@ from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import services  # noqa: E402  (the Rust service catalogue, as the local launchers read it)
+
 ROOT = Path(__file__).resolve().parents[1]
 K8S = ROOT / "infra/kubernetes"
 BASE = K8S / "base"
@@ -40,7 +43,7 @@ CONTEXT = f"kind-{CLUSTER}"
 VERSIONS = json.loads((ROOT / "infra/versions.json").read_text())
 PLATFORM_TENANT = "5f0c2a9e-3b1d-4c7a-9e21-7d4b8a6c1f00"
 ISSUER = "http://127.0.0.1:18280"
-DOMAIN = ["controls", "onboarding", "ledger", "documents", "data", "payments", "finance"]
+DOMAIN = services.DOMAIN
 MODULES = ["platform", "identity", "core", "controls", "journeys", "payments", "finance", "documents", "data", "simulator"]
 POD_CIDR = "10.244.0.0/16"  # kind's default pod subnet: the gateway, BFF and router pods are the trusted proxies
 
@@ -108,6 +111,15 @@ def setting(name: str, key: str | None = None) -> dict:
 
 DATABASE_ENV = [secret_env("DATABASE_URL", "database-urls", "platform")] + [
     secret_env(f"BANK_{m.upper()}_DATABASE_URL", "database-urls", m) for m in MODULES]
+
+
+def database_env(service_name: str) -> list[dict]:
+    """A decoupled domain service holds only its own modules' roles plus the platform runtime (P5, ADR 0003)."""
+    allowed = services.database_modules(service_name)
+    if allowed is None:
+        return DATABASE_ENV
+    return [secret_env("DATABASE_URL", "database-urls", "platform")] + [
+        secret_env(f"BANK_{m.upper()}_DATABASE_URL", "database-urls", m) for m in MODULES if m in allowed]
 BROKER_ENV = [secret_env("RABBITMQ_URL", "rabbitmq", "url")]
 # The shared, non-secret settings. Application containers take all of them (envFrom); platform containers reference
 # the keys they need. The cloud overlay merges its public addresses over these loopback defaults.
@@ -470,12 +482,14 @@ def domain(service_name: str) -> dict:
     files: dict = {}
     for kind, binary, port, health in [("service", "bank-api", 4200, "/health"), ("worker", "bank-worker", 4210, "/health")]:
         name = f"{service_name}-{kind}"
-        env = DATABASE_ENV + BROKER_ENV + [secret_env("BANK_NOTIFICATION_TOKEN", "notification", "internal-token")]
+        env = database_env(service_name) + BROKER_ENV + [
+            secret_env("BANK_NOTIFICATION_TOKEN", "notification", "internal-token")]
         env += [secret_env(k, "provider-keys", k.lower().replace("bank_", "").replace("_", "-")) for k in
                 ["BANK_SIMULATOR_KEY", "BANK_RAIL_SIGNING_KEY", "BANK_RAIL_B_SIGNING_KEY", "BANK_FINANCE_SIGNING_KEY",
                  "BANK_LIQUIDITY_SIGNING_KEY", "BANK_JOURNEY_PARTNER_KEY", "BANK_ATM_NETWORK_KEY",
                  "BANK_BATCH_NETWORK_KEY"]]
-        env += plain(dict(BANK_SERVICE=service_name, BANK_BIND=f"0.0.0.0:{port}", BANK_RATE_SCOPE="bank-api"))
+        env += plain(dict(BANK_SERVICE=service_name, BANK_BIND=f"0.0.0.0:{port}", BANK_RATE_SCOPE="bank-api", **{
+            f"BANK_SERVICE_{s.upper()}_URL": f"http://{s}-service:4200" for s in DOMAIN}))
         main = {"name": kind, "image": RUNTIME, "imagePullPolicy": "IfNotPresent", "command": [binary],
                 "envFrom": APP_ENV_FROM, "env": env,
                 "ports": [{"name": "http", "containerPort": port}],
@@ -489,7 +503,9 @@ def domain(service_name: str) -> dict:
         template["metadata"]["labels"]["piggybank.io/role"] = "domain"
         part = component(name, "app", deployment(name, "app", template),
                          service(name, "app", [("http", port, "http")]) if kind == "service" else None,
-                         allow(name, "app", [port], by_name("api-router")) if kind == "service" else deny(name, "app"),
+                         # api-router forwards public paths; other domain pods call the internal API (P5).
+                         allow(name, "app", [port], by_name("api-router") + [{"piggybank.io/role": "domain"}])
+                         if kind == "service" else deny(name, "app"),
                          autoscale=kind == "service")
         files.update(part)
     return files

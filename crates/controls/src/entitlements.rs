@@ -4,12 +4,15 @@ use bank_platform::domain::{
     ActorContext, Clock, PartyId, PaymentDetails, SystemClock, TrustContext, fingerprint,
 };
 use chrono::{DateTime, Duration, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Built by the owning domain from current authoritative records, never deserialized from requests.
+/// Built by the owning domain from current authoritative records, never deserialized from requests. P5: a decoupled
+/// service receives it from the owner's internal API, authenticated as a first-party service, never from a client.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourceAuthority {
     pub resource_id: Uuid,
     pub owners: Vec<PartyId>,
@@ -20,7 +23,8 @@ pub struct ResourceAuthority {
 }
 /// Bounded delegated authority. A delegate may read; with `can_pay` may also start payments, each no larger than
 /// `payment_limit_minor` (enforced by Payments against the exact amount). Delegates never service the account.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Delegate {
     pub person: PartyId,
     pub can_pay: bool,
@@ -60,7 +64,33 @@ pub enum Action {
     ApproveRecords,
 }
 impl Action {
-    fn code(self) -> &'static str {
+    /// Every action, for parsing the code an internal caller sends.
+    const ALL: [Action; 20] = [
+        Self::ReadAccount,
+        Self::CreatePayment,
+        Self::InquirePayment,
+        Self::ServiceAccount,
+        Self::ReviewCase,
+        Self::ApproveCase,
+        Self::ManageRoles,
+        Self::ApproveRoles,
+        Self::WorkflowWork,
+        Self::ReplayEvents,
+        Self::ProposeProduct,
+        Self::ApproveProduct,
+        Self::ProposeCorrection,
+        Self::ApproveCorrection,
+        Self::ProposeMaster,
+        Self::ApproveMaster,
+        Self::ManageRails,
+        Self::ApproveRails,
+        Self::ManageRecords,
+        Self::ApproveRecords,
+    ];
+    pub fn parse(code: &str) -> Option<Action> {
+        Self::ALL.into_iter().find(|a| a.code() == code)
+    }
+    pub fn code(self) -> &'static str {
         match self {
             Self::ReadAccount => "account.read",
             Self::CreatePayment => "payment.create",

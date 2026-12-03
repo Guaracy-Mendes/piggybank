@@ -121,6 +121,21 @@ impl Service {
         }
     }
 
+    /// Services whose data is decoupled (P5 later steps): their processes may connect only to their own modules and the
+    /// shared platform runtime (the job queue, operation status and ingress quotas). Everything else they need comes
+    /// from the owning service's internal API (`bank_identity::internal`). Grows one service per extraction.
+    pub const DECOUPLED: [Service; 1] = [Service::Controls];
+
+    pub fn decoupled(self) -> bool {
+        Service::DECOUPLED.contains(&self)
+    }
+
+    /// Whether this deployable may open a pool for `module`. The co-located `all` process and services not yet
+    /// decoupled may open any.
+    pub fn may_use(self, module: Module) -> bool {
+        !self.decoupled() || module == Module::Platform || self.modules().contains(&module)
+    }
+
     /// Durable job kinds this service's worker claims (`None` = every kind).
     pub fn job_kinds(self) -> Option<Vec<String>> {
         let kinds: &[&str] = match self {
@@ -154,6 +169,23 @@ mod tests {
         }
         let all: HashSet<_> = Service::All.modules().iter().map(|m| m.name()).collect();
         assert_eq!(seen, all);
+    }
+
+    #[test]
+    fn decoupled_services_use_only_their_own_modules_and_the_platform_runtime() {
+        assert!(Service::All.may_use(Module::Core));
+        assert!(Service::Controls.may_use(Module::Controls));
+        assert!(Service::Controls.may_use(Module::Identity));
+        assert!(Service::Controls.may_use(Module::Platform));
+        for foreign in [
+            Module::Core,
+            Module::Journeys,
+            Module::Payments,
+            Module::Finance,
+            Module::Data,
+        ] {
+            assert!(!Service::Controls.may_use(foreign), "{}", foreign.name());
+        }
     }
 
     #[test]

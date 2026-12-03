@@ -1,0 +1,328 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Piggybank payments internal API",
+    "version": "1.0.0",
+    "description": "What payments offers decoupled services: the consented-partner view of recipients and partner-drafted payments. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it. See ADR 0003, P5 later steps."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1"
+    }
+  ],
+  "paths": {
+    "/internal/v1/payments/partner/beneficiaries": {
+      "get": {
+        "operationId": "internalPartnerBeneficiaries",
+        "summary": "Verified recipients a consented partner may see (labels only)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-bank-actor",
+            "in": "header",
+            "required": true,
+            "description": "The actor the calling service built from verified identity: base64url (no padding) of the ActorContext JSON. Trusted only with a valid service token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "beneficiaries"
+                  ],
+                  "properties": {
+                    "beneficiaries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Actor header missing or malformed, or invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/payments/partner/quotes": {
+      "post": {
+        "operationId": "internalPartnerQuote",
+        "summary": "Quote a payment for a consented partner",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-bank-actor",
+            "in": "header",
+            "required": true,
+            "description": "The actor the calling service built from verified identity: base64url (no padding) of the ActorContext JSON. Trusted only with a valid service token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Actor header missing or malformed, or invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payerAccountId",
+                  "beneficiaryId",
+                  "amount",
+                  "requestedDate"
+                ],
+                "properties": {
+                  "payerAccountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "beneficiaryId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "object",
+                    "description": "Money"
+                  },
+                  "requestedDate": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/payments/partner/payments": {
+      "post": {
+        "operationId": "internalPartnerDraft",
+        "summary": "Draft a payment from a quote; idempotent by requestKey",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-bank-actor",
+            "in": "header",
+            "required": true,
+            "description": "The actor the calling service built from verified identity: base64url (no padding) of the ActorContext JSON. Trusted only with a valid service token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Actor header missing or malformed, or invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "requestKey",
+                  "quoteId"
+                ],
+                "properties": {
+                  "requestKey": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quoteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/payments/partner/payments/{id}": {
+      "get": {
+        "operationId": "internalPartnerPayment",
+        "summary": "A payment the partner drafted (partner view)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-bank-actor",
+            "in": "header",
+            "required": true,
+            "description": "The actor the calling service built from verified identity: base64url (no padding) of the ActorContext JSON. Trusted only with a valid service token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Actor header missing or malformed, or invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Workforce-realm client-credentials token of the first-party service client."
+      }
+    }
+  }
+}

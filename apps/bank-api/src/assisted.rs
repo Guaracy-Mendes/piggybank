@@ -1,5 +1,6 @@
 //! WP-34 assisted channels. Staff act for a customer only inside a session the customer authorized in a bank channel;
 //! every account decision re-checks the session, the channel's confirmed operations and the common restrictions.
+use crate::remote::Ledger;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -10,7 +11,6 @@ use bank_controls::{
     assisted::Assisted,
     entitlements::{Action, Entitlements},
 };
-use bank_core::Core;
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::{AccountId, ActorContext, PartyId};
 use serde::Deserialize;
@@ -21,7 +21,7 @@ use uuid::Uuid;
 struct AppState {
     identity: IdentityService,
     assisted: Assisted,
-    core: Core,
+    ledger: Ledger,
     controls: Entitlements,
 }
 type App = Arc<AppState>;
@@ -29,7 +29,7 @@ type App = Arc<AppState>;
 pub fn router(
     identity: IdentityService,
     assisted: Assisted,
-    core: Core,
+    ledger: Ledger,
     controls: Entitlements,
 ) -> Router {
     Router::new()
@@ -43,11 +43,14 @@ pub fn router(
         .with_state(Arc::new(AppState {
             identity,
             assisted,
-            core,
+            ledger,
             controls,
         }))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(d)) => match d.code().as_deref() {
@@ -144,9 +147,9 @@ async fn accounts(
 ) -> Result<Json<Value>, StatusCode> {
     let (actor, customer) = session_actor(&a, &h, id, false).await?;
     let mut list = vec![];
-    for account in a.core.accounts_for(customer).await.map_err(error)? {
+    for account in a.ledger.accounts_for(customer).await.map_err(error)? {
         let authority = a
-            .core
+            .ledger
             .authority(account.id, Action::ReadAccount)
             .await
             .map_err(error)?;
@@ -159,7 +162,7 @@ async fn accounts(
             // An inactive or expired session reads nothing (the denial is recorded against the session).
             return Err(StatusCode::FORBIDDEN);
         }
-        let balance = a.core.balance(account.id).await.map_err(error)?;
+        let balance = a.ledger.balance(account.id).await.map_err(error)?;
         list.push(json!({"account": account, "balance": balance}));
     }
     Ok(Json(json!({"accounts": list})))
@@ -178,17 +181,16 @@ async fn freeze(
 ) -> Result<StatusCode, StatusCode> {
     let (actor, customer) = session_actor(&a, &h, id, true).await?;
     let account = a
-        .core
+        .ledger
         .accounts_for(customer)
         .await
         .map_err(error)?
         .into_iter()
         .find(|x| x.id.0 == b.account_id)
         .ok_or(StatusCode::NOT_FOUND)?;
-    a.core
+    a.ledger
         .restrict(
             &actor,
-            &a.controls,
             AccountId(b.account_id),
             true,
             account.credit_blocked,

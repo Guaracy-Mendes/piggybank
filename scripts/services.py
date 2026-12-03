@@ -18,6 +18,26 @@ def worker_port(service: str, offset: int = 0) -> int:
     return 4211 + DOMAIN.index(service) + offset
 
 
+def _catalogue() -> tuple[list[str], dict[str, list[str]]]:
+    """The decoupled services and each domain service's modules, read from the Rust catalogue so they cannot drift."""
+    import re
+    source = (ROOT / "crates/platform/src/service.rs").read_text()
+    decoupled = [n.lower() for n in re.findall(r"Service::(\w+)", re.search(r"pub const DECOUPLED: [^=]+= \[(.*?)\];", source, re.S)[1])]
+    body = re.search(r"pub fn modules\(self\) -> Vec<Module> \{(.*?)\n    \}\n", source, re.S)[1]
+    owned = {name.lower(): [m.lower() for m in re.findall(r"Module::(\w+)", modules)]
+             for name, modules in re.findall(r"Service::(\w+) => vec!\[(.*?)\]", body, re.S)}
+    return decoupled, owned
+
+
+DECOUPLED, OWNED = _catalogue()
+
+
+def database_modules(service: str) -> list[str] | None:
+    """The modules whose roles a domain service may hold (P5): its own plus the shared platform runtime once it is
+    decoupled; None (all) before that."""
+    return ["platform", *OWNED[service]] if service in DECOUPLED else None
+
+
 def ports(offset: int = 0) -> list[int]:
     return [api_port(s, offset) for s in DOMAIN] + [worker_port(s, offset) for s in DOMAIN]
 
@@ -33,8 +53,14 @@ def processes(router_port: int, base_env: dict, offset: int = 0) -> list[tuple[s
     base_env = dict(base_env, BANK_DB_POOL_MAX=base_env.get("BANK_SERVICE_DB_POOL_MAX", "3"))
     result = [("api-router", [binary("api-router")], dict(base_env, BANK_BIND=f"127.0.0.1:{router_port}", **urls))]
     for service in DOMAIN:
+        # Domain services reach each other's internal APIs (P5); a decoupled one gets only its own database URLs.
+        env = dict(base_env, **urls)
+        allowed = database_modules(service)
+        if allowed is not None:
+            env = {k: v for k, v in env.items()
+                   if not (k.startswith("BANK_") and k.endswith("_DATABASE_URL") and k[5:-13].lower() not in allowed)}
         result.append((f"{service}-service", [binary("bank-api")],
-                       dict(base_env, BANK_SERVICE=service, BANK_BIND=f"127.0.0.1:{api_port(service, offset)}")))
+                       dict(env, BANK_SERVICE=service, BANK_BIND=f"127.0.0.1:{api_port(service, offset)}")))
         result.append((f"{service}-worker", [binary("bank-worker")],
-                       dict(base_env, BANK_SERVICE=service, BANK_BIND=f"127.0.0.1:{worker_port(service, offset)}")))
+                       dict(env, BANK_SERVICE=service, BANK_BIND=f"127.0.0.1:{worker_port(service, offset)}")))
     return result

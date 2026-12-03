@@ -129,10 +129,10 @@ async fn project_core(
 }
 async fn work(
     operations: Operations,
-    payments: std::sync::Arc<bank_payments::Payments>,
-    finance: std::sync::Arc<bank_finance::Finance>,
+    payments: Option<std::sync::Arc<bank_payments::Payments>>,
+    finance: Option<std::sync::Arc<bank_finance::Finance>>,
     broker: Broker,
-    journeys: std::sync::Arc<bank_journeys::LocalJourneys>,
+    journeys: Option<std::sync::Arc<bank_journeys::LocalJourneys>>,
     kinds: Option<Vec<String>>,
     mut stop: watch::Receiver<bool>,
 ) {
@@ -143,8 +143,18 @@ async fn work(
         }
         match operations.claim_kinds(owner, 30, kinds.as_deref()).await {
             Ok(Some(lease)) => {
-                // Handlers must be registered explicitly. A diagnostic probe has no financial effects.
-                let result = if lease.kind == "platform.probe" {
+                // Handlers must be registered explicitly. A diagnostic probe has no financial effects. A job is
+                // claimed only by the service that has its handler (`Service::job_kinds`); one that reaches a
+                // worker without it waits for the right one.
+                let served = match lease.kind.as_str() {
+                    "finance.periodic" | "finance.export" => finance.is_some(),
+                    "credit.allocate" | "payment.recover" | "payment.execute" => payments.is_some(),
+                    "profile.contact" | "journey.onboard" => journeys.is_some(),
+                    _ => true,
+                };
+                let result = if !served {
+                    operations.retry(&lease, "JOB_NOT_SERVED_HERE", 30).await
+                } else if lease.kind == "platform.probe" {
                     match broker.connected() {
                         true => {
                             operations
@@ -157,6 +167,7 @@ async fn work(
                         false => operations.retry(&lease, "DEPENDENCY_PENDING", 2).await,
                     }
                 } else if lease.kind == "finance.periodic" {
+                    let finance = finance.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("runId")
@@ -185,6 +196,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_PERIODIC_JOB", 30).await
                     }
                 } else if lease.kind == "finance.export" {
+                    let finance = finance.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("exportId")
@@ -223,6 +235,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_FINANCE_JOB", 30).await
                     }
                 } else if lease.kind == "credit.allocate" {
+                    let payments = payments.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("movementId")
@@ -258,6 +271,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_CREDIT_JOB", 30).await
                     }
                 } else if lease.kind == "payment.recover" {
+                    let payments = payments.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("requestId")
@@ -294,6 +308,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_RECOVERY_JOB", 30).await
                     }
                 } else if lease.kind == "payment.execute" {
+                    let payments = payments.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("paymentId")
@@ -335,6 +350,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_PAYMENT_JOB", 30).await
                     }
                 } else if lease.kind == "profile.contact" {
+                    let journeys = journeys.as_ref().expect("served above");
                     let id = lease
                         .payload
                         .get("changeId")
@@ -376,6 +392,7 @@ async fn work(
                         operations.retry(&lease, "INVALID_CONTACT_JOB", 30).await
                     }
                 } else if lease.kind == "journey.onboard" {
+                    let journeys = journeys.as_ref().expect("served above");
                     let application = lease
                         .payload
                         .get("applicationId")
@@ -694,7 +711,9 @@ async fn main() -> anyhow::Result<()> {
     // Every worker declares the whole consumer topology before relaying, so an event published by one service's
     // worker always has its queue even if the consuming service's worker has not started yet.
     broker.declare(&subscriptions()).await?;
-    let modules = [
+    // A decoupled service connects only the modules it may use (P5, ADR 0003); the rest it never touches.
+    let mut stores = Vec::new();
+    for module in [
         Module::Platform,
         Module::Identity,
         Module::Core,
@@ -705,53 +724,84 @@ async fn main() -> anyhow::Result<()> {
         Module::Documents,
         Module::Data,
         Module::Simulator,
-    ];
-    let mut stores = Vec::new();
-    for module in modules {
-        stores.push(EventStore::new(module.connect().await?, module));
+    ] {
+        if service.may_use(module) {
+            stores.push(EventStore::new(module.connect().await?, module));
+        }
     }
-    let platform = stores[0].pool.clone();
-    let data = stores[8].clone();
-    let records = bank_documents::statements::Records::new(stores[7].pool.clone());
-    let monitoring = bank_controls::monitoring::Monitoring::new(stores[3].pool.clone());
-    let alerts = bank_data::alerts::Alerts::new(stores[8].pool.clone());
-    let warehouse = bank_data::analytics::Warehouse::new(stores[8].pool.clone());
-    let checks = bank_controls::checks::Checks::new(stores[3].pool.clone())?;
-    let journeys = bank_journeys::local().await?;
-    let payments = bank_payments::local().await?;
-    let finance = bank_finance::local().await?;
-    let core_data = std::sync::Arc::new(bank_data::Data::new(
-        stores[8].pool.clone(),
-        std::sync::Arc::new(journeys.core.clone()),
-    ));
+    let store = |module: Module| stores.iter().find(|s| s.module == module).cloned();
+    let platform = store(Module::Platform)
+        .expect("every service uses the platform runtime")
+        .pool;
+    let jobs = |kinds: &[&str]| {
+        service
+            .job_kinds()
+            .is_none_or(|own| kinds.iter().any(|k| own.iter().any(|o| o == k)))
+    };
+    let journeys =
+        match service.runs(Service::Onboarding) || jobs(&["journey.onboard", "profile.contact"]) {
+            true => Some(bank_journeys::local().await?),
+            false => None,
+        };
+    let payments = match service.runs(Service::Payments) {
+        true => Some(bank_payments::local().await?),
+        false => None,
+    };
+    let finance = match service.runs(Service::Finance) {
+        true => Some(bank_finance::local().await?),
+        false => None,
+    };
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let (stop, receiver) = watch::channel(false);
     let mut tasks = JoinSet::new();
-    if service.runs(Service::Onboarding) {
+    if let (true, Some(journeys)) = (service.runs(Service::Onboarding), &journeys) {
         tasks.spawn(onboarding_work(journeys.clone(), receiver.clone()));
     }
-    if service.runs(Service::Payments) {
+    if let Some(payments) = &payments {
         tasks.spawn(payment_work(payments.clone(), receiver.clone()));
     }
-    if service.runs(Service::Finance) {
+    if let Some(finance) = &finance {
         tasks.spawn(finance_work(finance.clone(), receiver.clone()));
     }
     if service.runs(Service::Ledger) {
         tasks.spawn(ledger_work(receiver.clone()));
     }
     if service.runs(Service::Controls) {
-        tasks.spawn(control_work(checks, receiver.clone()));
+        let controls = Module::Controls.connect().await?;
+        tasks.spawn(control_work(
+            bank_controls::checks::Checks::new(controls.clone())?,
+            receiver.clone(),
+        ));
         tasks.spawn(partner_callback_work(
             bank_identity::consents::Partners::new(Module::Identity.connect().await?),
             receiver.clone(),
         ));
-        tasks.spawn(monitoring_work(monitoring, receiver.clone()));
+        tasks.spawn(monitoring_work(
+            bank_controls::monitoring::Monitoring::new(controls),
+            receiver.clone(),
+        ));
     }
     if service.runs(Service::Documents) {
-        tasks.spawn(statement_work(records, receiver.clone()));
+        tasks.spawn(statement_work(
+            bank_documents::statements::Records::new(Module::Documents.connect().await?),
+            receiver.clone(),
+        ));
     }
-    if service.runs(Service::Data) {
-        tasks.spawn(operations_work(alerts, warehouse, receiver.clone()));
+    let projections = service.runs(Service::Data);
+    let mut core_data = None;
+    let mut data = None;
+    if projections {
+        let pool = Module::Data.connect().await?;
+        tasks.spawn(operations_work(
+            bank_data::alerts::Alerts::new(pool.clone()),
+            bank_data::analytics::Warehouse::new(pool.clone()),
+            receiver.clone(),
+        ));
+        core_data = Some(std::sync::Arc::new(bank_data::Data::new(
+            pool,
+            std::sync::Arc::new(bank_core::Core::new(Module::Core.connect().await?)),
+        )));
+        data = store(Module::Data);
     }
     // Each worker relays only the outboxes of the modules its service owns.
     let owned: Vec<&str> = service.modules().iter().map(|m| m.name()).collect();
@@ -765,7 +815,7 @@ async fn main() -> anyhow::Result<()> {
     if kinds.as_ref().is_none_or(|k| !k.is_empty()) {
         tasks.spawn(work(
             Operations::new(platform),
-            payments.clone(),
+            payments,
             finance,
             broker.clone(),
             journeys,
@@ -773,13 +823,12 @@ async fn main() -> anyhow::Result<()> {
             receiver.clone(),
         ));
     }
-    let projections = service.runs(Service::Data);
     let core_broker = broker.clone();
     let core_stop = receiver.clone();
     tasks.spawn(async move {
-        if !projections {
+        let Some(core_data) = core_data else {
             return;
-        }
+        };
         loop {
             if project_core(core_data.clone(), core_broker.clone(), core_stop.clone())
                 .await
@@ -796,9 +845,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
     tasks.spawn(async move {
-        if !projections {
+        let Some(data) = data else {
             return;
-        }
+        };
         loop {
             if project(data.clone(), broker.clone(), receiver.clone())
                 .await

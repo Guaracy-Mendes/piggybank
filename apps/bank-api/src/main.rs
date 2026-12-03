@@ -1,4 +1,7 @@
-use bank_platform::{config::Config, health, init_tracing, service::Service, shutdown_signal};
+use bank_controls::entitlements::Entitlements;
+use bank_platform::{
+    config::Config, database::Module, health, init_tracing, service::Service, shutdown_signal,
+};
 mod administration;
 mod analytics;
 mod approvals;
@@ -9,19 +12,23 @@ mod batch;
 mod cases;
 mod consumer;
 mod consumer_pdf;
+mod delegations;
 mod documents;
 mod finance;
 mod ingress;
+mod internal;
 mod journeys;
 mod liquidity;
 mod metrics;
 mod monitoring;
 mod notices;
+mod notifications;
 mod operations;
 mod partners;
 mod payments;
 mod periodic_offers;
 mod providers;
+mod remote;
 mod routing;
 mod security;
 mod servicing;
@@ -35,68 +42,65 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address = %config.bind, service = service.deployable(), "starting synthetic local runtime");
     let identity = bank_identity::IdentityService::new().await?;
-    let controls = bank_controls::entitlements::Entitlements::new(
-        bank_platform::database::Module::Controls.connect().await?,
-    );
+    // Authorization decisions still read the controls catalogue in-process; a controls authorization API comes with
+    // the extraction of the first service that does not own it (ADR 0003, P5 later steps).
+    let controls = Entitlements::new(Module::Controls.connect().await?);
     let gateway = ingress::Ingress::new().await?;
-    let operations = bank_platform::operations::Operations::new(
-        bank_platform::database::Module::Platform.connect().await?,
-    );
-    let checks = bank_controls::checks::Checks::new(
-        bank_platform::database::Module::Controls.connect().await?,
-    )?;
-    let journeys = bank_journeys::local().await?;
-    let payments = bank_payments::local().await?;
-    let finance = bank_finance::local().await?;
     // P5 (ADR 0003): BANK_SERVICE selects one domain service's routes (default `all`, the co-located deployment).
+    // Dependencies are built only for the routes this process serves, and a decoupled service holds only its own
+    // modules' roles: what it needs from another owner comes through that owner's internal API (`remote.rs`).
     // Every service also serves health, metrics and the public contract.
+    let journeys = tokio::sync::OnceCell::new();
+    let journeys = || async {
+        journeys
+            .get_or_try_init(bank_journeys::local)
+            .await
+            .cloned()
+    };
+    let payments = tokio::sync::OnceCell::new();
+    let payments = || async {
+        payments
+            .get_or_try_init(bank_payments::local)
+            .await
+            .cloned()
+    };
+    let core = async || anyhow::Ok(bank_core::Core::new(Module::Core.connect().await?));
     let mut app = health::router(config, service.deployable()).merge(metrics::router(
-        bank_controls::monitoring::Monitoring::new(
-            bank_platform::database::Module::Controls.connect().await?,
-        ),
+        bank_controls::monitoring::Monitoring::new(Module::Controls.connect().await?),
     ));
     if service.runs(Service::Controls) {
+        let checks = bank_controls::checks::Checks::new(Module::Controls.connect().await?)?;
+        let ledger = remote::Ledger::new(service, &controls).await?;
         app = app
             .merge(bank_identity::router(identity.clone()))
             .merge(monitoring::router(
                 identity.clone(),
-                bank_controls::monitoring::Monitoring::new(
-                    bank_platform::database::Module::Controls.connect().await?,
-                ),
-                bank_data::alerts::Alerts::new(
-                    bank_platform::database::Module::Data.connect().await?,
-                ),
+                bank_controls::monitoring::Monitoring::new(Module::Controls.connect().await?),
                 controls.clone(),
             ))
             .merge(security::router(
                 identity.clone(),
-                bank_controls::security::Security::new(
-                    bank_platform::database::Module::Controls.connect().await?,
-                ),
+                bank_controls::security::Security::new(Module::Controls.connect().await?),
                 controls.clone(),
             ))
             .merge(assisted::router(
                 identity.clone(),
-                bank_controls::assisted::Assisted::new(
-                    bank_platform::database::Module::Controls.connect().await?,
-                ),
-                journeys.core.clone(),
+                bank_controls::assisted::Assisted::new(Module::Controls.connect().await?),
+                ledger.clone(),
                 controls.clone(),
             ))
             .merge(partners::router(
                 identity.clone(),
-                bank_identity::consents::Partners::new(
-                    bank_platform::database::Module::Identity.connect().await?,
-                ),
-                journeys.core.clone(),
+                bank_identity::consents::Partners::new(Module::Identity.connect().await?),
+                ledger.clone(),
                 controls.clone(),
-                payments.clone(),
+                remote::PaymentsView::new(service, payments).await?,
             ))
             .merge(administration::router(
                 identity.clone(),
                 controls.clone(),
-                journeys.core.clone(),
-                journeys.terms.clone(),
+                ledger,
+                remote::TermsPublisher::new(service, &controls).await?,
             ))
             .merge(approvals::router(identity.clone(), controls.clone()))
             .merge(cases::router(
@@ -106,65 +110,83 @@ async fn main() -> anyhow::Result<()> {
             .merge(providers::router(checks));
     }
     if service.runs(Service::Onboarding) {
+        let journeys = journeys().await?;
         app = app
             .merge(journeys::router(identity.clone(), journeys.clone()))
-            .merge(servicing::router(identity.clone(), journeys.clone()))
-            .merge(operations::router(identity.clone(), operations));
+            .merge(servicing::router(identity.clone(), journeys))
+            .merge(operations::router(
+                identity.clone(),
+                bank_platform::operations::Operations::new(Module::Platform.connect().await?),
+            ));
     }
     if service.runs(Service::Ledger) {
+        let core = core().await?;
         app = app
             .merge(consumer::router(
                 identity.clone(),
-                journeys.core.clone(),
+                core.clone(),
                 controls.clone(),
             ))
             .merge(periodic_offers::router(
                 identity.clone(),
-                journeys.core.clone(),
-                journeys.terms.clone(),
+                core.clone(),
+                bank_documents::Terms::new(Module::Documents.connect().await?),
                 controls.clone(),
-            ));
+            ))
+            .merge(delegations::router(
+                identity.clone(),
+                core.clone(),
+                controls.clone(),
+            ))
+            .merge(internal::ledger(identity.clone(), core, controls.clone()));
     }
     if service.runs(Service::Documents) {
-        app = app.merge(documents::router(
-            identity.clone(),
-            bank_documents::statements::Records::new(
-                bank_platform::database::Module::Documents.connect().await?,
-            ),
-            controls.clone(),
-        ));
+        app = app
+            .merge(documents::router(
+                identity.clone(),
+                bank_documents::statements::Records::new(Module::Documents.connect().await?),
+                controls.clone(),
+            ))
+            .merge(internal::documents(
+                identity.clone(),
+                bank_documents::Terms::new(Module::Documents.connect().await?),
+                core().await?,
+                controls.clone(),
+            ));
     }
     if service.runs(Service::Data) {
         app = app
             .merge(analytics::router(
                 identity.clone(),
-                bank_data::analytics::Warehouse::new(
-                    bank_platform::database::Module::Data.connect().await?,
-                ),
+                bank_data::analytics::Warehouse::new(Module::Data.connect().await?),
                 controls.clone(),
             ))
             .merge(audiences::router(
                 identity.clone(),
-                bank_data::audience::Audiences::new(
-                    bank_platform::database::Module::Data.connect().await?,
-                ),
-                bank_data::insights::Insights::new(
-                    bank_platform::database::Module::Data.connect().await?,
-                ),
+                bank_data::audience::Audiences::new(Module::Data.connect().await?),
+                bank_data::insights::Insights::new(Module::Data.connect().await?),
+                controls.clone(),
+            ))
+            .merge(notifications::router(
+                identity.clone(),
+                bank_data::alerts::Alerts::new(Module::Data.connect().await?),
                 controls.clone(),
             ));
     }
     if service.runs(Service::Payments) {
+        let payments = payments().await?;
         app = app
             .merge(atm::router(identity.clone(), payments.clone()))
             .merge(batch::router(identity.clone(), payments.clone()))
             .merge(routing::router(identity.clone(), payments.clone()))
-            .merge(payments::router(identity.clone(), payments.clone()));
+            .merge(payments::router(identity.clone(), payments.clone()))
+            .merge(internal::payments(identity.clone(), payments));
     }
     if service.runs(Service::Finance) {
+        let finance = bank_finance::local().await?;
         app = app
             .merge(liquidity::router(identity.clone(), finance.clone()))
-            .merge(finance::router(identity.clone(), finance.clone()));
+            .merge(finance::router(identity.clone(), finance));
     }
     let app = app
         .route(

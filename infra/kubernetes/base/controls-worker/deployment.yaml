@@ -61,46 +61,11 @@ spec:
             secretKeyRef:
               name: database-urls
               key: identity
-        - name: BANK_CORE_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: core
         - name: BANK_CONTROLS_DATABASE_URL
           valueFrom:
             secretKeyRef:
               name: database-urls
               key: controls
-        - name: BANK_JOURNEYS_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: journeys
-        - name: BANK_PAYMENTS_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: payments
-        - name: BANK_FINANCE_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: finance
-        - name: BANK_DOCUMENTS_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: documents
-        - name: BANK_DATA_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: data
-        - name: BANK_SIMULATOR_DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: database-urls
-              key: simulator
         - name: RABBITMQ_URL
           valueFrom:
             secretKeyRef:
@@ -157,6 +122,20 @@ spec:
           value: 0.0.0.0:4210
         - name: BANK_RATE_SCOPE
           value: bank-api
+        - name: BANK_SERVICE_CONTROLS_URL
+          value: http://controls-service:4200
+        - name: BANK_SERVICE_ONBOARDING_URL
+          value: http://onboarding-service:4200
+        - name: BANK_SERVICE_LEDGER_URL
+          value: http://ledger-service:4200
+        - name: BANK_SERVICE_DOCUMENTS_URL
+          value: http://documents-service:4200
+        - name: BANK_SERVICE_DATA_URL
+          value: http://data-service:4200
+        - name: BANK_SERVICE_PAYMENTS_URL
+          value: http://payments-service:4200
+        - name: BANK_SERVICE_FINANCE_URL
+          value: http://finance-service:4200
         ports:
         - name: http
           containerPort: 4210

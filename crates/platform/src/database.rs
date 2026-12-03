@@ -5,7 +5,7 @@ use tokio::sync::Mutex;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Module {
     Platform,
     Identity,
@@ -40,6 +40,14 @@ impl Module {
         })
     }
     pub async fn connect(self) -> Result<PgPool> {
+        // P5: a decoupled service never holds another service's role, even by accident of wiring.
+        let service = crate::service::Service::from_env()?;
+        anyhow::ensure!(
+            service.may_use(self),
+            "the {} service does not own the {} module; use its owner's internal API",
+            service.name(),
+            self.name()
+        );
         connect_shared(&self.local_url()).await
     }
 }

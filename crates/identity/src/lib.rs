@@ -1,5 +1,6 @@
 pub mod consents;
 pub mod contact;
+pub mod internal;
 pub mod oidc;
 pub mod recovery;
 pub mod seal;

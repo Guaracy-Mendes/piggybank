@@ -34,6 +34,7 @@ The product owner also decided four questions on 2026-12-01:
 ## Decision
 
 1. **Microservices by bounded context.** Each domain module becomes its own deployable with its own schema, role, outbox, inbox and background jobs. Services keep one shared PostgreSQL cluster at first, with **schema-per-service ownership**. Direct cross-schema SQL is removed service by service and replaced by APIs (commands and queries) or events. Core stays the only money authority: no other service posts journal entries.
+   - A service is *decoupled* once it is listed in `Service::DECOUPLED`. From then on `Module::connect` refuses it any module but its own and the shared platform runtime (jobs, operations, rate limits), and the launchers and Kubernetes give it only those database credentials. What it needs from another owner goes through that owner's internal API under `/internal/v1/<owner>/`. Facades (`apps/bank-api/src/remote.rs`) call the owner's library in process when the caller may hold the owner's role (the co-located `all` process, services not yet decoupled), and the internal API otherwise. The owner keeps every authorization and invariant. Cross-module calls never shared a database transaction, because each module already had its own pool and role, so going remote keeps their semantics. *(Added in P5 step 2.)*
 2. **Strangler-fig migration behind a gateway.** The vendored `gateway-service` becomes the only public entry point first, routing to the existing monolith. Services are then extracted one at a time without changing public URLs, so every existing acceptance suite keeps its meaning.
 3. **BFF + SSR + SPA.**
    - `customer-bff` and `workforce-bff` (Rust) take over sessions, sealed token custody, CSRF and response aggregation from `bank-api`.
@@ -58,10 +59,12 @@ The product owner also decided four questions on 2026-12-01:
    - Every service has an authored OpenAPI 3.1 contract and every event an AsyncAPI channel with a JSON Schema, all under `contracts/`, changed before code.
    - TypeScript clients and Rust inter-service clients are generated from them.
    - Router drift and response-schema checks fail the build.
+   - Internal APIs have their own authored contracts (`contracts/openapi/internal/<owner>.openapi.json`). They are never added to the public contract, so the gateway and api-router cannot route them. The Rust client (`bank_identity::internal::ServiceClient`) is hand-written over the shared domain types rather than generated, because both ends compile from the same crates. `make contracts` checks every internal route against its owner's file. *(Amended in P5 step 2.)*
 8. **RBAC.**
    - Token roles give coarse access, checked at the gateway and BFF.
    - Fine-grained decisions stay with `controls-service`: current role grants, queue membership, resource relationships and maker/checker. It is called per request through an authorization API.
-   - Service-to-service calls use iam-service client-credential tokens with per-service audiences.
+   - Service-to-service calls use iam-service client-credential tokens with per-service audiences. *(Amended in P5 step 2: for now, one first-party service client, `bank-worker`, with the `bank-service` audience serves every internal call. Per-service clients and audiences come when a service needs to be told apart from the others.)*
+   - A call that acts for someone carries the actor the calling service built from verified identity, as base64url JSON in `x-bank-actor`. The owner trusts it only together with a valid service token; an actor is never accepted from an end user. A refused service token reaches the end user as 503 (an outage of the call), and the owner's domain answers (404, 403, 409) reach them unchanged. *(Added in P5 step 2.)*
    - Kubernetes RBAC limits what the platform services may change.
 9. **Resilience.**
    - Timeouts, bounded retries with idempotency keys, circuit breakers and bulkheads on every outbound call.

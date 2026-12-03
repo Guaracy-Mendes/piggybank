@@ -1,10 +1,13 @@
-//! WP-33 consented partner API, customer consent and delegation management, and the staff partner registry.
+//! WP-33 consented partner API, customer consent management and the staff partner registry. Customer delegations
+//! are a ledger feature (`delegations.rs`). P5: balances, history and payment drafts come from their owners through
+//! `remote` facades, so controls-service holds only its own roles.
 //!
 //! Partner calls (`/partner/v1/...`) carry a client-credentials bearer token from the `partners` realm and a
 //! `Piggybank-Api-Version` header. The token's `azp` must name a registered ACTIVE client. Consented calls also
 //! carry `Consent-Id`, which is resolved server-side to the consenting customer; Controls re-checks that live grant
 //! at every decision. A revoked, expired, foreign or suspended grant answers 403 without saying which; a resource
 //! outside the grant answers 404. Partners may draft payments but never approve them.
+use crate::remote::{Ledger, PaymentsView};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -13,12 +16,11 @@ use axum::{
     routing::{get, post},
 };
 use bank_controls::entitlements::{Action, Entitlements};
-use bank_core::{Core, inquiry::HistoryCursor};
+use bank_core::inquiry::HistoryCursor;
 use bank_identity::{
     IdentityService, Trust,
     consents::{Binding, Partners, SCOPE_ACCOUNTS, SCOPE_PAYMENTS},
 };
-use bank_payments::Payments;
 use bank_platform::domain::{AccountId, ActorContext, Money, PartyId};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -29,18 +31,18 @@ use uuid::Uuid;
 struct AppState {
     identity: IdentityService,
     partners: Partners,
-    core: Core,
+    ledger: Ledger,
     controls: Entitlements,
-    payments: Arc<Payments>,
+    payments: PaymentsView,
 }
 type App = Arc<AppState>;
 
 pub fn router(
     identity: IdentityService,
     partners: Partners,
-    core: Core,
+    ledger: Ledger,
     controls: Entitlements,
-    payments: Arc<Payments>,
+    payments: PaymentsView,
 ) -> Router {
     Router::new()
         .route("/partner/v1/consents", post(partner_request))
@@ -66,15 +68,6 @@ pub fn router(
         )
         .route("/api/v1/consents/{id}/revocation", post(customer_revoke))
         .route(
-            "/api/v1/delegations",
-            get(delegations).post(grant_delegation),
-        )
-        .route("/api/v1/delegations/reference", post(delegate_reference))
-        .route(
-            "/api/v1/delegations/{id}/revocation",
-            post(revoke_delegation),
-        )
-        .route(
             "/api/v1/staff/partners",
             get(staff_partners).post(staff_propose),
         )
@@ -83,13 +76,16 @@ pub fn router(
         .with_state(Arc::new(AppState {
             identity,
             partners,
-            core,
+            ledger,
             controls,
             payments,
         }))
 }
 
 fn error(e: anyhow::Error) -> StatusCode {
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<bank_payments::ResourceUnavailable>()
         .is_some()
     {
@@ -231,7 +227,7 @@ async fn consented(
 }
 async fn readable(a: &App, actor: &ActorContext, account: Uuid) -> Result<(), Response> {
     let authority = a
-        .core
+        .ledger
         .authority(AccountId(account), Action::ReadAccount)
         .await
         .map_err(|_| bad(StatusCode::NOT_FOUND))?;
@@ -323,7 +319,7 @@ async fn partner_accounts(State(a): State<App>, h: HeaderMap) -> Response {
     for id in &binding.account_ids {
         // An account closed or restricted since consent drops out rather than failing the whole call.
         if readable(&a, &actor, *id).await.is_ok()
-            && let Ok(balance) = a.core.balance(AccountId(*id)).await
+            && let Ok(balance) = a.ledger.balance(AccountId(*id)).await
         {
             accounts.push(json!({"accountId": id, "balance": balance}));
         }
@@ -342,7 +338,7 @@ async fn partner_balance(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid
     if let Err(r) = readable(&a, &actor, id).await {
         return r;
     }
-    match a.core.balance(AccountId(id)).await {
+    match a.ledger.balance(AccountId(id)).await {
         Ok(b) => call.respond(StatusCode::OK, json!(b)),
         Err(e) => bad(error(e)),
     }
@@ -385,15 +381,8 @@ async fn partner_history(
         .zip(q.after)
         .map(|(snapshot_id, after)| HistoryCursor { snapshot_id, after });
     match a
-        .core
-        .history(
-            &actor,
-            &a.controls,
-            AccountId(id),
-            (q.from, q.to),
-            q.limit,
-            cursor,
-        )
+        .ledger
+        .history(&actor, AccountId(id), (q.from, q.to), q.limit, cursor)
         .await
     {
         Ok(page) => call.respond(StatusCode::OK, json!(page)),
@@ -409,12 +398,9 @@ async fn partner_beneficiaries(State(a): State<App>, h: HeaderMap) -> Response {
         Ok(v) => v,
         Err(r) => return r,
     };
-    match a.payments.beneficiaries(&actor).await {
-        // Labels and identifiers only: receiving references stay inside the bank.
-        Ok(list) => call.respond(
-            StatusCode::OK,
-            json!({"beneficiaries": list.iter().filter(|b| b.state == "VERIFIED").map(|b| json!({"id": b.id, "label": b.label})).collect::<Vec<_>>()}),
-        ),
+    // Labels and identifiers only: Payments keeps receiving references inside the bank.
+    match a.payments.partner_beneficiaries(&actor).await {
+        Ok(list) => call.respond(StatusCode::OK, list),
         Err(e) => bad(error(e)),
     }
 }
@@ -471,21 +457,12 @@ async fn partner_payment(
     let Ok(request_key) = key(&h) else {
         return bad(StatusCode::BAD_REQUEST);
     };
-    match a
-        .payments
-        .create_intent(&actor, request_key, b.quote_id)
-        .await
-    {
-        Ok(status) => call.respond(StatusCode::CREATED, partner_payment_view(&status)),
+    match a.payments.draft(&actor, request_key, b.quote_id).await {
+        Ok(view) => call.respond(StatusCode::CREATED, view),
         Err(e) => bad(error(e)),
     }
 }
-/// What a partner may see of a payment it initiated: no approval links, which are for the customer's own channel.
-fn partner_payment_view(p: &bank_payments::PaymentStatus) -> Value {
-    json!({"id": p.id, "quoteId": p.quote_id, "state": p.state, "reasonCode": p.reason_code, "total": p.total,
-           "payerAccountId": p.details.payer_account_id, "beneficiaryId": p.details.beneficiary_id,
-           "customerApprovalRequired": p.state == "DRAFT", "expiresAt": p.expires_at, "updatedAt": p.updated_at})
-}
+/// What a partner may see of a payment it initiated is decided by Payments (`remote::partner_payment`).
 async fn partner_payment_status(
     State(a): State<App>,
     h: HeaderMap,
@@ -499,8 +476,8 @@ async fn partner_payment_status(
         Ok(v) => v,
         Err(r) => return r,
     };
-    match a.payments.partner_detail(&actor, id).await {
-        Ok(status) => call.respond(StatusCode::OK, partner_payment_view(&status)),
+    match a.payments.partner_payment(&actor, id).await {
+        Ok(view) => call.respond(StatusCode::OK, view),
         Err(e) => bad(error(e)),
     }
 }
@@ -578,61 +555,6 @@ async fn customer_revoke(
         .map(Json)
         .map_err(error)
 }
-async fn delegations(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, StatusCode> {
-    let (_, person) = customer(&a, &h, false).await?;
-    a.core
-        .delegations_for(person)
-        .await
-        .map(Json)
-        .map_err(error)
-}
-async fn delegate_reference(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, StatusCode> {
-    let (_, person) = customer(&a, &h, true).await?;
-    a.core
-        .delegate_reference(person)
-        .await
-        .map(Json)
-        .map_err(error)
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DelegationInput {
-    account_id: Uuid,
-    reference: String,
-    authority: String,
-    payment_limit_minor: Option<i64>,
-    duration_days: i32,
-}
-async fn grant_delegation(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<DelegationInput>,
-) -> Result<(StatusCode, Json<Value>), StatusCode> {
-    let (_, person) = customer(&a, &h, true).await?;
-    let mut data = json!({"accountId": b.account_id, "reference": b.reference, "authority": b.authority, "durationDays": b.duration_days});
-    if let Some(limit) = b.payment_limit_minor {
-        data["paymentLimitMinor"] = json!(limit);
-    }
-    a.core
-        .grant_delegation(person, key(&h)?, &data)
-        .await
-        .map(|v| (StatusCode::CREATED, Json(v)))
-        .map_err(error)
-}
-async fn revoke_delegation(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(b): Json<Reason>,
-) -> Result<Json<Value>, StatusCode> {
-    let (_, person) = customer(&a, &h, true).await?;
-    a.core
-        .revoke_delegation(person, id, &b.reason)
-        .await
-        .map(Json)
-        .map_err(error)
-}
-
 // ===================== Staff registry =====================
 
 async fn staff(a: &App, h: &HeaderMap, write: bool) -> Result<(ActorContext, PartyId), StatusCode> {
