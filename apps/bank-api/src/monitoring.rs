@@ -1,5 +1,6 @@
 //! WP-26 transaction monitoring, operations reporting, correlation trace, paging and on-call (controls-service).
 //! Data quality and notifications are data-service routes (`notifications.rs`).
+use crate::remote::Operations;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -14,8 +15,13 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Monitoring, Entitlements)>;
-pub fn router(identity: IdentityService, monitoring: Monitoring, controls: Entitlements) -> Router {
+type App = Arc<(IdentityService, Monitoring, Entitlements, Operations)>;
+pub fn router(
+    identity: IdentityService,
+    monitoring: Monitoring,
+    controls: Entitlements,
+    operations: Operations,
+) -> Router {
     Router::new()
         .route("/api/v1/staff/monitoring/alerts", get(monitoring_alerts))
         .route("/api/v1/staff/monitoring/scans", post(scan))
@@ -35,7 +41,7 @@ pub fn router(identity: IdentityService, monitoring: Monitoring, controls: Entit
             post(acknowledge_page),
         )
         .route("/api/v1/staff/oncall", post(oncall))
-        .with_state(Arc::new((identity, monitoring, controls)))
+        .with_state(Arc::new((identity, monitoring, controls, operations)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
     if let Some(status) = bank_platform::remote::status_of(&e) {
@@ -105,7 +111,7 @@ async fn approve(
 }
 async fn snapshot(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, StatusCode> {
     let actor = staff(&a, &h, false).await?;
-    json(a.1.snapshot(&a.2, &actor).await)
+    json(a.1.snapshot(&a.2, &actor, async || a.3.facts().await).await)
 }
 async fn trace(
     State(a): State<App>,
@@ -113,7 +119,10 @@ async fn trace(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, StatusCode> {
     let actor = staff(&a, &h, false).await?;
-    json(a.1.trace(&a.2, &actor, id).await)
+    json(
+        a.1.trace(&a.2, &actor, id, async |id| a.3.trace(id).await)
+            .await,
+    )
 }
 
 #[derive(Deserialize)]

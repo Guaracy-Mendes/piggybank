@@ -708,15 +708,47 @@ async fn finance_work(
 /// WP-26 operations loop: transaction monitoring and notifications every 5 s, data-quality scan every 30 s.
 /// WP-37: incremental warehouse ingestion every 30 s (rows younger than the 30 s safe lag wait for the next pass).
 /// Controls service: on-call paging and transaction monitoring every 5 s (P5 split from the data duties below).
+/// Data reads controls' paging needs: data's open quality alerts, in process where this process runs data,
+/// otherwise through data's internal API (P5).
+enum QualityReads {
+    Local(bank_data::alerts::Alerts),
+    Remote(bank_identity::internal::ServiceClient),
+}
+impl QualityReads {
+    async fn new(service: Service) -> anyhow::Result<Self> {
+        Ok(if service.runs(Service::Data) {
+            Self::Local(bank_data::alerts::Alerts::new(
+                Module::Data.connect().await?,
+            ))
+        } else {
+            Self::Remote(bank_identity::internal::ServiceClient::new()?)
+        })
+    }
+    async fn open_alerts(&self) -> anyhow::Result<serde_json::Value> {
+        match self {
+            Self::Local(alerts) => alerts.open_quality_alerts().await,
+            Self::Remote(client) => {
+                client
+                    .get(Service::Data, "/internal/v1/data/quality/open-alerts", None)
+                    .await
+            }
+        }
+    }
+}
 async fn monitoring_work(
     monitoring: bank_controls::monitoring::Monitoring,
+    quality: QualityReads,
     mut stop: watch::Receiver<bool>,
 ) {
     loop {
         if *stop.borrow() {
             return;
         }
-        if monitoring.page_tick().await.is_err() {
+        let paged = match quality.open_alerts().await {
+            Ok(open) => monitoring.page_tick(&open).await.map(|_| ()),
+            Err(error) => Err(error),
+        };
+        if paged.is_err() {
             tracing::warn!(code = "PAGING_PENDING", "on-call paging awaits recovery");
         }
         if monitoring.tick(500).await.is_err() {
@@ -892,6 +924,7 @@ async fn main() -> anyhow::Result<()> {
         ));
         tasks.spawn(monitoring_work(
             bank_controls::monitoring::Monitoring::new(controls.clone()),
+            QualityReads::new(service).await?,
             receiver.clone(),
         ));
         let (monitoring, ledger, postings_broker, postings_stop) = (

@@ -102,39 +102,68 @@ impl Monitoring {
         )
     }
     /// One REPEATABLE READ transaction: every count observes the same committed snapshot.
-    pub async fn snapshot(&self, controls: &Entitlements, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = staff(controls, actor).await?;
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            .execute(&mut *tx)
-            .await?;
-        let value = sqlx::query_scalar("SELECT controls.operations_snapshot($1,$2)")
+    async fn access(&self, a: &Value, p: Uuid, kind: &str) -> Result<()> {
+        sqlx::query("SELECT controls.operations_access($1,$2,$3)")
             .bind(a)
             .bind(p)
-            .fetch_one(&mut *tx)
+            .bind(kind)
+            .execute(&self.pool)
             .await?;
-        tx.commit().await?;
-        Ok(value)
+        Ok(())
     }
-    pub async fn trace(
+    /// The operations report. `facts` gathers every module's operations facts (`bank_platform::facts`), and runs only
+    /// after the caller is authorized. Each module's counts are consistent; the report records what was gathered.
+    pub async fn snapshot<F>(
         &self,
         controls: &Entitlements,
         actor: &ActorContext,
-        id: Uuid,
-    ) -> Result<Value> {
+        facts: F,
+    ) -> Result<Value>
+    where
+        F: AsyncFnOnce() -> Result<Value>,
+    {
         let (a, p) = staff(controls, actor).await?;
+        self.access(&a, p, "SNAPSHOT").await?;
+        let facts = facts().await?;
         Ok(
-            sqlx::query_scalar("SELECT controls.operation_trace($1,$2,$3)")
+            sqlx::query_scalar("SELECT controls.operations_snapshot($1,$2,$3)")
                 .bind(a)
                 .bind(p)
-                .bind(id)
+                .bind(facts)
                 .fetch_one(&self.pool)
                 .await?,
         )
     }
-    /// Worker: open pages for critical sources and escalate unacknowledged pages to the secondary.
-    pub async fn page_tick(&self) -> Result<Value> {
-        Ok(sqlx::query_scalar("SELECT controls.page_tick()")
+    /// The trace of a durable identifier. `parts` gathers the other modules' trace parts
+    /// (`{"<module>": ...}`), and runs only after the caller is authorized.
+    pub async fn trace<F>(
+        &self,
+        controls: &Entitlements,
+        actor: &ActorContext,
+        id: Uuid,
+        parts: F,
+    ) -> Result<Value>
+    where
+        F: AsyncFnOnce(Uuid) -> Result<Value>,
+    {
+        let (a, p) = staff(controls, actor).await?;
+        self.access(&a, p, "TRACE").await?;
+        let parts = parts(id).await?;
+        Ok(
+            sqlx::query_scalar("SELECT controls.operation_trace($1,$2,$3,$4)")
+                .bind(a)
+                .bind(p)
+                .bind(id)
+                .bind(parts)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+    /// Worker: open pages for critical sources and escalate unacknowledged pages to the secondary. `quality` is
+    /// data's open quality alerts (`data.open_quality_alerts`).
+    pub async fn page_tick(&self, quality: &Value) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT controls.page_tick($1)")
+            .bind(quality)
             .fetch_one(&self.pool)
             .await?)
     }
@@ -212,11 +241,5 @@ impl Monitoring {
             .await?;
         consumption.finish().await?;
         Ok(true)
-    }
-    /// Counts only, for the token-protected metrics endpoint.
-    pub async fn metrics_snapshot(&self) -> Result<Value> {
-        Ok(sqlx::query_scalar("SELECT controls.metrics_snapshot()")
-            .fetch_one(&self.pool)
-            .await?)
     }
 }

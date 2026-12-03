@@ -1,0 +1,96 @@
+//! Operations facts (ADR 0003, P5 step 3): each module reports its own outbox, dead letters, gauges and report
+//! sections (`<schema>.operations_facts()`) and its own part of a trace (`<schema>.trace_facts(id)`). A service serves
+//! the merge of its modules' facts; the operations report and traces in controls, and every service's `/metrics`,
+//! are composed from them instead of one function reading every schema.
+use crate::{database::Module, service::Service};
+use anyhow::Result;
+use serde_json::{Map, Value};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Modules whose events and records a trace shows, in the order the trace lists events.
+pub const TRACED: [Module; 8] = [
+    Module::Platform,
+    Module::Core,
+    Module::Controls,
+    Module::Journeys,
+    Module::Payments,
+    Module::Finance,
+    Module::Documents,
+    Module::Data,
+];
+
+/// One module's facts, read with that module's own role.
+pub async fn module_facts(pool: &PgPool, module: Module) -> Result<Value> {
+    // Only an enum-owned schema name is substituted.
+    let sql = sqlx::AssertSqlSafe(format!("SELECT {}.operations_facts()", module.name()));
+    Ok(sqlx::query_scalar(sql).fetch_one(pool).await?)
+}
+
+/// One module's part of the trace of a durable identifier, read with that module's own role.
+pub async fn module_trace(pool: &PgPool, module: Module, id: Uuid) -> Result<Value> {
+    let sql = sqlx::AssertSqlSafe(format!("SELECT {}.trace_facts($1)", module.name()));
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_one(pool).await?)
+}
+
+/// Deep merge of JSON objects: nested objects merge key by key, anything else is replaced.
+pub fn merge(into: &mut Value, part: Value) {
+    match (into, part) {
+        (Value::Object(target), Value::Object(source)) => {
+            for (key, value) in source {
+                merge(target.entry(key).or_insert(Value::Null), value);
+            }
+        }
+        (target, value) => *target = value,
+    }
+}
+
+/// The merged facts of the modules a service owns (all modules for the co-located `all` process).
+pub async fn service_facts(service: Service) -> Result<Value> {
+    let mut facts = Value::Object(Map::new());
+    for module in service.modules() {
+        merge(
+            &mut facts,
+            module_facts(&module.connect().await?, module).await?,
+        );
+    }
+    Ok(facts)
+}
+
+/// `{"<module>": trace part}` for the traced modules a service owns.
+pub async fn service_trace(service: Service, id: Uuid) -> Result<Value> {
+    let mut parts = Map::new();
+    for module in service.modules() {
+        if TRACED.contains(&module) {
+            parts.insert(
+                module.name().to_owned(),
+                module_trace(&module.connect().await?, module, id).await?,
+            );
+        }
+    }
+    Ok(Value::Object(parts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn facts_merge_per_module_maps_and_sections() {
+        let mut facts = json!({});
+        merge(
+            &mut facts,
+            json!({"outbox": {"core": {"undelivered": 1}}, "gauges": {"journalBatches": 3}}),
+        );
+        merge(
+            &mut facts,
+            json!({"outbox": {"data": {"undelivered": 0}}, "report": {"dataQuality": {"openAlerts": 2}}}),
+        );
+        assert_eq!(
+            facts,
+            json!({"outbox": {"core": {"undelivered": 1}, "data": {"undelivered": 0}},
+                   "gauges": {"journalBatches": 3}, "report": {"dataQuality": {"openAlerts": 2}}})
+        );
+    }
+}

@@ -8,7 +8,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use bank_controls::monitoring::Monitoring;
+use bank_platform::service::Service;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -79,16 +79,18 @@ fn token() -> Option<String> {
         .map(|t| t.trim().to_owned())
         .filter(|t| t.len() >= 32)
 }
-pub fn router(monitoring: Monitoring) -> Router {
+/// P5: each service reports its own modules' operations facts (`bank_platform::facts`); the co-located `all`
+/// process reports every module, as before.
+pub fn router(service: Service) -> Router {
     Router::new()
         .route("/metrics", get(metrics))
-        .with_state(monitoring)
+        .with_state(service)
 }
 fn label(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 async fn metrics(
-    State(monitoring): State<Monitoring>,
+    State(service): State<Service>,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
     let expected = token().ok_or(StatusCode::NOT_FOUND)?;
@@ -145,16 +147,16 @@ async fn metrics(
             "bank_http_request_duration_seconds_bucket{{{l},le=\"+Inf\"}} {count}\nbank_http_request_duration_seconds_sum{{{l}}} {sum}\nbank_http_request_duration_seconds_count{{{l}}} {count}"
         );
     }
-    let gauges: Value = monitoring
-        .metrics_snapshot()
+    let facts: Value = bank_platform::facts::service_facts(service)
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let gauges = &facts["gauges"];
     for (name, field) in [
         ("outbox_undelivered", "undelivered"),
         ("outbox_oldest_age_seconds", "oldestAgeSeconds"),
     ] {
         let _ = writeln!(out, "# TYPE bank_{name} gauge");
-        if let Some(modules) = gauges["outbox"].as_object() {
+        if let Some(modules) = facts["outbox"].as_object() {
             for (module, v) in modules {
                 let _ = writeln!(
                     out,
@@ -166,7 +168,7 @@ async fn metrics(
         }
     }
     let _ = writeln!(out, "# TYPE bank_dead_letters_pending gauge");
-    if let Some(modules) = gauges["deadLetters"].as_object() {
+    if let Some(modules) = facts["deadLetters"].as_object() {
         for (module, v) in modules {
             let _ = writeln!(
                 out,
@@ -194,11 +196,14 @@ async fn metrics(
         ("journal_batches", "journalBatches"),
         ("unbalanced_journal_batches", "unbalancedBatches"),
     ] {
-        let _ = writeln!(
-            out,
-            "# TYPE bank_{metric} gauge\nbank_{metric} {}",
-            gauges[field].as_f64().unwrap_or(0.0)
-        );
+        // Only the gauges this service's modules report.
+        if let Some(value) = gauges.get(field) {
+            let _ = writeln!(
+                out,
+                "# TYPE bank_{metric} gauge\nbank_{metric} {}",
+                value.as_f64().unwrap_or(0.0)
+            );
+        }
     }
     Ok(([(header::CONTENT_TYPE, "text/plain; version=0.0.4")], out).into_response())
 }

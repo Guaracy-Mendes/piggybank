@@ -840,7 +840,8 @@ test("operations monitor records a fixed snapshot, owns monitoring alerts with i
   await activity.click();
   await expect(activity).not.toBeChecked();
   await accessible(page);
-  // Seed a structured-credit pattern as projected durable facts on Alice's account.
+  // Seed a structured-credit pattern as projected durable facts on Alice's account: data's transaction projection
+  // and controls' own monitoring projection (P5: monitoring no longer reads data's views).
   const docs = await (
     await alice.context.request.get(customer + "/api/v1/documents")
   ).json();
@@ -849,6 +850,7 @@ test("operations monitor records a fixed snapshot, owns monitoring alerts with i
     INSERT INTO core.journal_batches(id,operation_id,posting_kind,fingerprint) VALUES(b,b,'SYNTHETIC_FUNDING','browser-fixture');
     INSERT INTO core.journal_entries VALUES(b,'${account}',9500),(b,'4f1a780b-3e31-48ef-a294-000000000003',-9500);
     INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES(b,'${account}',b,'{}',gen_random_uuid());
+    INSERT INTO controls.monitoring_postings(batch_id,account_id,operation_id,posting_kind,posted_at,delta,origin_event) VALUES(b,'${account}',b,'SYNTHETIC_FUNDING',clock_timestamp(),9500,gen_random_uuid());
   END LOOP; END $$`);
   await alice.context.close();
   const reviewer = await login(browser, "reviewer", true),

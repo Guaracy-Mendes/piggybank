@@ -340,3 +340,52 @@ impl TermsPublisher {
         }
     }
 }
+
+/// Operations facts and trace parts from every domain service (P5 step 3): this process's own services in process,
+/// the others through their internal APIs (`/internal/v1/<service>/operations/...`).
+#[derive(Clone)]
+pub struct Operations {
+    service: Service,
+    client: ServiceClient,
+}
+
+impl Operations {
+    pub fn new(service: Service) -> Result<Self> {
+        Ok(Self {
+            service,
+            client: ServiceClient::new()?,
+        })
+    }
+
+    pub async fn facts(&self) -> Result<Value> {
+        let mut facts = json!({});
+        for owner in Service::DOMAIN {
+            let part = if self.service.runs(owner) {
+                bank_platform::facts::service_facts(owner).await?
+            } else {
+                let path = format!("/internal/v1/{}/operations/facts", owner.name());
+                self.client.get(owner, &path, None).await?
+            };
+            bank_platform::facts::merge(&mut facts, part);
+        }
+        Ok(facts)
+    }
+
+    /// `{"<module>": trace part}` for every traced module (controls reads its own).
+    pub async fn trace(&self, id: Uuid) -> Result<Value> {
+        let mut parts = json!({});
+        for owner in Service::DOMAIN {
+            if owner == Service::Controls {
+                continue;
+            }
+            let part = if self.service.runs(owner) {
+                bank_platform::facts::service_trace(owner, id).await?
+            } else {
+                let path = format!("/internal/v1/{}/operations/trace/{id}", owner.name());
+                self.client.get(owner, &path, None).await?
+            };
+            bank_platform::facts::merge(&mut parts, part);
+        }
+        Ok(parts)
+    }
+}

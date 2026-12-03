@@ -12,6 +12,7 @@ use bank_platform::{
         AccountId, ActorContext, Currency, EventEnvelope, EventId, Money, PartyId, TrustContext,
         fingerprint,
     },
+    facts::{TRACED, merge, module_facts, module_trace},
     testing::TestDatabase,
 };
 use chrono::{Duration, Utc};
@@ -64,6 +65,44 @@ impl OpeningPolicy for Gates {
                 expires_at: Utc::now() + Duration::minutes(5),
             })
         })
+    }
+}
+impl O {
+    /// Every module's operations facts, each read with its own role and merged, as the services serve them.
+    async fn facts(&self) -> Result<Value> {
+        let mut facts = json!({});
+        for m in [
+            Module::Platform,
+            Module::Identity,
+            Module::Core,
+            Module::Controls,
+            Module::Journeys,
+            Module::Payments,
+            Module::Finance,
+            Module::Documents,
+            Module::Data,
+            Module::Simulator,
+        ] {
+            merge(
+                &mut facts,
+                module_facts(&self.db.module(m).await?, m).await?,
+            );
+        }
+        Ok(facts)
+    }
+    /// Every traced module's part of a trace but controls' (controls reads its own).
+    async fn parts(&self, id: Uuid) -> Result<Value> {
+        let mut parts = serde_json::Map::new();
+        for m in TRACED.into_iter().filter(|m| *m != Module::Controls) {
+            parts.insert(
+                m.name().into(),
+                module_trace(&self.db.module(m).await?, m, id).await?,
+            );
+        }
+        Ok(Value::Object(parts))
+    }
+    async fn page_tick(&self) -> Result<Value> {
+        self.m.page_tick(&self.a.open_quality_alerts().await?).await
     }
 }
 impl O {
@@ -482,7 +521,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     assert!(!o.data.consume(&forged).await?);
     assert_eq!(o.a.quality_scan().await?["opened"], 1);
     // Fixed-snapshot operations report reconciles to the underlying counts.
-    let snapshot = o.m.snapshot(&o.c, &o.reviewer).await?;
+    let snapshot =
+        o.m.snapshot(&o.c, &o.reviewer, async || o.facts().await)
+            .await?;
     let counts = &snapshot["counts"];
     assert_eq!(
         counts["cases"]["openByKind"]["DATA"].as_i64().unwrap_or(0),
@@ -502,9 +543,15 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
             .await?
     );
     assert_eq!(snapshot["digest"].as_str().unwrap().len(), 64);
-    assert!(o.m.snapshot(&o.c, &o.alice).await.is_err());
+    assert!(
+        o.m.snapshot(&o.c, &o.alice, async || o.facts().await)
+            .await
+            .is_err()
+    );
     // End-to-end trace by durable identifiers only.
-    let trace = o.m.trace(&o.c, &o.reviewer, funded).await?;
+    let trace =
+        o.m.trace(&o.c, &o.reviewer, funded, async |id| o.parts(id).await)
+            .await?;
     assert_eq!(trace["journal"][0]["operationId"], json!(funded));
     assert_eq!(trace["journal"][0]["projected"], true);
     assert!(
@@ -725,9 +772,9 @@ async fn critical_alerts_page_the_primary_escalate_to_the_secondary_and_need_the
     // A projection gap (high severity) is a critical source.
     o.fund(0, 1000).await?;
     o.a.quality_scan().await?;
-    let opened = o.m.page_tick().await?;
+    let opened = o.page_tick().await?;
     assert!(opened["opened"].as_i64().unwrap() >= 1);
-    assert_eq!(o.m.page_tick().await?["opened"], 0);
+    assert_eq!(o.page_tick().await?["opened"], 0);
     let view = o.m.pages(&o.c, &o.reviewer).await?;
     let page = view["pages"]
         .as_array()
@@ -750,8 +797,8 @@ async fn critical_alerts_page_the_primary_escalate_to_the_secondary_and_need_the
     sqlx::query("UPDATE controls.paging_policy SET ack_seconds=0")
         .execute(&o.db.migrator)
         .await?;
-    assert!(o.m.page_tick().await?["escalated"].as_i64().unwrap() >= 1);
-    assert_eq!(o.m.page_tick().await?["escalated"], 0);
+    assert!(o.page_tick().await?["escalated"].as_i64().unwrap() >= 1);
+    assert_eq!(o.page_tick().await?["escalated"], 0);
     let id: Uuid = serde_json::from_value(page["id"].clone())?;
     assert!(o.m.acknowledge(&o.c, &o.steward, id).await.is_err());
     assert_eq!(
@@ -769,9 +816,9 @@ async fn critical_alerts_page_the_primary_escalate_to_the_secondary_and_need_the
             .await
             .is_err()
     );
-    let metrics = o.m.metrics_snapshot().await?;
-    assert_eq!(metrics["unbalancedBatches"], 0);
-    assert!(metrics["qualityAlertsOpen"].as_i64().unwrap() >= 1);
+    let metrics = o.facts().await?;
+    assert_eq!(metrics["gauges"]["unbalancedBatches"], 0);
+    assert!(metrics["gauges"]["qualityAlertsOpen"].as_i64().unwrap() >= 1);
     assert!(metrics["outbox"]["core"]["undelivered"].as_i64().unwrap() >= 1);
     o.close().await
 }

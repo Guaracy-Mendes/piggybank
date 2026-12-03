@@ -85,6 +85,7 @@
     "0082_notification_handoff.sql": "5ddf724ca38cb6376b5bfaae8124334dde58f308ad1024c1daa9823d2dc231304098e7dcff8e97fb1fa48d52ab1d458f",
     "0083_localized_notifications.sql": "4a5d243fdc62dc304045eb8656a8b1912306300527c256347f0d551dd5b00c44e5185732c67e5699ab3619428c7c3e21",
     "0084_controls_decoupling.sql": "a13055591f318f144a662b9d220b3f5c51b1a6b4fad2096aca2a1692b36fb8898fb4c1a70392845e40bc2a37634afff0",
-    "0085_controls_monitoring_projection.sql": "db03bdef45c4bd371d3a1a9cbb6e4cc3d950230efb048a6b29f0249ca51358373bbf41103666155aca5f657cefee5a34"
+    "0085_controls_monitoring_projection.sql": "db03bdef45c4bd371d3a1a9cbb6e4cc3d950230efb048a6b29f0249ca51358373bbf41103666155aca5f657cefee5a34",
+    "0086_operations_composition.sql": "3e5d4206ac36cc9b0c78826394d6f008eab7e2e479859e6e055001da9b41230228c641e9ec68b0050c2cfd85bc008b8e"
   }
 }

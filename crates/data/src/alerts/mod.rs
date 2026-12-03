@@ -33,6 +33,10 @@ impl Alerts {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+    /// Open quality alerts, as controls' paging needs them (P5: controls no longer reads data's tables).
+    pub async fn open_quality_alerts(&self) -> Result<Value> {
+        self.scalar("SELECT data.open_quality_alerts()").await
+    }
     /// Queues the customer's recovery notice from controls' `recovery.completed`, exactly once per event.
     pub async fn recovery_completed(&self, event: &EventEnvelope) -> Result<bool> {
         let store = EventStore::new(self.pool.clone(), Module::Data);

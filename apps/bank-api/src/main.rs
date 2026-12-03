@@ -65,9 +65,13 @@ async fn main() -> anyhow::Result<()> {
             .cloned()
     };
     let core = async || anyhow::Ok(bank_core::Core::new(Module::Core.connect().await?));
-    let mut app = health::router(config, service.deployable()).merge(metrics::router(
-        bank_controls::monitoring::Monitoring::new(Module::Controls.connect().await?),
-    ));
+    let mut app = health::router(config, service.deployable()).merge(metrics::router(service));
+    // Every service but controls serves its operations facts and trace parts; controls composes them.
+    for owner in Service::DOMAIN {
+        if service.runs(owner) {
+            app = app.merge(internal::operations(identity.clone(), owner));
+        }
+    }
     if service.runs(Service::Controls) {
         let checks = bank_controls::checks::Checks::new(Module::Controls.connect().await?)?;
         let ledger = remote::Ledger::new(service, &controls).await?;
@@ -77,6 +81,7 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_controls::monitoring::Monitoring::new(Module::Controls.connect().await?),
                 controls.clone(),
+                remote::Operations::new(service)?,
             ))
             .merge(security::router(
                 identity.clone(),
@@ -172,6 +177,10 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_data::alerts::Alerts::new(Module::Data.connect().await?),
                 controls.clone(),
+            ))
+            .merge(internal::data(
+                identity.clone(),
+                bank_data::alerts::Alerts::new(Module::Data.connect().await?),
             ));
     }
     if service.runs(Service::Payments) {

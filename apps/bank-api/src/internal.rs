@@ -19,6 +19,7 @@ use bank_identity::IdentityService;
 use bank_platform::{
     domain::{AccountId, Money, PartyId},
     remote::classify,
+    service::Service,
 };
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -338,4 +339,105 @@ async fn publish_terms(
         Err(status) => return status.into_response(),
     };
     done(s.1.publish(&s.2, &s.3, &actor, proposal, &draft).await)
+}
+
+// ===================== Operations (every service but controls, which composes) =====================
+
+type OperationsState = Arc<(IdentityService, Service)>;
+
+/// A service's own operations facts and trace parts (`bank_platform::facts`), for controls' report and traces.
+pub fn operations(identity: IdentityService, service: Service) -> Router {
+    let router = match service {
+        Service::Onboarding => Router::new()
+            .route(
+                "/internal/v1/onboarding/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/onboarding/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Ledger => Router::new()
+            .route(
+                "/internal/v1/ledger/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/ledger/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Documents => Router::new()
+            .route(
+                "/internal/v1/documents/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/documents/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Data => Router::new()
+            .route("/internal/v1/data/operations/facts", get(operations_facts))
+            .route(
+                "/internal/v1/data/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Payments => Router::new()
+            .route(
+                "/internal/v1/payments/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/payments/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Finance => Router::new()
+            .route(
+                "/internal/v1/finance/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/finance/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::Controls | Service::All => Router::new(),
+    };
+    router.with_state(Arc::new((identity, service)))
+}
+
+async fn operations_facts(State(s): State<OperationsState>, h: HeaderMap) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_platform::facts::service_facts(s.1).await)
+}
+
+async fn operations_trace(
+    State(s): State<OperationsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_platform::facts::service_trace(s.1, id).await)
+}
+
+// ===================== Data =====================
+
+type Data = Arc<(IdentityService, bank_data::alerts::Alerts)>;
+
+pub fn data(identity: IdentityService, alerts: bank_data::alerts::Alerts) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/data/quality/open-alerts",
+            get(open_quality_alerts),
+        )
+        .with_state(Arc::new((identity, alerts)))
+}
+
+async fn open_quality_alerts(State(s): State<Data>, h: HeaderMap) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.open_quality_alerts().await)
 }

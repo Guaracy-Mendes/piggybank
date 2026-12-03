@@ -313,6 +313,78 @@
           }
         }
       }
+    },
+    "/internal/v1/payments/operations/facts": {
+      "get": {
+        "operationId": "internalPaymentsOperationsFacts",
+        "summary": "This service's operations facts (operations report and metrics)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operations facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsFacts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/payments/operations/trace/{id}": {
+      "get": {
+        "operationId": "internalPaymentsOperationTrace",
+        "summary": "This service's part of the trace of a durable identifier",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trace parts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceParts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -322,6 +394,95 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Workforce-realm client-credentials token of the first-party service client."
+      }
+    },
+    "schemas": {
+      "OperationsFacts": {
+        "type": "object",
+        "description": "The merged operations facts of the modules this service owns (`<schema>.operations_facts()`): per-schema outbox and dead letters, gauges for `/metrics`, and operations-report sections. Controls composes the report from every service's facts.",
+        "required": [
+          "outbox",
+          "deadLetters"
+        ],
+        "properties": {
+          "outbox": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "undelivered",
+                "oldestAgeSeconds"
+              ],
+              "properties": {
+                "undelivered": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "oldestAgeSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "deadLetters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "gauges": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "report": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "TraceParts": {
+        "type": "object",
+        "description": "`{\"<module>\": <module>.trace_facts(id)}` for the traced modules this service owns. Each part holds the module's events and may add its own records (core `journal`, payments `payment`, data `notifications` and `projectedBatches`). Durable identifiers only; no customer names or contact data.",
+        "additionalProperties": {
+          "type": "object",
+          "required": [
+            "events"
+          ],
+          "properties": {
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "module",
+                  "eventId",
+                  "eventType"
+                ],
+                "properties": {
+                  "module": {
+                    "type": "string"
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "eventType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

@@ -5,6 +5,7 @@ pub mod contract;
 pub mod database;
 pub mod domain;
 pub mod events;
+pub mod facts;
 pub mod health;
 pub mod operations;
 pub mod remote;
