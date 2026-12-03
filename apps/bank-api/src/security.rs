@@ -1,6 +1,7 @@
 //! WP-28 recovery, access recertification and security findings.
 //! Recovery commits its decision first, then revokes issuer sessions (no transaction spans the issuer call),
 //! then records completion. A failed issuer call leaves the request APPROVED for a safe retry.
+use crate::remote::Ledger;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -14,8 +15,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Security, Entitlements)>;
-pub fn router(identity: IdentityService, security: Security, controls: Entitlements) -> Router {
+type App = Arc<(IdentityService, Security, Entitlements, Ledger)>;
+pub fn router(
+    identity: IdentityService,
+    security: Security,
+    controls: Entitlements,
+    ledger: Ledger,
+) -> Router {
     Router::new()
         .route("/api/v1/security/device-revocation", post(revoke_devices))
         .route("/api/v1/security/recoveries", get(customer_recoveries))
@@ -47,9 +53,12 @@ pub fn router(identity: IdentityService, security: Security, controls: Entitleme
             "/api/v1/staff/security/findings/{id}/disposition",
             post(dispose),
         )
-        .with_state(Arc::new((identity, security, controls)))
+        .with_state(Arc::new((identity, security, controls, ledger)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(d)) => match d.code().as_deref() {
@@ -132,6 +141,7 @@ async fn revoke_devices(
             &actor,
             k,
             &json!({"kind":"LOST_DEVICE","reason":r.reason}),
+            async |issuer, subject, person| a.3.recovery_facts(&issuer, &subject, person).await,
         )
         .await
         .map_err(error)?;
@@ -159,9 +169,11 @@ async fn staff_recovery(
     let k = key(&h)?;
     let actor = staff(&a, &h, true).await?;
     let request =
-        a.1.request_recovery(&a.2, &actor, k, &input)
-            .await
-            .map_err(error)?;
+        a.1.request_recovery(&a.2, &actor, k, &input, async |issuer, subject, person| {
+            a.3.recovery_facts(&issuer, &subject, person).await
+        })
+        .await
+        .map_err(error)?;
     if request["state"] == "APPROVED" {
         let id = serde_json::from_value(request["id"].clone()).map_err(|_| StatusCode::CONFLICT)?;
         return execute(&a, id).await.map(Json);

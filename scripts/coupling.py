@@ -41,7 +41,9 @@ def current() -> dict[str, dict[str, list[str]]]:
     for path in sorted(ROOT.glob("migrations/[0-9][0-9][0-9][0-9]_*.sql")):
         for m in FUNCTION.finditer(path.read_text()):
             signature = re.sub(r"\s+", " ", m[3]).strip()
-            latest[f"{m[1]}.{m[2]}({signature})"] = (m[1], m[5])
+            # Line comments name other schemas freely; only code counts.
+            body = re.sub(r"--[^\n]*", "", m[5])
+            latest[f"{m[1]}.{m[2]}({signature})"] = (m[1], body)
     result: dict[str, dict[str, set[str]]] = collections.defaultdict(lambda: collections.defaultdict(set))
     for key, (schema, body) in latest.items():
         service = OWNER[schema]

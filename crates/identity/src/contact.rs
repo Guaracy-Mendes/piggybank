@@ -1,10 +1,11 @@
 //! UI-03 local template: email ownership by one-time code. The destination is the email the issuer holds for the
 //! signed-in customer (read with the least-privilege `bank-identity-admin` client); the code is generated here,
-//! stored only as a salted digest and delivered to the simulator's synthetic outbox (`simulator.contact_outbox`).
+//! stored only as a salted digest and handed to the notification microservice, whose provider (the simulator) writes
+//! the synthetic mailbox (`simulator.contact_outbox`).
 //! No real email or SMS is sent. A matching code marks the email verified at the issuer and is audited.
 //!
-//! Microservices P2 (ADR 0003): when `BANK_NOTIFICATION_URL` is set, the code is issued without the direct outbox write
-//! and handed to the notification microservice after commit. The message id is the code id, so a retried hand-off is
+//! Microservices P2/P5 (ADR 0003): the code is issued (`identity.contact_code_handoff_issue`) and handed to the
+//! notification microservice after commit; `BANK_NOTIFICATION_URL` is required. The message id is the code id, so a retried hand-off is
 //! delivered once; the message is marked sensitive, so the notification service stores it with the body redacted. The
 //! code never enters domain events. The provider simulator, acting as the email provider, writes the same mailbox.
 use crate::sessions::IdentityService;
@@ -115,11 +116,7 @@ impl IdentityService {
         };
         Ok(ContactVerification {
             channel: "EMAIL",
-            delivery: if notification_target().is_some() {
-                "NOTIFICATION_SERVICE"
-            } else {
-                "SIMULATED_OUTBOX"
-            },
+            delivery: "NOTIFICATION_SERVICE",
             destination: mask(email),
             verified,
             pending,
@@ -149,20 +146,20 @@ impl IdentityService {
             .as_str()
             .filter(|e| e.contains('@'))
             .ok_or(ContactError::NoEmail)?;
+        // P5: codes are always handed to the notification service; the direct write to the simulator's mailbox (a
+        // table another service owns) is retired. Without the service no code is issued, so none is stranded.
+        let (url, token) = notification_target().ok_or_else(|| {
+            anyhow!("Contact codes need the notification service (BANK_NOTIFICATION_URL)")
+        })?;
         let code = code();
-        let target = notification_target();
-        let function = if target.is_some() {
-            "SELECT identity.contact_code_handoff_issue($1,$2,$3,$4)"
-        } else {
-            "SELECT identity.contact_code_issue($1,$2,$3,$4)"
-        };
-        let issued: Result<Value, sqlx::Error> = sqlx::query_scalar(function)
-            .bind(issuer)
-            .bind(subject)
-            .bind(email)
-            .bind(&code)
-            .fetch_one(&self.pool)
-            .await;
+        let issued: Result<Value, sqlx::Error> =
+            sqlx::query_scalar("SELECT identity.contact_code_handoff_issue($1,$2,$3,$4)")
+                .bind(issuer)
+                .bind(subject)
+                .bind(email)
+                .bind(&code)
+                .fetch_one(&self.pool)
+                .await;
         if let Err(sqlx::Error::Database(e)) = &issued {
             match e.message() {
                 "RESEND_TOO_SOON" => return Err(ContactError::ResendTooSoon.into()),
@@ -171,13 +168,11 @@ impl IdentityService {
             }
         }
         let issued = issued?;
-        if let Some((url, token)) = target {
-            let id = issued["codeId"]
-                .as_str()
-                .and_then(|v| uuid::Uuid::parse_str(v).ok())
-                .ok_or_else(|| anyhow!("Hand-off issue returned no code id"))?;
-            hand_off(&url, &token, id, email, &code, locale).await?;
-        }
+        let id = issued["codeId"]
+            .as_str()
+            .and_then(|v| uuid::Uuid::parse_str(v).ok())
+            .ok_or_else(|| anyhow!("Hand-off issue returned no code id"))?;
+        hand_off(&url, &token, id, email, &code, locale).await?;
         self.status(issuer, subject, &user).await
     }
     pub async fn confirm_contact_code(

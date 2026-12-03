@@ -2,15 +2,6 @@
   "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
   "services": {
     "controls": {
-      "controls.assisted_permits": [
-        "core.account_relationships"
-      ],
-      "controls.case_changed": [
-        "core.periodic_policy_canonical"
-      ],
-      "controls.complete_recovery": [
-        "data.queue_notification"
-      ],
       "controls.evaluate_monitoring": [
         "core.account_registry",
         "core.periodic_policy_canonical"
@@ -36,9 +27,6 @@
       "controls.monitoring_tick": [
         "data.transaction_views"
       ],
-      "controls.open_assisted_session": [
-        "core.account_relationships"
-      ],
       "controls.operation_trace": [
         "core.journal_batches",
         "core.journal_entries",
@@ -63,21 +51,6 @@
       ],
       "controls.page_tick": [
         "data.quality_alerts"
-      ],
-      "controls.recovery_risk": [
-        "core.account_relationships",
-        "core.contact_changes",
-        "core.parties"
-      ],
-      "controls.request_recovery": [
-        "core.parties"
-      ],
-      "identity.consent_authorize": [
-        "core.account_relationships",
-        "core.ledger_accounts"
-      ],
-      "identity.contact_code_issue": [
-        "simulator.deliver_contact_code"
       ]
     },
     "data": {

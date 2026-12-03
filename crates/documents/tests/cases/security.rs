@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 struct S {
     db: TestDatabase,
+    core: bank_core::Core,
     c: Entitlements,
     sec: Security,
     r: Records,
@@ -43,6 +44,7 @@ impl S {
         let c = Entitlements::new(db.module(Module::Controls).await?);
         let sec = Security::new(db.module(Module::Controls).await?);
         let r = Records::new(db.module(Module::Documents).await?);
+        let core = bank_core::Core::new(db.module(Module::Core).await?);
         let alice = actor("alice", TrustContext::Customer);
         let bob = actor("bob", TrustContext::Customer);
         let support = actor("support", TrustContext::Workforce);
@@ -79,6 +81,7 @@ impl S {
         }
         Ok(Self {
             db,
+            core,
             c,
             sec,
             r,
@@ -91,6 +94,28 @@ impl S {
             officer,
         })
     }
+    /// A recovery request, with the facts the ledger gives controls (P5).
+    async fn recover(&self, who: &ActorContext, key: Uuid, input: &Value) -> Result<Value> {
+        self.sec
+            .request_recovery(&self.c, who, key, input, async |issuer, subject, person| {
+                self.core.recovery_facts(&issuer, &subject, person).await
+            })
+            .await
+    }
+    /// data's reaction to controls' recovery.completed events, as its worker applies them (twice: exactly once).
+    async fn react_to_recoveries(&self) -> Result<()> {
+        let alerts = bank_data::alerts::Alerts::new(self.db.module(Module::Data).await?);
+        let events: Vec<Value> = sqlx::query_scalar("SELECT document FROM controls.outbox WHERE document->>'eventType'='recovery.completed' ORDER BY created_at")
+            .fetch_all(&self.db.migrator)
+            .await?;
+        for event in events {
+            let event: bank_platform::domain::EventEnvelope = serde_json::from_value(event)?;
+            assert!(alerts.recovery_completed(&event).await?);
+            assert!(alerts.recovery_completed(&event).await?);
+        }
+        alerts.pool.close().await;
+        Ok(())
+    }
     async fn person(&self, who: &ActorContext) -> Result<Uuid> {
         Ok(self.c.person(who).await?.0)
     }
@@ -98,6 +123,7 @@ impl S {
         Ok(sqlx::query_scalar(sql).fetch_one(&self.db.migrator).await?)
     }
     async fn close(self) -> Result<()> {
+        self.core.pool.close().await;
         self.c.pool.close().await;
         self.sec.pool.close().await;
         self.r.pool.close().await;
@@ -112,9 +138,7 @@ async fn recovery_verifies_ownership_scores_risk_and_requires_independent_approv
     // Customer self-service lost device: protective and immediate; replay-safe.
     let key = Uuid::new_v4();
     let own = s
-        .sec
-        .request_recovery(
-            &s.c,
+        .recover(
             &s.alice,
             key,
             &json!({"kind":"LOST_DEVICE","reason":"Phone lost"}),
@@ -126,49 +150,41 @@ async fn recovery_verifies_ownership_scores_risk_and_requires_independent_approv
     );
     assert!(own.get("risk").is_none());
     assert_eq!(
-        s.sec
-            .request_recovery(
-                &s.c,
-                &s.alice,
-                key,
-                &json!({"kind":"LOST_DEVICE","reason":"Phone lost"})
-            )
-            .await?["id"],
+        s.recover(
+            &s.alice,
+            key,
+            &json!({"kind":"LOST_DEVICE","reason":"Phone lost"})
+        )
+        .await?["id"],
         own["id"]
     );
     assert!(
-        s.sec
-            .request_recovery(
-                &s.c,
-                &s.alice,
-                key,
-                &json!({"kind":"LOST_DEVICE","reason":"Changed"})
-            )
-            .await
-            .is_err()
+        s.recover(
+            &s.alice,
+            key,
+            &json!({"kind":"LOST_DEVICE","reason":"Changed"})
+        )
+        .await
+        .is_err()
     );
     assert!(
-        s.sec
-            .request_recovery(
-                &s.c,
-                &s.alice,
-                Uuid::new_v4(),
-                &json!({"kind":"CREDENTIAL_RESET","reason":"Forgot"})
-            )
-            .await
-            .is_err()
+        s.recover(
+            &s.alice,
+            Uuid::new_v4(),
+            &json!({"kind":"CREDENTIAL_RESET","reason":"Forgot"})
+        )
+        .await
+        .is_err()
     );
     let bob = s.person(&s.bob).await?;
     assert!(
-        s.sec
-            .request_recovery(
-                &s.c,
-                &s.alice,
-                Uuid::new_v4(),
-                &json!({"kind":"LOST_DEVICE","reason":"Theirs","personId":bob})
-            )
-            .await
-            .is_err()
+        s.recover(
+            &s.alice,
+            Uuid::new_v4(),
+            &json!({"kind":"LOST_DEVICE","reason":"Theirs","personId":bob})
+        )
+        .await
+        .is_err()
     );
     // Completion records evidence and a safe security notice.
     let done = s
@@ -180,33 +196,41 @@ async fn recovery_verifies_ownership_scores_risk_and_requires_independent_approv
         s.sec.complete_recovery(id(&own["id"]), &json!({})).await?["state"],
         "EXECUTED"
     );
+    // The notice is data's: controls records recovery.completed once, and data queues the notice from it.
+    assert_eq!(
+        s.count(
+            "SELECT count(*) FROM controls.outbox WHERE document->>'eventType'='recovery.completed'"
+        )
+        .await?,
+        1
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM data.notifications WHERE template='RECOVERY_COMPLETED'")
+            .await?,
+        0
+    );
+    s.react_to_recoveries().await?;
     let body: String = sqlx::query_scalar("SELECT body FROM data.notifications n CROSS JOIN LATERAL data.render_notification(n.template,n.params) WHERE template='RECOVERY_COMPLETED'").fetch_one(&s.db.migrator).await?;
     assert!(body.contains("signed out") && !body.contains(&alice.to_string()));
     // Staff-assisted credential reset: verification recorded; independent security approval required.
     let reset = json!({"personId":alice,"kind":"CREDENTIAL_RESET","reason":"Verified by phone","verification":"VERIFIED_CONTACT"});
     assert!(
-        s.sec
-            .request_recovery(
-                &s.c,
-                &s.support,
-                Uuid::new_v4(),
-                &json!({"personId":alice,"kind":"CREDENTIAL_RESET","reason":"No check"})
-            )
-            .await
-            .is_err()
+        s.recover(
+            &s.support,
+            Uuid::new_v4(),
+            &json!({"personId":alice,"kind":"CREDENTIAL_RESET","reason":"No check"})
+        )
+        .await
+        .is_err()
     );
     assert!(
-        s.sec
-            .request_recovery(&s.c, &s.approver, Uuid::new_v4(), &reset)
+        s.recover(&s.approver, Uuid::new_v4(), &reset)
             .await
             .is_err()
     );
     let staff_person = s.person(&s.admin).await?;
-    assert!(s.sec.request_recovery(&s.c, &s.support, Uuid::new_v4(), &json!({"personId":staff_person,"kind":"LOST_DEVICE","reason":"Staff target","verification":"VERIFIED_CONTACT"})).await.is_err());
-    let pending = s
-        .sec
-        .request_recovery(&s.c, &s.support, Uuid::new_v4(), &reset)
-        .await?;
+    assert!(s.recover(&s.support, Uuid::new_v4(), &json!({"personId":staff_person,"kind":"LOST_DEVICE","reason":"Staff target","verification":"VERIFIED_CONTACT"})).await.is_err());
+    let pending = s.recover(&s.support, Uuid::new_v4(), &reset).await?;
     assert_eq!(pending["state"], "PENDING_APPROVAL");
     // The prior executed recovery within 30 days is itself a risk signal.
     assert_eq!(
@@ -261,7 +285,7 @@ async fn recovery_verifies_ownership_scores_risk_and_requires_independent_approv
     );
     // A recent contact change makes even a lost-device request HIGH risk: staff need approval; self opens a review case.
     sqlx::query("INSERT INTO core.contact_changes SELECT gen_random_uuid(),p.id,'f','new@example.invalid',2,'{}',now() FROM core.parties p WHERE p.subject='bob'").execute(&s.db.migrator).await?;
-    let risky = s.sec.request_recovery(&s.c, &s.support, Uuid::new_v4(), &json!({"personId":bob,"kind":"LOST_DEVICE","reason":"Called in","verification":"VERIFIED_EVIDENCE_REVIEW"})).await?;
+    let risky = s.recover(&s.support, Uuid::new_v4(), &json!({"personId":bob,"kind":"LOST_DEVICE","reason":"Called in","verification":"VERIFIED_EVIDENCE_REVIEW"})).await?;
     assert_eq!(
         (risky["state"].as_str(), risky["risk"]["level"].as_str()),
         (Some("PENDING_APPROVAL"), Some("HIGH"))
@@ -278,9 +302,7 @@ async fn recovery_verifies_ownership_scores_risk_and_requires_independent_approv
         .await?;
     assert_eq!(rejected["state"], "REJECTED");
     let self_risky = s
-        .sec
-        .request_recovery(
-            &s.c,
+        .recover(
             &s.bob,
             Uuid::new_v4(),
             &json!({"kind":"LOST_DEVICE","reason":"Lost it"}),
@@ -377,7 +399,7 @@ async fn access_review_and_findings_need_independent_attributable_decisions() ->
     assert!(closed["review"]["closedAt"].is_string());
     let alice = s.person(&s.alice).await?;
     // The revoked grant takes effect at once.
-    assert!(s.sec.request_recovery(&s.c, &s.support, Uuid::new_v4(), &json!({"personId":alice,"kind":"LOST_DEVICE","reason":"After revocation","verification":"VERIFIED_CONTACT"})).await.is_err());
+    assert!(s.recover(&s.support, Uuid::new_v4(), &json!({"personId":alice,"kind":"LOST_DEVICE","reason":"After revocation","verification":"VERIFIED_CONTACT"})).await.is_err());
     assert!(
         sqlx::query("UPDATE controls.access_review_items SET decision='KEEP'")
             .execute(&s.db.migrator)

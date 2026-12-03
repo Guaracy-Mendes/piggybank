@@ -82,6 +82,7 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_controls::security::Security::new(Module::Controls.connect().await?),
                 controls.clone(),
+                ledger.clone(),
             ))
             .merge(assisted::router(
                 identity.clone(),

@@ -425,6 +425,95 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/recovery-facts": {
+      "get": {
+        "operationId": "internalRecoveryFacts",
+        "summary": "Recovery facts for a customer: known party, contact changed in the last 7 days, owned accounts",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issuer",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recovery facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "customerKnown",
+                    "contactChangedRecently",
+                    "ownedAccounts"
+                  ],
+                  "properties": {
+                    "customerKnown": {
+                      "type": "boolean"
+                    },
+                    "contactChangedRecently": {
+                      "type": "boolean"
+                    },
+                    "ownedAccounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

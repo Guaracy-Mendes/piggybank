@@ -70,6 +70,7 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             "/internal/v1/ledger/products/{proposal}/publication",
             post(publish_product),
         )
+        .route("/internal/v1/ledger/recovery-facts", get(recovery_facts))
         .with_state(Arc::new((identity, core, controls)))
 }
 
@@ -177,6 +178,28 @@ async fn publish_product(
         Err(status) => return status.into_response(),
     };
     done(s.1.publish_product(&s.2, &actor, proposal, &product).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecoveryQuery {
+    issuer: String,
+    subject: String,
+    person: Uuid,
+}
+
+async fn recovery_facts(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Query(q): Query<RecoveryQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.recovery_facts(&q.issuer, &q.subject, PartyId(q.person))
+            .await,
+    )
 }
 
 // ===================== Payments =====================

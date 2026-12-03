@@ -1,11 +1,12 @@
 //! UI-03 contact codes: the identity role reaches codes only through the SQL functions, codes are stored hashed,
-//! delivered once to the simulated outbox, rate limited, attempt limited, single use and expiring.
+//! rate limited, attempt limited, single use and expiring. Delivery is the notification service's (P5): issuing never
+//! writes the simulator's mailbox, and the retired direct-delivery function refuses to run.
 use bank_platform::{database::Module, testing::TestDatabase};
 use serde_json::Value;
 
 async fn issue(pool: &sqlx::PgPool, subject: &str, code: &str) -> Result<Value, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT identity.contact_code_issue('urn:fixture',$1,'reggie@example.invalid',$2)",
+        "SELECT identity.contact_code_handoff_issue('urn:fixture',$1,'reggie@example.invalid',$2)",
     )
     .bind(subject)
     .bind(code)
@@ -55,7 +56,24 @@ async fn contact_codes_are_hashed_rate_limited_attempt_limited_single_use_and_ex
         "6 digits only"
     );
 
-    // Issue: stored as a salted digest, delivered once to the simulated outbox.
+    // The retired direct-delivery function is neither executable by the identity role nor runnable at all.
+    assert!(
+        sqlx::query(
+            "SELECT identity.contact_code_issue('urn:fixture','s0','x@example.invalid','123456')"
+        )
+        .execute(&identity)
+        .await
+        .is_err()
+    );
+    let retired = sqlx::query(
+        "SELECT identity.contact_code_issue('urn:fixture','s0','x@example.invalid','123456')",
+    )
+    .execute(&db.migrator)
+    .await
+    .unwrap_err();
+    assert!(retired.to_string().contains("notification service"));
+
+    // Issue: stored as a salted digest; nothing is written to the mailbox another service owns.
     let status = issue(&identity, "s1", "123456").await?;
     assert_eq!(status["attemptsLeft"], 5);
     let (hash, id): (String, uuid::Uuid) =
@@ -73,9 +91,8 @@ async fn contact_codes_are_hashed_rate_limited_attempt_limited_single_use_and_ex
     )
     .fetch_all(&db.migrator)
     .await?;
-    assert_eq!(outbox.len(), 1);
-    assert!(outbox[0].contains("123456") && outbox[0].contains("simulated"));
-    let _ = id;
+    assert!(outbox.is_empty());
+    assert_eq!(status["codeId"], serde_json::json!(id));
 
     // Resend gap of 45 seconds.
     let soon = issue(&identity, "s1", "654321").await.unwrap_err();

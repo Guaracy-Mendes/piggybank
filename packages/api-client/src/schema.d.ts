@@ -6457,8 +6457,11 @@ export interface components {
         ContactVerification: {
             /** @enum {string} */
             channel: "EMAIL";
-            /** @enum {string} */
-            delivery: "SIMULATED_OUTBOX";
+            /**
+             * @description Codes are handed to the notification service, whose (simulated) email provider delivers them.
+             * @enum {string}
+             */
+            delivery: "NOTIFICATION_SERVICE";
             /** @description Masked email held by the issuer */
             destination: string;
             verified: boolean;

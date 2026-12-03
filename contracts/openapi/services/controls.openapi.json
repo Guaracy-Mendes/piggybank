@@ -14887,8 +14887,9 @@
           "delivery": {
             "type": "string",
             "enum": [
-              "SIMULATED_OUTBOX"
-            ]
+              "NOTIFICATION_SERVICE"
+            ],
+            "description": "Codes are handed to the notification service, whose (simulated) email provider delivers them."
           },
           "destination": {
             "type": "string",

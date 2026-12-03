@@ -26,6 +26,10 @@ fn subscriptions() -> Vec<Subscription> {
             consumer: bank_data::CONSUMER,
             bindings: vec![(Module::Core, "#")],
         },
+        Subscription {
+            consumer: bank_data::alerts::SECURITY_CONSUMER,
+            bindings: vec![(Module::Controls, "recovery.completed")],
+        },
     ]
 }
 
@@ -119,6 +123,36 @@ async fn project_core(
                     _ => {
                         EventStore::new(data.pool.clone(), Module::Data)
                             .quarantine_raw(bank_data::CONSUMER, &payload)
+                            .await
+                    }
+                }
+            }
+        },
+    )
+    .await
+}
+/// data: customer notices for controls' security events (recovery.completed).
+async fn react_to_security(
+    alerts: bank_data::alerts::Alerts,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(2);
+    consume(
+        broker,
+        subscription,
+        stop,
+        "SECURITY_REACTION_RETRY",
+        |payload| {
+            let alerts = alerts.clone();
+            async move {
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event) if event.validate().is_ok() => {
+                        alerts.recovery_completed(&event).await.map(|_| ())
+                    }
+                    _ => {
+                        EventStore::new(alerts.pool.clone(), Module::Data)
+                            .quarantine_raw(bank_data::alerts::SECURITY_CONSUMER, &payload)
                             .await
                     }
                 }
@@ -797,6 +831,28 @@ async fn main() -> anyhow::Result<()> {
             bank_data::analytics::Warehouse::new(pool.clone()),
             receiver.clone(),
         ));
+        let (alerts, security_broker, security_stop) = (
+            bank_data::alerts::Alerts::new(pool.clone()),
+            broker.clone(),
+            receiver.clone(),
+        );
+        tasks.spawn(async move {
+            while react_to_security(
+                alerts.clone(),
+                security_broker.clone(),
+                security_stop.clone(),
+            )
+            .await
+            .is_err()
+                && !*security_stop.borrow()
+            {
+                tracing::warn!(
+                    code = "SECURITY_CONSUMER_RECONNECT",
+                    "restarting security reaction consumer"
+                );
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
         core_data = Some(std::sync::Arc::new(bank_data::Data::new(
             pool,
             std::sync::Arc::new(bank_core::Core::new(Module::Core.connect().await?)),

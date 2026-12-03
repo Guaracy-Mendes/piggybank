@@ -239,14 +239,16 @@ impl Partners {
         id: Uuid,
         approve: bool,
         accounts: &[Uuid],
+        owned: &[Uuid],
     ) -> Result<Value> {
         Ok(
-            sqlx::query_scalar("SELECT identity.consent_authorize($1,$2,$3,$4,$5)")
+            sqlx::query_scalar("SELECT identity.consent_authorize($1,$2,$3,$4,$5,$6)")
                 .bind(person_json(actor)?)
                 .bind(person.0)
                 .bind(id)
                 .bind(approve)
                 .bind(accounts)
+                .bind(owned)
                 .fetch_one(&self.pool)
                 .await?,
         )

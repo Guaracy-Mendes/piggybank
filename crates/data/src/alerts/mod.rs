@@ -2,10 +2,17 @@
 //! Data schema (and owned cases); balances and journals stay Core-only.
 use anyhow::{Result, ensure};
 use bank_controls::entitlements::Entitlements;
-use bank_platform::domain::{ActorContext, TrustContext};
+use bank_platform::{
+    database::Module,
+    domain::{ActorContext, EventEnvelope, TrustContext},
+    events::EventStore,
+};
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
+
+/// data's queue for controls' `recovery.completed` events (P5: controls no longer writes data's tables).
+pub const SECURITY_CONSUMER: &str = "data-security-v1";
 
 #[derive(Clone)]
 pub struct Alerts {
@@ -25,6 +32,41 @@ pub(crate) async fn actor_person(
 impl Alerts {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+    /// Queues the customer's recovery notice from controls' `recovery.completed`, exactly once per event.
+    pub async fn recovery_completed(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Data);
+        if event.schema_version != 1
+            || event.producer != "controls"
+            || event.event_type != "recovery.completed"
+        {
+            store
+                .quarantine(SECURITY_CONSUMER, event, "UNREGISTERED_CONTROLS_EVENT")
+                .await?;
+            return Ok(false);
+        }
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let (Some(recovery), Some(person), Some(kind)) = (
+            field("recoveryId").and_then(|v| Uuid::parse_str(v).ok()),
+            field("personId").and_then(|v| Uuid::parse_str(v).ok()),
+            field("kind"),
+        ) else {
+            store
+                .quarantine(SECURITY_CONSUMER, event, "INVALID_RECOVERY_FACT")
+                .await?;
+            return Ok(false);
+        };
+        let Some(mut consumption) = store.begin(SECURITY_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT data.recovery_completed($1,$2,$3)")
+            .bind(recovery)
+            .bind(person)
+            .bind(kind)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
     }
     async fn scalar(&self, sql: &'static str) -> Result<Value> {
         Ok(sqlx::query_scalar(sql).fetch_one(&self.pool).await?)

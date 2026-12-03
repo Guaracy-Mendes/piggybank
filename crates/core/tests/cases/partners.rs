@@ -100,6 +100,17 @@ impl P {
     async fn person(&self, a: &ActorContext) -> Result<PartyId> {
         self.c.person(a).await
     }
+    /// What the ledger tells identity (P5): the person's own active accounts.
+    async fn owned(&self, person: PartyId) -> Result<Vec<Uuid>> {
+        Ok(self
+            .core
+            .accounts_for(person)
+            .await?
+            .into_iter()
+            .filter(|a| a.state == "ACTIVE")
+            .map(|a| a.id.0)
+            .collect())
+    }
     async fn can(&self, a: &ActorContext, action: Action, account: Uuid) -> Result<bool> {
         let authority = self.core.authority(AccountId(account), action).await?;
         self.c.authorize(a, action, Some(&authority), account).await
@@ -318,13 +329,27 @@ async fn partner_consent_scopes_accounts_quota_and_revocation_hold() -> Result<(
     let alice = p.person(&p.alice).await?;
     assert!(
         p.partners
-            .authorize(&p.alice, alice, consent, true, &[p.bob_account])
+            .authorize(
+                &p.alice,
+                alice,
+                consent,
+                true,
+                &[p.bob_account],
+                &p.owned(alice).await?
+            )
             .await
             .is_err()
     );
     let granted = p
         .partners
-        .authorize(&p.alice, alice, consent, true, &[p.alice_account])
+        .authorize(
+            &p.alice,
+            alice,
+            consent,
+            true,
+            &[p.alice_account],
+            &p.owned(alice).await?,
+        )
         .await?;
     assert_eq!(granted["state"], "ACTIVE");
     // Bob can no longer see or claim the consent once it is bound to Alice.
@@ -332,7 +357,14 @@ async fn partner_consent_scopes_accounts_quota_and_revocation_hold() -> Result<(
     assert!(p.partners.customer_view(bob, consent).await.is_err());
     assert!(
         p.partners
-            .authorize(&p.bob, bob, consent, true, &[p.bob_account])
+            .authorize(
+                &p.bob,
+                bob,
+                consent,
+                true,
+                &[p.bob_account],
+                &p.owned(bob).await?
+            )
             .await
             .is_err()
     );
@@ -427,7 +459,14 @@ async fn partner_consent_scopes_accounts_quota_and_revocation_hold() -> Result<(
         .await?;
     let second = uuid(&second["consentId"]);
     p.partners
-        .authorize(&p.alice, alice, second, true, &[p.alice_account])
+        .authorize(
+            &p.alice,
+            alice,
+            second,
+            true,
+            &[p.alice_account],
+            &p.owned(alice).await?,
+        )
         .await?;
     let second_actor = p
         .partners
@@ -476,7 +515,14 @@ async fn partner_callbacks_are_queued_once_and_versions_report_sunset() -> Resul
     let consent = uuid(&consent["consentId"]);
     let alice = p.person(&p.alice).await?;
     p.partners
-        .authorize(&p.alice, alice, consent, true, &[p.alice_account])
+        .authorize(
+            &p.alice,
+            alice,
+            consent,
+            true,
+            &[p.alice_account],
+            &p.owned(alice).await?,
+        )
         .await?;
     let binding = p.partners.binding(client, consent).await?.unwrap();
     let actor = binding.actor(client);
@@ -536,7 +582,8 @@ async fn assisted_sessions_need_customer_authorization_and_channel_policy() -> R
                 &other,
                 other_person,
                 Uuid::new_v4(),
-                &open("CALL_CENTER", "VERIFIED_CONTACT_CALLBACK")
+                &open("CALL_CENTER", "VERIFIED_CONTACT_CALLBACK"),
+                !p.core.accounts_for(alice).await?.is_empty(),
             )
             .await
             .is_err()
@@ -547,7 +594,8 @@ async fn assisted_sessions_need_customer_authorization_and_channel_policy() -> R
                 &agent,
                 agent_person,
                 Uuid::new_v4(),
-                &open("CALL_CENTER", "ID_DOCUMENT_SIGHTED")
+                &open("CALL_CENTER", "ID_DOCUMENT_SIGHTED"),
+                !p.core.accounts_for(alice).await?.is_empty(),
             )
             .await
             .is_err()
@@ -558,6 +606,7 @@ async fn assisted_sessions_need_customer_authorization_and_channel_policy() -> R
             agent_person,
             Uuid::new_v4(),
             &open("CALL_CENTER", "VERIFIED_CONTACT_CALLBACK"),
+            !p.core.accounts_for(alice).await?.is_empty(),
         )
         .await?;
     assert_eq!(session["state"], "AWAITING_CUSTOMER");

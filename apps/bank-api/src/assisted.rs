@@ -121,8 +121,15 @@ async fn open(
 ) -> Result<(StatusCode, Json<Value>), StatusCode> {
     let (staff, me) = person(&a, &h, Trust::Workforce, true).await?;
     let data = json!({"channel": b.channel, "customerPerson": b.customer_person, "verification": b.verification, "purpose": b.purpose});
+    // P5: whether the customer holds an account comes from the ledger; controls decides with it.
+    let owns = !a
+        .ledger
+        .accounts_for(PartyId(b.customer_person))
+        .await
+        .map_err(error)?
+        .is_empty();
     a.assisted
-        .open(&staff, me, key(&h)?, &data)
+        .open(&staff, me, key(&h)?, &data, owns)
         .await
         .map(|v| (StatusCode::CREATED, Json(v)))
         .map_err(error)

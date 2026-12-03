@@ -2,8 +2,8 @@
 //! Every authority check is repeated inside PostgreSQL; this module only resolves the canonical person.
 use crate::entitlements::Entitlements;
 use anyhow::Result;
-use bank_platform::domain::ActorContext;
-use serde_json::Value;
+use bank_platform::domain::{ActorContext, PartyId};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -21,20 +21,49 @@ impl Security {
             controls.person(actor).await?.0,
         ))
     }
-    pub async fn request_recovery(
+    /// `facts` asks the ledger about the request's customer (issuer, subject, person): see
+    /// `bank_core::Core::recovery_facts`. P5: controls no longer reads ledger tables itself.
+    pub async fn request_recovery<F>(
         &self,
         controls: &Entitlements,
         actor: &ActorContext,
         key: Uuid,
         input: &Value,
-    ) -> Result<Value> {
+        facts: F,
+    ) -> Result<Value>
+    where
+        F: AsyncFnOnce(String, String, PartyId) -> Result<Value>,
+    {
         let (a, p) = self.who(controls, actor).await?;
+        let subject: Value = sqlx::query_scalar("SELECT controls.recovery_subject($1,$2,$3)")
+            .bind(&a)
+            .bind(p)
+            .bind(input)
+            .fetch_one(&self.pool)
+            .await?;
+        let person = subject["personId"]
+            .as_str()
+            .and_then(|v| Uuid::parse_str(v).ok());
+        let facts = match (
+            subject["issuer"].as_str(),
+            subject["subject"].as_str(),
+            person,
+        ) {
+            (Some(issuer), Some(sub), Some(person)) => {
+                facts(issuer.to_owned(), sub.to_owned(), PartyId(person)).await?
+            }
+            // Unknown customer: request_recovery refuses it, in its own order of checks.
+            _ => {
+                json!({"customerKnown": false, "contactChangedRecently": false, "ownedAccounts": []})
+            }
+        };
         Ok(
-            sqlx::query_scalar("SELECT controls.request_recovery($1,$2,$3,$4)")
+            sqlx::query_scalar("SELECT controls.request_recovery($1,$2,$3,$4,$5)")
                 .bind(a)
                 .bind(p)
                 .bind(key)
                 .bind(input)
+                .bind(facts)
                 .fetch_one(&self.pool)
                 .await?,
         )

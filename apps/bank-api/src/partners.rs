@@ -531,8 +531,21 @@ async fn customer_authorize(
     Json(b): Json<Authorization>,
 ) -> Result<Json<Value>, StatusCode> {
     let (actor, person) = customer(&a, &h, true).await?;
+    // P5: the customer's own active accounts come from the ledger; identity checks the choice against them.
+    let owned: Vec<Uuid> = match b.approve {
+        true => a
+            .ledger
+            .accounts_for(person)
+            .await
+            .map_err(error)?
+            .into_iter()
+            .filter(|account| account.state == "ACTIVE")
+            .map(|account| account.id.0)
+            .collect(),
+        false => vec![],
+    };
     a.partners
-        .authorize(&actor, person, id, b.approve, &b.account_ids)
+        .authorize(&actor, person, id, b.approve, &b.account_ids, &owned)
         .await
         .map(Json)
         .map_err(error)

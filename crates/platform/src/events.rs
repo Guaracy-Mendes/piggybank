@@ -185,6 +185,54 @@ impl EventStore {
         tx.commit().await?;
         Ok(true)
     }
+    /// Exactly-once application of one registered event (P5 projections and reactions). Opens the consumer's
+    /// transaction after the inbox and aggregate-version checks; the caller applies its effect on `Consumption::tx`
+    /// and calls `finish`, which records the inbox row in the same transaction. `None`: already applied (same
+    /// fingerprint) or quarantined (conflicting identity or version gap), so there is nothing to do.
+    pub async fn begin(
+        &self,
+        consumer: &str,
+        event: &EventEnvelope,
+    ) -> Result<Option<Consumption>> {
+        event.validate()?;
+        let digest = fingerprint(event)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(self.sql("INSERT INTO {schema}.consumer_versions(consumer,producer,aggregate_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING"))
+            .bind(consumer).bind(&event.producer).bind(event.aggregate_id).execute(&mut *tx).await?;
+        let version:i64=sqlx::query_scalar(self.sql("SELECT version FROM {schema}.consumer_versions WHERE consumer=$1 AND producer=$2 AND aggregate_id=$3 FOR UPDATE"))
+            .bind(consumer).bind(&event.producer).bind(event.aggregate_id).fetch_one(&mut *tx).await?;
+        let prior: Option<String> = sqlx::query_scalar(
+            self.sql("SELECT fingerprint FROM {schema}.inbox WHERE consumer=$1 AND event_id=$2"),
+        )
+        .bind(consumer)
+        .bind(event.event_id.0)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(prior) = prior {
+            tx.rollback().await?;
+            if prior != digest {
+                self.quarantine(consumer, event, "CONFLICTING_EVENT_IDENTITY")
+                    .await?;
+            }
+            return Ok(None);
+        }
+        if event.aggregate_version != version + 1 {
+            tx.rollback().await?;
+            self.quarantine(consumer, event, "AGGREGATE_VERSION_GAP")
+                .await?;
+            return Ok(None);
+        }
+        Ok(Some(Consumption {
+            tx,
+            store: self.clone(),
+            consumer: consumer.to_owned(),
+            event_id: event.event_id.0,
+            producer: event.producer.clone(),
+            aggregate_id: event.aggregate_id,
+            version: event.aggregate_version,
+            digest,
+        }))
+    }
     pub async fn replay<A: ReplayAuthorizer>(
         &self,
         consumer: &str,
@@ -247,4 +295,34 @@ pub async fn operation_fact(
     EventStore::new(pool.clone(), Module::Platform)
         .stage(tx, &event)
         .await
+}
+
+/// An event being applied exactly once (`EventStore::begin`).
+pub struct Consumption {
+    pub tx: Transaction<'static, Postgres>,
+    store: EventStore,
+    consumer: String,
+    event_id: Uuid,
+    producer: String,
+    aggregate_id: Uuid,
+    version: i64,
+    digest: String,
+}
+impl Consumption {
+    /// Records the inbox row and the consumer's aggregate version, then commits the caller's effect with them.
+    pub async fn finish(mut self) -> Result<()> {
+        sqlx::query(
+            self.store
+                .sql("INSERT INTO {schema}.inbox(consumer,event_id,fingerprint) VALUES($1,$2,$3)"),
+        )
+        .bind(&self.consumer)
+        .bind(self.event_id)
+        .bind(&self.digest)
+        .execute(&mut *self.tx)
+        .await?;
+        sqlx::query(self.store.sql("UPDATE {schema}.consumer_versions SET version=$4 WHERE consumer=$1 AND producer=$2 AND aggregate_id=$3"))
+            .bind(&self.consumer).bind(&self.producer).bind(self.aggregate_id).bind(self.version).execute(&mut *self.tx).await?;
+        self.tx.commit().await?;
+        Ok(())
+    }
 }

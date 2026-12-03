@@ -109,7 +109,7 @@ def main():
         # UI-03: contact verification is customer-only, reads the issuer's email, and needs CSRF to send.
         status,body,_=call(alice,"/auth/customer/contact-verification")
         contact=json.loads(body)
-        assert status==200 and contact["verified"] is True and contact["destination"]=="a•••@example.invalid" and contact["delivery"]=="SIMULATED_OUTBOX",contact
+        assert status==200 and contact["verified"] is True and contact["destination"]=="a•••@example.invalid" and contact["delivery"]=="NOTIFICATION_SERVICE",contact
         assert call(alice,"/auth/customer/contact-verification","POST",b"")[0]==403
         alice_csrf=next(c.value for c in jar if c.name=="pb_csrf_customer")
         assert call(alice,"/auth/customer/contact-verification","POST",b"",{"X-CSRF-Token":alice_csrf,"Origin":BASE})[0]==409

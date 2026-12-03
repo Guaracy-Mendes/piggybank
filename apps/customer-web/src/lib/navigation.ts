@@ -31,6 +31,8 @@ export function navigate(path: string) {
 export function useRoute() {
   const [current, setCurrent] = useState(route);
   useEffect(() => {
+    // The server renders without the hash, so hydration can keep its "/home"; read the real route once mounted.
+    setCurrent(route());
     const changed = () => {
       setCurrent(route());
       document.getElementById("main")?.focus({ preventScroll: true });

@@ -218,6 +218,34 @@ impl Core {
             delegates,
         })
     }
+    /// What controls needs to score a recovery request (P5: controls no longer reads ledger tables): whether the
+    /// issuer subject is a known customer, whether its contact details changed in the last 7 days, and the accounts
+    /// the person owns.
+    pub async fn recovery_facts(
+        &self,
+        issuer: &str,
+        subject: &str,
+        person: PartyId,
+    ) -> Result<serde_json::Value> {
+        let (known, changed): (bool, bool) = sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM core.parties WHERE issuer=$1 AND subject=$2),\
+             EXISTS(SELECT 1 FROM core.contact_changes c JOIN core.parties p ON p.id=c.party_id \
+                    WHERE p.issuer=$1 AND p.subject=$2 AND c.created_at>clock_timestamp()-interval '7 days')",
+        )
+        .bind(issuer)
+        .bind(subject)
+        .fetch_one(&self.pool)
+        .await?;
+        let owned: Vec<Uuid> = self
+            .accounts_for(person)
+            .await?
+            .into_iter()
+            .map(|a| a.id.0)
+            .collect();
+        Ok(
+            serde_json::json!({"customerKnown": known, "contactChangedRecently": changed, "ownedAccounts": owned}),
+        )
+    }
     pub async fn accounts_for(&self, person: PartyId) -> Result<Vec<AccountSummary>> {
         let rows=sqlx::query("SELECT r.*,a.state,a.debit_blocked,a.credit_blocked FROM core.account_registry r JOIN core.ledger_accounts a ON a.id=r.id JOIN core.account_relationships x ON x.account_id=r.id WHERE x.person_id=$1 AND x.kind='OWNER' AND x.revoked_at IS NULL ORDER BY r.created_at,r.id LIMIT 100").bind(person.0).fetch_all(&self.pool).await?;
         Ok(rows

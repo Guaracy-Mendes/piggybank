@@ -129,6 +129,32 @@ impl Ledger {
         }
     }
 
+    /// Whether an issuer subject is a known customer, recent contact changes and owned accounts (recovery scoring).
+    pub async fn recovery_facts(
+        &self,
+        issuer: &str,
+        subject: &str,
+        person: PartyId,
+    ) -> Result<Value> {
+        match self {
+            Ledger::Local { core, .. } => core.recovery_facts(issuer, subject, person).await,
+            Ledger::Remote(client) => {
+                let query = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("issuer", issuer)
+                    .append_pair("subject", subject)
+                    .append_pair("person", &person.0.to_string())
+                    .finish();
+                client
+                    .get(
+                        Service::Ledger,
+                        &format!("/internal/v1/ledger/recovery-facts?{query}"),
+                        None,
+                    )
+                    .await
+            }
+        }
+    }
+
     pub async fn publish_product(
         &self,
         actor: &ActorContext,

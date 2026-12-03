@@ -32,19 +32,22 @@ impl Assisted {
         actor.roles = vec![format!("assisted:{session}")];
         actor
     }
+    /// `customer_owns`: the ledger lists at least one current owner relationship for the customer (P5).
     pub async fn open(
         &self,
         staff: &ActorContext,
         person: PartyId,
         key: Uuid,
         data: &Value,
+        customer_owns: bool,
     ) -> Result<Value> {
         Ok(
-            sqlx::query_scalar("SELECT controls.open_assisted_session($1,$2,$3,$4)")
+            sqlx::query_scalar("SELECT controls.open_assisted_session($1,$2,$3,$4,$5)")
                 .bind(serde_json::to_value(staff)?)
                 .bind(person.0)
                 .bind(key)
                 .bind(data)
+                .bind(customer_owns)
                 .fetch_one(&self.pool)
                 .await?,
         )

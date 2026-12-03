@@ -409,6 +409,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -491,6 +492,7 @@ dependencies = [
  "anyhow",
  "bank-controls",
  "bank-core",
+ "bank-data",
  "bank-platform",
  "chrono",
  "serde",

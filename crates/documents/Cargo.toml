@@ -16,6 +16,7 @@ sha2.workspace=true
 sqlx.workspace=true
 uuid.workspace=true
 [dev-dependencies]
+bank-data.workspace=true
 bank-platform={workspace=true,features=["test-support"]}
 tokio.workspace=true
 [lints]
