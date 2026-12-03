@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_documents::{
     retention::{DataRequestInput, HoldInput, Restricted},
     statements::{AccessDenied, NotReady, Records},
@@ -19,8 +19,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Records, Entitlements)>;
-pub fn router(identity: IdentityService, records: Records, controls: Entitlements) -> Router {
+type App = Arc<(IdentityService, Records, Authority)>;
+pub fn router(identity: IdentityService, records: Records, controls: Authority) -> Router {
     Router::new()
         .route("/api/v1/documents", get(customer_documents))
         .route("/api/v1/accounts/{id}/statements", post(customer_generate))
@@ -67,6 +67,10 @@ pub fn router(identity: IdentityService, records: Records, controls: Entitlement
         .with_state(Arc::new((identity, records, controls)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // An owner's refusal through its internal API keeps its status (P5).
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if let Some(denied) = e.downcast_ref::<AccessDenied>() {
         // Do not reveal whether a reference exists for another person; spent references are gone.
         return match denied.0.as_str() {

@@ -684,6 +684,76 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/product-versions/{id}": {
+      "get": {
+        "operationId": "internalProductVersion",
+        "summary": "A published product version (terms publication checks the terms fit it)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "code",
+                    "version",
+                    "effectiveFrom",
+                    "effectiveUntil"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "effectiveFrom": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "effectiveUntil": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

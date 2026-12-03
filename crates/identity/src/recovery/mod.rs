@@ -92,7 +92,7 @@ impl IdentityService {
                 .context("issuer required action failed")?;
         }
         let issuer = self.verifier.issuer(Trust::Customer);
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.db()?.begin().await?;
         let browser = sqlx::query("DELETE FROM identity.sessions WHERE issuer=$1 AND subject=$2")
             .bind(&issuer)
             .bind(subject.to_string())

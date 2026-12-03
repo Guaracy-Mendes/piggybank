@@ -1,7 +1,7 @@
 //! WP-25 period statements: readiness-gated immutable versions from native Core journals,
 //! single-use short-lived retrieval and access evidence. Authority is rechecked inside PostgreSQL.
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::{ActorContext, TrustContext};
 use chrono::NaiveDate;
 use serde_json::Value;
@@ -65,7 +65,7 @@ impl Records {
     /// Idempotent: an unchanged native snapshot returns the existing version.
     pub async fn generate(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         account: Uuid,
         period_start: NaiveDate,
@@ -90,7 +90,7 @@ impl Records {
     }
     pub async fn link(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         version: Uuid,
     ) -> Result<Value> {
@@ -111,7 +111,7 @@ impl Records {
     /// Consumes the single-use reference. Expired, reused, foreign or disposed references are denied.
     pub async fn redeem(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         token: &str,
     ) -> Result<Value> {
@@ -135,7 +135,7 @@ impl Records {
     }
     pub async fn customer_documents(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
     ) -> Result<Value> {
         ensure!(actor.trust == TrustContext::Customer, "Customer required");
@@ -148,7 +148,7 @@ impl Records {
     }
     pub async fn staff_documents(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         account: Uuid,
     ) -> Result<Value> {

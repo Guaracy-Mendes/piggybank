@@ -24,7 +24,23 @@ pub enum ChangeKind {
     FinanceCorrection,
 }
 impl ChangeKind {
-    fn code(self) -> &'static str {
+    pub const ALL: [ChangeKind; 11] = [
+        Self::Product,
+        Self::Correction,
+        Self::Terms,
+        Self::Master,
+        Self::Rail,
+        Self::FinanceChart,
+        Self::FinanceReport,
+        Self::PeriodicPolicy,
+        Self::PeriodicOffer,
+        Self::PeriodicActivation,
+        Self::FinanceCorrection,
+    ];
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.code() == code)
+    }
+    pub fn code(self) -> &'static str {
         match self {
             Self::Product => "PRODUCT",
             Self::Terms => "TERMS",
@@ -89,6 +105,30 @@ pub struct ChangeRecord {
     pub expires_at: DateTime<Utc>,
 }
 impl ApprovedChange {
+    /// Only the controls facade builds one from controls' own answer (`authority::Authority::Remote`), and it checks
+    /// the binding before handing it out.
+    pub(crate) fn from_parts(
+        id: Uuid,
+        kind: ChangeKind,
+        resource: Uuid,
+        digest: String,
+        maker: Uuid,
+        checker: Uuid,
+    ) -> Self {
+        Self {
+            id,
+            kind: kind.code(),
+            resource,
+            digest,
+            maker,
+            checker,
+        }
+    }
+    /// What controls' internal API returns for an approved change (`/internal/v1/controls/changes/{id}/execution`).
+    pub fn view(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"kind":self.kind,"resourceId":self.resource,"digest":self.digest,
+            "makerPerson":self.maker,"checkerPerson":self.checker})
+    }
     pub fn id(&self) -> Uuid {
         self.id
     }

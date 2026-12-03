@@ -27,11 +27,12 @@ pub enum Ledger {
 }
 
 impl Ledger {
-    pub async fn new(service: Service, controls: &Entitlements) -> Result<Self> {
+    /// In process only where this process may hold the ledger's role, and then (never decoupled) controls' too.
+    pub async fn new(service: Service) -> Result<Self> {
         Ok(if service.may_use(Module::Core) {
             Ledger::Local {
                 core: Core::new(Module::Core.connect().await?),
-                controls: controls.clone(),
+                controls: Entitlements::new(Module::Controls.connect().await?),
             }
         } else {
             Ledger::Remote(ServiceClient::new()?)
@@ -151,6 +152,17 @@ impl Ledger {
                         None,
                     )
                     .await
+            }
+        }
+    }
+
+    /// A published product version.
+    pub async fn product(&self, id: Uuid) -> Result<ProductVersion> {
+        match self {
+            Ledger::Local { core, .. } => core.product(id).await,
+            Ledger::Remote(client) => {
+                let path = format!("/internal/v1/ledger/product-versions/{id}");
+                client.get(Service::Ledger, &path, None).await
             }
         }
     }
@@ -304,13 +316,13 @@ pub enum TermsPublisher {
 }
 
 impl TermsPublisher {
-    pub async fn new(service: Service, controls: &Entitlements) -> Result<Self> {
+    pub async fn new(service: Service) -> Result<Self> {
         Ok(
             if service.may_use(Module::Documents) && service.may_use(Module::Core) {
                 TermsPublisher::Local {
                     terms: Terms::new(Module::Documents.connect().await?),
                     core: Core::new(Module::Core.connect().await?),
-                    controls: controls.clone(),
+                    controls: Entitlements::new(Module::Controls.connect().await?),
                 }
             } else {
                 TermsPublisher::Remote(ServiceClient::new()?)
@@ -329,7 +341,17 @@ impl TermsPublisher {
                 terms,
                 core,
                 controls,
-            } => terms.publish(core, controls, actor, proposal, draft).await,
+            } => {
+                terms
+                    .publish(
+                        async |id| core.product(id).await,
+                        &controls.clone().into(),
+                        actor,
+                        proposal,
+                        draft,
+                    )
+                    .await
+            }
             TermsPublisher::Remote(client) => {
                 let path = format!("/internal/v1/documents/terms/{proposal}/publication");
                 client

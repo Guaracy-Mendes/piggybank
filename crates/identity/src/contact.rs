@@ -111,7 +111,7 @@ impl IdentityService {
             sqlx::query_scalar("SELECT identity.contact_code_status($1,$2)")
                 .bind(issuer)
                 .bind(subject)
-                .fetch_one(&self.pool)
+                .fetch_one(self.db()?)
                 .await?
         };
         Ok(ContactVerification {
@@ -158,7 +158,7 @@ impl IdentityService {
                 .bind(subject)
                 .bind(email)
                 .bind(&code)
-                .fetch_one(&self.pool)
+                .fetch_one(self.db()?)
                 .await;
         if let Err(sqlx::Error::Database(e)) = &issued {
             match e.message() {
@@ -193,7 +193,7 @@ impl IdentityService {
             .bind(issuer)
             .bind(subject)
             .bind(candidate)
-            .fetch_one(&self.pool)
+            .fetch_one(self.db()?)
             .await?;
         let result = checked["result"].as_str().unwrap_or("EXPIRED").to_owned();
         if result == "VERIFIED" {
@@ -216,7 +216,7 @@ impl IdentityService {
                 .bind(uuid::Uuid::new_v4())
                 .bind(issuer)
                 .bind(subject)
-                .execute(&self.pool)
+                .execute(self.db()?)
                 .await?;
         }
         let mut status = self.status(issuer, subject, &user).await?;

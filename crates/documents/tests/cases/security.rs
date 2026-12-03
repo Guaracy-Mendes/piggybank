@@ -1,6 +1,6 @@
 //! WP-28: FR-IAM-06 recovery, FR-CTRL-06 access recertification, SEC-07/10 findings and AT-16 privacy requests.
 use anyhow::Result;
-use bank_controls::{entitlements::Entitlements, security::Security};
+use bank_controls::{authority::Authority, entitlements::Entitlements, security::Security};
 use bank_documents::{retention::DataRequestInput, statements::Records};
 use bank_platform::{
     database::Module,
@@ -14,6 +14,7 @@ struct S {
     db: TestDatabase,
     core: bank_core::Core,
     c: Entitlements,
+    a: Authority,
     sec: Security,
     r: Records,
     alice: ActorContext,
@@ -80,6 +81,7 @@ impl S {
             }
         }
         Ok(Self {
+            a: Authority::Local(c.clone()),
             db,
             core,
             c,
@@ -467,7 +469,7 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
     let alice = s.person(&s.alice).await?;
     let restriction =
         s.r.submit_request(
-            &s.c,
+            &s.a,
             &s.alice,
             Uuid::new_v4(),
             &DataRequestInput {
@@ -477,7 +479,7 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         )
         .await?;
     let done =
-        s.r.process_request(&s.c, &s.officer, id(&restriction["id"]))
+        s.r.process_request(&s.a, &s.officer, id(&restriction["id"]))
             .await?;
     assert_eq!(done["outcome"], "PARTIALLY_RESTRICTED");
     let statuses: Vec<&str> = done["items"]
@@ -508,7 +510,7 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
     assert!(!enabled);
     let export =
         s.r.submit_request(
-            &s.c,
+            &s.a,
             &s.alice,
             Uuid::new_v4(),
             &DataRequestInput {
@@ -518,7 +520,7 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         )
         .await?;
     let exported =
-        s.r.process_request(&s.c, &s.officer, id(&export["id"]))
+        s.r.process_request(&s.a, &s.officer, id(&export["id"]))
             .await?;
     assert_eq!(exported["outcome"], "PARTIALLY_RESTRICTED");
     let document = &exported["export"];
@@ -540,10 +542,10 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         document["identityEvidence"]["status"],
         "RESTRICTED_EVIDENCE"
     );
-    let mine = s.r.customer_documents(&s.c, &s.alice).await?;
+    let mine = s.r.customer_documents(&s.a, &s.alice).await?;
     assert_eq!(mine["dataRequests"].as_array().unwrap().len(), 2);
     assert_eq!(
-        s.r.customer_documents(&s.c, &s.bob).await?["dataRequests"],
+        s.r.customer_documents(&s.a, &s.bob).await?["dataRequests"],
         json!([])
     );
     s.close().await

@@ -243,7 +243,13 @@ async fn main() -> anyhow::Result<()> {
                 .await?;
             controls.approve_change(&checker, proposal).await?;
             terms
-                .publish(&core, &controls, &maker, proposal, &draft)
+                .publish(
+                    async |id| core.product(id).await,
+                    &controls.clone().into(),
+                    &maker,
+                    proposal,
+                    &draft,
+                )
                 .await?;
         }
         Err(e) => return Err(e),

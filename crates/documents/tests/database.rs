@@ -86,16 +86,34 @@ async fn exact_terms_and_acceptance_remain_bound_immutable_and_current() -> anyh
         .await?;
     assert!(
         terms
-            .publish(&core, &controls, &maker, proposal, &draft)
+            .publish(
+                async |id| core.product(id).await,
+                &controls.clone().into(),
+                &maker,
+                proposal,
+                &draft
+            )
             .await
             .is_err()
     );
     controls.approve_change(&checker, proposal).await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &draft)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &draft,
+        )
         .await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &draft)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &draft,
+        )
         .await?;
     let application = Uuid::new_v4();
     let acceptance = terms.accept(&customer, draft.id, application).await?;
@@ -129,7 +147,13 @@ async fn exact_terms_and_acceptance_remain_bound_immutable_and_current() -> anyh
     changed.text = "Changed terms".into();
     assert!(
         terms
-            .publish(&core, &controls, &maker, proposal, &changed)
+            .publish(
+                async |id| core.product(id).await,
+                &controls.clone().into(),
+                &maker,
+                proposal,
+                &changed
+            )
             .await
             .is_err()
     );
@@ -148,7 +172,13 @@ async fn exact_terms_and_acceptance_remain_bound_immutable_and_current() -> anyh
         .await?;
     controls.approve_change(&checker, proposal).await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &next)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &next,
+        )
         .await?;
     assert!(
         terms

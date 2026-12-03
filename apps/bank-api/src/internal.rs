@@ -12,7 +12,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use bank_controls::entitlements::{Action, Entitlements};
+use bank_controls::{
+    authority::Authority,
+    entitlements::{Action, Entitlements},
+    governance::ChangeKind,
+};
 use bank_core::{Core, inquiry::HistoryCursor, products::ProductVersion};
 use bank_documents::{Terms, TermsDraft};
 use bank_identity::IdentityService;
@@ -73,6 +77,10 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
         )
         .route("/internal/v1/ledger/recovery-facts", get(recovery_facts))
         .route("/internal/v1/ledger/journal/{id}", get(journal_batch))
+        .route(
+            "/internal/v1/ledger/product-versions/{id}",
+            get(product_version),
+        )
         .with_state(Arc::new((identity, core, controls)))
 }
 
@@ -167,6 +175,13 @@ async fn restriction(
         )
         .await,
     )
+}
+
+async fn product_version(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.product(id).await)
 }
 
 async fn publish_product(
@@ -312,20 +327,20 @@ async fn partner_detail(State(s): State<Payments>, h: HeaderMap, Path(id): Path<
 
 // ===================== Documents =====================
 
-type Documents = Arc<(IdentityService, Terms, Core, Entitlements)>;
+type Documents = Arc<(IdentityService, Terms, crate::remote::Ledger, Authority)>;
 
 pub fn documents(
     identity: IdentityService,
     terms: Terms,
-    core: Core,
-    controls: Entitlements,
+    ledger: crate::remote::Ledger,
+    controls: Authority,
 ) -> Router {
     Router::new()
         .route(
             "/internal/v1/documents/terms/{proposal}/publication",
             post(publish_terms),
         )
-        .with_state(Arc::new((identity, terms, core, controls)))
+        .with_state(Arc::new((identity, terms, ledger, controls)))
 }
 
 async fn publish_terms(
@@ -338,7 +353,71 @@ async fn publish_terms(
         Ok(actor) => actor,
         Err(status) => return status.into_response(),
     };
-    done(s.1.publish(&s.2, &s.3, &actor, proposal, &draft).await)
+    done(
+        s.1.publish(
+            async |id| s.2.product(id).await,
+            &s.3,
+            &actor,
+            proposal,
+            &draft,
+        )
+        .await,
+    )
+}
+
+// ===================== Controls =====================
+
+type ControlsState = Arc<(IdentityService, Entitlements)>;
+
+/// What services that do not own controls ask of it: the person behind an actor and approved-change proofs.
+pub fn controls(identity: IdentityService, controls: Entitlements) -> Router {
+    Router::new()
+        .route("/internal/v1/controls/person", get(controls_person))
+        .route(
+            "/internal/v1/controls/changes/{id}/execution",
+            post(change_execution),
+        )
+        .with_state(Arc::new((identity, controls)))
+}
+
+async fn controls_person(State(s): State<ControlsState>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.person(&actor)
+            .await
+            .map(|person| serde_json::json!({"personId": person.0})),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeExecution {
+    kind: String,
+    resource_id: Uuid,
+    details: Value,
+}
+
+async fn change_execution(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<ChangeExecution>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Some(kind) = ChangeKind::from_code(&body.kind) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.approved_change(&actor, id, kind, body.resource_id, &body.details)
+            .await
+            .map(|proof| proof.view()),
+    )
 }
 
 // ===================== Operations (every service but controls, which composes) =====================

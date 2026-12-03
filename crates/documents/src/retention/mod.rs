@@ -2,7 +2,7 @@
 //! and verified data-subject requests with traceable allowed/restricted outcomes.
 use crate::statements::{Bind, Records};
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::{ActorContext, TrustContext};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,7 +36,7 @@ pub struct DataRequestInput {
     #[serde(default)]
     pub detail: String,
 }
-async fn workforce(controls: &Entitlements, actor: &ActorContext) -> Result<(Value, Uuid)> {
+async fn workforce(controls: &Authority, actor: &ActorContext) -> Result<(Value, Uuid)> {
     ensure!(actor.trust == TrustContext::Workforce, "Workforce required");
     Ok((
         serde_json::to_value(actor)?,
@@ -46,7 +46,7 @@ async fn workforce(controls: &Entitlements, actor: &ActorContext) -> Result<(Val
 impl Records {
     pub async fn place_hold(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         key: Uuid,
         input: &HoldInput,
@@ -65,7 +65,7 @@ impl Records {
     }
     pub async fn release_hold(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         hold: Uuid,
         reason: &str,
@@ -88,7 +88,7 @@ impl Records {
     }
     pub async fn dispose(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         version: Uuid,
         reason: &str,
@@ -115,7 +115,7 @@ impl Records {
     }
     pub async fn dispose_export(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         request: Uuid,
         reason: &str,
@@ -142,7 +142,7 @@ impl Records {
     }
     pub async fn submit_request(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         key: Uuid,
         input: &DataRequestInput,
@@ -163,7 +163,7 @@ impl Records {
     }
     pub async fn process_request(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         request: Uuid,
     ) -> Result<Value> {
@@ -174,11 +174,7 @@ impl Records {
         )
         .await
     }
-    pub async fn data_requests(
-        &self,
-        controls: &Entitlements,
-        actor: &ActorContext,
-    ) -> Result<Value> {
+    pub async fn data_requests(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = workforce(controls, actor).await?;
         self.call(
             "SELECT documents.staff_data_requests($1,$2)",

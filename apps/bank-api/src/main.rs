@@ -42,9 +42,9 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address = %config.bind, service = service.deployable(), "starting synthetic local runtime");
     let identity = bank_identity::IdentityService::new().await?;
-    // Authorization decisions still read the controls catalogue in-process; a controls authorization API comes with
-    // the extraction of the first service that does not own it (ADR 0003, P5 later steps).
-    let controls = Entitlements::new(Module::Controls.connect().await?);
+    // Services not yet decoupled read the controls catalogue in process; decoupled ones ask controls' internal API
+    // (`bank_controls::authority::Authority`). Pools are shared per role, so this connects at most once.
+    let controls = async || anyhow::Ok(Entitlements::new(Module::Controls.connect().await?));
     let gateway = ingress::Ingress::new().await?;
     // P5 (ADR 0003): BANK_SERVICE selects one domain service's routes (default `all`, the co-located deployment).
     // Dependencies are built only for the routes this process serves, and a decoupled service holds only its own
@@ -73,8 +73,9 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     if service.runs(Service::Controls) {
+        let controls = controls().await?;
         let checks = bank_controls::checks::Checks::new(Module::Controls.connect().await?)?;
-        let ledger = remote::Ledger::new(service, &controls).await?;
+        let ledger = remote::Ledger::new(service).await?;
         app = app
             .merge(bank_identity::router(identity.clone()))
             .merge(monitoring::router(
@@ -106,14 +107,15 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 controls.clone(),
                 ledger,
-                remote::TermsPublisher::new(service, &controls).await?,
+                remote::TermsPublisher::new(service).await?,
             ))
             .merge(approvals::router(identity.clone(), controls.clone()))
             .merge(cases::router(
                 identity.clone(),
                 bank_controls::cases::Cases::new(checks.pool.clone()),
             )?)
-            .merge(providers::router(checks));
+            .merge(providers::router(checks))
+            .merge(internal::controls(identity.clone(), controls));
     }
     if service.runs(Service::Onboarding) {
         let journeys = journeys().await?;
@@ -126,6 +128,7 @@ async fn main() -> anyhow::Result<()> {
             ));
     }
     if service.runs(Service::Ledger) {
+        let controls = controls().await?;
         let core = core().await?;
         app = app
             .merge(consumer::router(
@@ -147,20 +150,23 @@ async fn main() -> anyhow::Result<()> {
             .merge(internal::ledger(identity.clone(), core, controls.clone()));
     }
     if service.runs(Service::Documents) {
+        // Decoupled (P5): controls and the ledger through their internal APIs.
+        let authority = bank_controls::authority::Authority::new(service).await?;
         app = app
             .merge(documents::router(
                 identity.clone(),
                 bank_documents::statements::Records::new(Module::Documents.connect().await?),
-                controls.clone(),
+                authority.clone(),
             ))
             .merge(internal::documents(
                 identity.clone(),
                 bank_documents::Terms::new(Module::Documents.connect().await?),
-                core().await?,
-                controls.clone(),
+                remote::Ledger::new(service).await?,
+                authority,
             ));
     }
     if service.runs(Service::Data) {
+        let controls = controls().await?;
         app = app
             .merge(analytics::router(
                 identity.clone(),

@@ -1,6 +1,7 @@
 pub mod administration;
 pub mod assisted;
 pub mod audit;
+pub mod authority;
 pub mod cases;
 pub mod checks;
 pub mod entitlements;

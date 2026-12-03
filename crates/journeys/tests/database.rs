@@ -117,7 +117,13 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         .await?;
     controls.approve_change(&checker, proposal).await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &draft)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &draft,
+        )
         .await?;
     let mut tasks = vec![];
     for _ in 0..10 {
@@ -476,7 +482,13 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         .await?;
     controls.approve_change(&checker, proposal).await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &next)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &next,
+        )
         .await?;
     assert!(matches!(
         journeys.process(changed_app, 1).await?,
@@ -576,7 +588,13 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         .await?;
     controls.approve_change(&checker, proposal).await?;
     terms
-        .publish(&core, &controls, &maker, proposal, &newest)
+        .publish(
+            async |id| core.product(id).await,
+            &controls.clone().into(),
+            &maker,
+            proposal,
+            &newest,
+        )
         .await?;
     assert!(matches!(
         journeys.process(staged, 1).await?,

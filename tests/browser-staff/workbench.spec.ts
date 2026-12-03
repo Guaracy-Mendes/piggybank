@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   test,
   expect,
@@ -396,6 +397,48 @@ test("workforce review, exact publication and entitlement administration require
     ),
   ).toBe("7");
   await accessible(reviewer.page);
+  // Exact terms for that product follow the same maker-checker path. Publication runs in documents, which checks the
+  // approval with controls and the product window with the ledger through their internal APIs (P5).
+  const [from, until] = sql(
+    `SELECT effective_from||'|'||effective_until FROM core.product_versions WHERE id='${config.resourceId}'`,
+  ).split("|");
+  const termsId = randomUUID();
+  const termsProposal = await (
+    await mutate(reviewer.context, "/api/v1/staff/configuration", {
+      kind: "TERMS",
+      details: {
+        id: termsId,
+        productVersionId: config.resourceId,
+        version: 1,
+        title: "Synthetic staff browser terms",
+        text: "Synthetic terms for the staff browser product.",
+        label: "SYNTHETIC",
+        effectiveFrom: from,
+        effectiveUntil: until,
+      },
+    })
+  ).json();
+  expect(
+    (
+      await mutate(
+        approver.context,
+        `/api/v1/staff/configuration/${termsProposal.proposalId}/approval`,
+      )
+    ).status(),
+  ).toBeLessThan(300);
+  expect(
+    (
+      await mutate(
+        reviewer.context,
+        `/api/v1/staff/configuration/${termsProposal.proposalId}/publication`,
+      )
+    ).status(),
+  ).toBeLessThan(300);
+  expect(
+    sql(
+      `SELECT product_version_id||'|'||(maker_person<>checker_person) FROM documents.terms WHERE id='${termsId}'`,
+    ),
+  ).toBe(`${config.resourceId}|true`);
   // Explicit role proposals are independently approved and revoked through audited APIs.
   const target = (
     await (await reviewer.context.request.get(base + "/api/v1/staff/me")).json()

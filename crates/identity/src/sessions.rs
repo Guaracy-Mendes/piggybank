@@ -16,10 +16,20 @@ use subtle::ConstantTimeEq;
 #[derive(Clone)]
 pub struct IdentityService {
     pub verifier: Verifier,
-    pub pool: PgPool,
+    /// The identity module's pool: only where this process may hold that role (controls, `all`, and services not
+    /// yet decoupled). Decoupled services take bearer tokens from the BFF and never read sessions or step-up proofs.
+    pub pool: Option<PgPool>,
     pub public_base: String,
 }
 impl IdentityService {
+    pub(crate) fn db(&self) -> anyhow::Result<&PgPool> {
+        self.pool
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("identity sessions are not served by this service"))
+    }
+    pub(crate) fn store(&self) -> Result<&PgPool, StatusCode> {
+        self.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+    }
     pub async fn begin_step_up(
         &self,
         trust: Trust,
@@ -43,7 +53,7 @@ impl IdentityService {
             .map(|(_, v)| v.clone())
             .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         sqlx::query("UPDATE identity.login_attempts SET nonce=$2,challenge_id=$3,intent_digest=$4,expected_issuer=$5,expected_subject=$6 WHERE state_hash=$1")
-            .bind(hash(&state)).bind(nonce).bind(challenge).bind(digest).bind(&actor.issuer).bind(&actor.subject).execute(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
+            .bind(hash(&state)).bind(nonce).bind(challenge).bind(digest).bind(&actor.issuer).bind(&actor.subject).execute(self.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
         url.set_query(None);
         for (key, value) in pairs {
             url.query_pairs_mut()
@@ -75,7 +85,7 @@ impl IdentityService {
         // 3-minute CHECK, which surfaced as an intermittent 503 (found by the WP-30 resilience drills).
         let row = sqlx::query("INSERT INTO identity.native_step_ups(challenge_id,issuer,subject,client_id,nonce,intent_digest,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,now(),now()+interval '3 minutes') ON CONFLICT(challenge_id) DO UPDATE SET created_at=EXCLUDED.created_at,expires_at=EXCLUDED.expires_at WHERE identity.native_step_ups.issuer=EXCLUDED.issuer AND identity.native_step_ups.subject=EXCLUDED.subject AND identity.native_step_ups.nonce=EXCLUDED.nonce AND identity.native_step_ups.intent_digest=EXCLUDED.intent_digest RETURNING expires_at")
             .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(nonce).bind(digest)
-            .fetch_optional(&self.pool).await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .fetch_optional(self.store()?).await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
             .ok_or(StatusCode::CONFLICT)?;
         Ok(row.get("expires_at"))
     }
@@ -94,7 +104,7 @@ impl IdentityService {
         }
         let row = sqlx::query("SELECT nonce,intent_digest,created_at FROM identity.native_step_ups WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND expires_at>clock_timestamp()")
             .bind(challenge).bind(&actor.issuer).bind(&actor.subject)
-            .fetch_optional(&self.pool).await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .fetch_optional(self.store()?).await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
             .ok_or(StatusCode::NOT_FOUND)?;
         let claims = self
             .verifier
@@ -129,7 +139,7 @@ impl IdentityService {
         )
         .ok_or(StatusCode::UNAUTHORIZED)?;
         let mut tx = self
-            .pool
+            .store()?
             .begin()
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -161,7 +171,7 @@ impl IdentityService {
         digest: &str,
     ) -> anyhow::Result<()> {
         let proof=sqlx::query("UPDATE identity.step_up_proofs SET use_operation_id=$5 WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4 AND expires_at>now() AND (use_operation_id IS NULL OR use_operation_id=$5) RETURNING id")
-            .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_optional(&self.pool).await?;
+            .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_optional(self.db()?).await?;
         anyhow::ensure!(
             proof.is_some(),
             "A current action-bound reauthentication proof is required"
@@ -175,7 +185,7 @@ impl IdentityService {
         operation: uuid::Uuid,
         digest: &str,
     ) -> anyhow::Result<bool> {
-        Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM identity.step_up_proofs WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4 AND (use_operation_id IS NULL OR use_operation_id=$5) AND expires_at>now())").bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_one(&self.pool).await?)
+        Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM identity.step_up_proofs WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4 AND (use_operation_id IS NULL OR use_operation_id=$5) AND expires_at>now())").bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_one(self.db()?).await?)
     }
     pub async fn bound_step_up_until(
         &self,
@@ -185,12 +195,17 @@ impl IdentityService {
         digest: &str,
     ) -> anyhow::Result<chrono::DateTime<chrono::Utc>> {
         Ok(sqlx::query_scalar("SELECT expires_at FROM identity.step_up_proofs WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4 AND use_operation_id=$5 AND expires_at>now()")
-            .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_one(&self.pool).await?)
+            .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_one(self.db()?).await?)
     }
     pub async fn new() -> anyhow::Result<Self> {
         Ok(Self {
             verifier: Verifier::new()?,
-            pool: bank_platform::database::Module::Identity.connect().await?,
+            pool: match bank_platform::service::Service::from_env()?
+                .may_use(bank_platform::database::Module::Identity)
+            {
+                true => Some(bank_platform::database::Module::Identity.connect().await?),
+                false => None,
+            },
             public_base: std::env::var("BANK_PUBLIC_BASE")
                 .unwrap_or_else(|_| "http://127.0.0.1:4180".into()),
         })
@@ -252,7 +267,7 @@ impl IdentityService {
             cookie(headers, &format!("pb_{}", trust.name())).ok_or(StatusCode::UNAUTHORIZED)?;
         let id_hash = hash(&session_id);
         let row=sqlx::query("SELECT access_token,refresh_token,issuer,subject,csrf_hash FROM identity.sessions WHERE id_hash=$1 AND trust=$2 AND expires_at>now()")
-            .bind(&id_hash).bind(trust.name()).fetch_optional(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?.ok_or(StatusCode::UNAUTHORIZED)?;
+            .bind(&id_hash).bind(trust.name()).fetch_optional(self.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?.ok_or(StatusCode::UNAUTHORIZED)?;
         if mutating {
             let token = headers
                 .get("x-csrf-token")
@@ -305,7 +320,7 @@ impl IdentityService {
     ) -> Result<(Identity, String), StatusCode> {
         let lease = uuid::Uuid::new_v4();
         let claimed=sqlx::query("UPDATE identity.sessions SET refresh_lease=$2,refresh_until=now()+interval '10 seconds' WHERE id_hash=$1 AND (refresh_until IS NULL OR refresh_until<now()) RETURNING id_hash")
-            .bind(id_hash).bind(lease).fetch_optional(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
+            .bind(id_hash).bind(lease).fetch_optional(self.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
         if claimed.is_none() {
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
@@ -318,15 +333,16 @@ impl IdentityService {
         )
         .bind(id_hash)
         .bind(lease)
-        .fetch_optional(&self.pool)
+        .fetch_optional(self.store()?)
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
         .ok_or(StatusCode::UNAUTHORIZED)?;
+        let pool = self.store()?;
         let release = || async {
             let _ = sqlx::query("UPDATE identity.sessions SET refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2")
                 .bind(id_hash)
                 .bind(lease)
-                .execute(&self.pool)
+                .execute(pool)
                 .await;
         };
         if let Some(access) = ring.open(
@@ -369,7 +385,7 @@ impl IdentityService {
             let issuer:String=row.get("issuer");let subject:String=row.get("subject");
             if identity.actor.issuer!=issuer || identity.actor.subject!=subject {return Err(StatusCode::UNAUTHORIZED);}
             let updated=sqlx::query("UPDATE identity.sessions SET access_token=$3,refresh_token=$4,refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2")
-                .bind(id_hash).bind(lease).bind(ring.seal(&tokens.access_token,&format!("{id_hash}:access"))).bind(ring.seal(&tokens.refresh_token.unwrap_or(refresh),&format!("{id_hash}:refresh"))).execute(&self.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
+                .bind(id_hash).bind(lease).bind(ring.seal(&tokens.access_token,&format!("{id_hash}:access"))).bind(ring.seal(&tokens.refresh_token.unwrap_or(refresh),&format!("{id_hash}:refresh"))).execute(self.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
             if updated.rows_affected()!=1 {return Err(StatusCode::UNAUTHORIZED);}
             Ok((identity,tokens.access_token))
         }.await;
@@ -380,10 +396,10 @@ impl IdentityService {
                 )
                 .bind(id_hash)
                 .bind(lease)
-                .execute(&self.pool)
+                .execute(self.store()?)
                 .await;
             } else {
-                let _=sqlx::query("UPDATE identity.sessions SET refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2").bind(id_hash).bind(lease).execute(&self.pool).await;
+                let _=sqlx::query("UPDATE identity.sessions SET refresh_lease=NULL,refresh_until=NULL WHERE id_hash=$1 AND refresh_lease=$2").bind(id_hash).bind(lease).execute(self.store()?).await;
             }
         }
         result
@@ -564,7 +580,7 @@ async fn begin(
     let verifier = random();
     let nonce = random();
     sqlx::query("INSERT INTO identity.login_attempts(state_hash,trust,verifier,nonce,expires_at) VALUES($1,$2,$3,$4,now()+interval '5 minutes')")
-        .bind(hash(&state)).bind(trust.name()).bind(&verifier).bind(&nonce).execute(&service.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
+        .bind(hash(&state)).bind(trust.name()).bind(&verifier).bind(&nonce).execute(service.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
     let mut url = url::Url::parse(&format!(
         "{}/protocol/openid-connect/auth",
         service.verifier.issuer(trust)
@@ -645,7 +661,7 @@ async fn callback(
         return Err(StatusCode::UNAUTHORIZED);
     }
     let attempt=sqlx::query("DELETE FROM identity.login_attempts WHERE state_hash=$1 AND trust=$2 AND expires_at>now() RETURNING *")
-        .bind(hash(&state)).bind(trust.name()).fetch_optional(&service.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?.ok_or(StatusCode::UNAUTHORIZED)?;
+        .bind(hash(&state)).bind(trust.name()).fetch_optional(service.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?.ok_or(StatusCode::UNAUTHORIZED)?;
     let verifier: String = attempt.get("verifier");
     let nonce: String = attempt.get("nonce");
     let tokens: Tokens = service
@@ -689,7 +705,7 @@ async fn callback(
     let ring = crate::seal::KeyRing::load().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let csrf = random();
     let mut tx = service
-        .pool
+        .store()?
         .begin()
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -791,7 +807,7 @@ async fn logout(
     let session =
         cookie(&headers, &format!("pb_{}", trust.name())).ok_or(StatusCode::UNAUTHORIZED)?;
     let mut tx = service
-        .pool
+        .store()?
         .begin()
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -906,6 +922,6 @@ async fn end_session(
     if ticket.len() > 128 {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let location:Option<String>=sqlx::query_scalar("DELETE FROM identity.logout_navigation WHERE ticket_hash=$1 AND trust=$2 AND expires_at>now() RETURNING location").bind(hash(&ticket)).bind(trust.name()).fetch_optional(&service.pool).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
+    let location:Option<String>=sqlx::query_scalar("DELETE FROM identity.logout_navigation WHERE ticket_hash=$1 AND trust=$2 AND expires_at>now() RETURNING location").bind(hash(&ticket)).bind(trust.name()).fetch_optional(service.store()?).await.map_err(|_|StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Redirect::to(&location.ok_or(StatusCode::UNAUTHORIZED)?))
 }

@@ -151,7 +151,7 @@ impl Fixture {
             .await?;
         let identity = IdentityService {
             verifier: Verifier::new()?,
-            pool: db.module(Module::Identity).await?,
+            pool: Some(db.module(Module::Identity).await?),
             public_base: "http://127.0.0.1:4180".into(),
         };
         let p = Payments {

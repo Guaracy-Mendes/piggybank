@@ -4,8 +4,8 @@ pub mod periodic;
 pub mod retention;
 pub mod statements;
 use anyhow::{Result, ensure};
-use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
-use bank_core::Core;
+use bank_controls::{authority::Authority, governance::ChangeKind};
+use bank_core::products::ProductVersion;
 use bank_platform::{
     database::Module,
     domain::{ActorContext, EventEnvelope, EventId, TrustContext},
@@ -61,16 +61,25 @@ impl Terms {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-    pub async fn publish(
+    /// Publishes approved terms. `product` reads the published product version from the ledger (in process or
+    /// through its internal API); `controls` proves the independent approval.
+    pub async fn publish<F>(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        product: F,
+        controls: &Authority,
         actor: &ActorContext,
         proposal: Uuid,
         draft: &TermsDraft,
-    ) -> Result<()> {
+    ) -> Result<()>
+    where
+        F: AsyncFnOnce(Uuid) -> Result<ProductVersion>,
+    {
         draft.validate()?;
-        let product = core.product(draft.product_version_id).await?;
+        let product = product(draft.product_version_id).await?;
+        ensure!(
+            product.id == draft.product_version_id,
+            "Terms must fit the published offer"
+        );
         ensure!(
             draft.effective_from >= product.effective_from
                 && draft.effective_until <= product.effective_until,

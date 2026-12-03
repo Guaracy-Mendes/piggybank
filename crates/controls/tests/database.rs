@@ -180,7 +180,7 @@ async fn authority_maker_checker_and_action_proofs_hold() -> anyhow::Result<()> 
     );
     let identity = bank_identity::IdentityService {
         verifier: bank_identity::oidc::Verifier::new()?,
-        pool: identity_pool.clone(),
+        pool: Some(identity_pool.clone()),
         public_base: "http://127.0.0.1:4180".into(),
     };
     assert!(

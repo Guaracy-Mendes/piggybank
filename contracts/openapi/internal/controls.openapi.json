@@ -1,0 +1,211 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Piggybank controls internal API",
+    "version": "1.0.0",
+    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker). Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1"
+    }
+  ],
+  "paths": {
+    "/internal/v1/controls/person": {
+      "get": {
+        "operationId": "internalPerson",
+        "summary": "The authoritative person linked to the actor's issuer and subject",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "403": {
+            "description": "No authoritative person link"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/changes/{id}/execution": {
+      "post": {
+        "operationId": "internalChangeExecution",
+        "summary": "Proof that an approved change binds exactly these details and its checker is still authorized",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "resourceId",
+                  "details"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PRODUCT",
+                      "CORRECTION",
+                      "TERMS",
+                      "MASTER_REFERENCE",
+                      "RAIL_POLICY",
+                      "FINANCE_CHART",
+                      "FINANCE_REPORT",
+                      "PERIODIC_POLICY",
+                      "PERIODIC_OFFER",
+                      "PERIODIC_ACTIVATION",
+                      "FINANCE_CORRECTION"
+                    ]
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "details": {
+                    "description": "The exact material details the change was approved for; their canonical digest must match.",
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved-change proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "kind",
+                    "resourceId",
+                    "digest",
+                    "makerPerson",
+                    "checkerPerson"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "resourceId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "makerPerson": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "checkerPerson": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "403": {
+            "description": "Not approved, approval authority revoked, or scope changed"
+          },
+          "404": {
+            "description": "No approved, unexpired change"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Workforce-realm client-credentials token of the first-party service client."
+      }
+    },
+    "parameters": {
+      "Actor": {
+        "name": "x-bank-actor",
+        "in": "header",
+        "required": true,
+        "description": "The actor the caller built from verified identity (base64url JSON).",
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

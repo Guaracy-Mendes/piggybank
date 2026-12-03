@@ -1,6 +1,6 @@
 //! WP-25: AT-15 statement versions/retrieval and AT-16 retention, legal hold and data requests.
 use anyhow::Result;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::{authority::Authority, entitlements::Entitlements};
 use bank_core::Core;
 use bank_documents::{
     retention::{DataRequestInput, HoldInput, Restricted},
@@ -20,6 +20,7 @@ struct F {
     db: TestDatabase,
     core: Core,
     c: Entitlements,
+    a: Authority,
     r: Records,
     alice: ActorContext,
     bob: ActorContext,
@@ -105,6 +106,7 @@ impl F {
             .execute(&db.migrator)
             .await?;
         Ok(Self {
+            a: Authority::Local(c.clone()),
             db,
             core,
             c,
@@ -158,9 +160,9 @@ impl F {
         Ok(batch)
     }
     async fn download(&self, who: &ActorContext, version: Uuid) -> Result<Value> {
-        let link = self.r.link(&self.c, who, version).await?;
+        let link = self.r.link(&self.a, who, version).await?;
         self.r
-            .redeem(&self.c, who, link["token"].as_str().unwrap())
+            .redeem(&self.a, who, link["token"].as_str().unwrap())
             .await
     }
     async fn count(&self, sql: &'static str) -> Result<i64> {
@@ -205,7 +207,7 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     // Open period: nothing is published; the refusal is evidence.
     f.clock("2026-09-30").await?;
     let early =
-        f.r.generate(&f.c, &f.alice, f.account, sep)
+        f.r.generate(&f.a, &f.alice, f.account, sep)
             .await
             .unwrap_err();
     let readiness = &early.downcast_ref::<NotReady>().expect("not ready").0;
@@ -217,13 +219,13 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     );
     assert_eq!(f.count("SELECT count(*) FROM documents.document_access WHERE action='GENERATE' AND outcome='NOT_READY'").await?, 1);
     assert!(
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-09-02"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-09-02"))
             .await
             .is_err()
     );
-    assert!(f.r.generate(&f.c, &f.bob, f.account, sep).await.is_err());
+    assert!(f.r.generate(&f.a, &f.bob, f.account, sep).await.is_err());
     f.clock("2026-10-01").await?;
-    let v1 = f.r.generate(&f.c, &f.alice, f.account, sep).await?;
+    let v1 = f.r.generate(&f.a, &f.alice, f.account, sep).await?;
     assert_eq!(
         (
             v1["created"].as_bool(),
@@ -232,7 +234,7 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
         ),
         (Some(true), Some(1), Some("INITIAL"))
     );
-    let again = f.r.generate(&f.c, &f.support, f.account, sep).await?;
+    let again = f.r.generate(&f.a, &f.support, f.account, sep).await?;
     assert_eq!(
         (again["id"].clone(), again["created"].as_bool()),
         (v1["id"].clone(), Some(false))
@@ -252,33 +254,33 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     assert!(d["supersededBy"].is_null());
     // Cross-customer, reused, foreign-actor and expired references are denied and recorded.
     assert_eq!(
-        denied(f.r.link(&f.c, &f.bob, v1_id).await.unwrap_err()),
+        denied(f.r.link(&f.a, &f.bob, v1_id).await.unwrap_err()),
         "NOT_AUTHORIZED"
     );
-    let link = f.r.link(&f.c, &f.alice, v1_id).await?;
+    let link = f.r.link(&f.a, &f.alice, v1_id).await?;
     let token = link["token"].as_str().unwrap();
     assert_eq!(
-        denied(f.r.redeem(&f.c, &f.bob, token).await.unwrap_err()),
+        denied(f.r.redeem(&f.a, &f.bob, token).await.unwrap_err()),
         "ACTOR_MISMATCH"
     );
     assert_eq!(
-        denied(f.r.redeem(&f.c, &f.support, token).await.unwrap_err()),
+        denied(f.r.redeem(&f.a, &f.support, token).await.unwrap_err()),
         "ACTOR_MISMATCH"
     );
-    f.r.redeem(&f.c, &f.alice, token).await?;
+    f.r.redeem(&f.a, &f.alice, token).await?;
     assert_eq!(
-        denied(f.r.redeem(&f.c, &f.alice, token).await.unwrap_err()),
+        denied(f.r.redeem(&f.a, &f.alice, token).await.unwrap_err()),
         "ALREADY_USED"
     );
     assert_eq!(
         denied(
-            f.r.redeem(&f.c, &f.alice, &"0".repeat(64))
+            f.r.redeem(&f.a, &f.alice, &"0".repeat(64))
                 .await
                 .unwrap_err()
         ),
         "UNKNOWN_REFERENCE"
     );
-    let stale = f.r.link(&f.c, &f.alice, v1_id).await?;
+    let stale = f.r.link(&f.a, &f.alice, v1_id).await?;
     sqlx::query("ALTER TABLE documents.statement_links DISABLE TRIGGER statement_link_guard")
         .execute(&f.db.migrator)
         .await?;
@@ -288,7 +290,7 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
         .await?;
     assert_eq!(
         denied(
-            f.r.redeem(&f.c, &f.alice, stale["token"].as_str().unwrap())
+            f.r.redeem(&f.a, &f.alice, stale["token"].as_str().unwrap())
                 .await
                 .unwrap_err()
         ),
@@ -307,7 +309,7 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
             .await
             .is_err()
     );
-    assert!(f.r.link(&f.c, &f.nobody, v1_id).await.is_err());
+    assert!(f.r.link(&f.a, &f.nobody, v1_id).await.is_err());
     // Workforce support retrieval is a separate audited grant bound to the staff actor.
     assert_eq!(
         f.download(&f.support, v1_id).await?["contentDigest"],
@@ -323,7 +325,7 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     let correction = f
         .post("2026-10-05", "CORRECTION", 2500, Some(spend))
         .await?;
-    let v2 = f.r.generate(&f.c, &f.alice, f.account, sep).await?;
+    let v2 = f.r.generate(&f.a, &f.alice, f.account, sep).await?;
     assert_eq!(
         (
             v2["version"].as_i64(),
@@ -349,13 +351,13 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
         (d["contentDigest"].clone(), v2["id"].clone())
     );
     assert_eq!(
-        f.r.generate(&f.c, &f.alice, f.account, sep).await?["created"],
+        f.r.generate(&f.a, &f.alice, f.account, sep).await?["created"],
         false
     );
     // The next period carries the correction as a movement and opens at the prior closing.
     f.clock("2026-11-01").await?;
     let oct =
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-10-01"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-10-01"))
             .await?;
     let od = f.download(&f.alice, id(&oct["id"])).await?;
     assert_eq!(od["document"]["openingMinor"], "98200");
@@ -363,12 +365,12 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     assert_eq!(od["document"]["closingMinor"], "101600");
     // An owner-path backdated fact is never silently absorbed: it becomes a visible superseding version.
     f.post("2026-09-20", "SYNTHETIC_FUNDING", 100, None).await?;
-    let v3 = f.r.generate(&f.c, &f.officer, f.account, sep).await?;
+    let v3 = f.r.generate(&f.a, &f.officer, f.account, sep).await?;
     assert_eq!(
         (v3["version"].as_i64(), v3["reason"].as_str()),
         (Some(3), Some("SOURCE_CHANGED"))
     );
-    let list = f.r.customer_documents(&f.c, &f.alice).await?;
+    let list = f.r.customer_documents(&f.a, &f.alice).await?;
     let periods = list["accounts"][0]["periods"].as_array().unwrap();
     assert_eq!(periods[0]["periodStart"], "2026-11-01");
     assert_eq!(periods[0]["readiness"]["reasons"], json!(["PERIOD_OPEN"]));
@@ -379,10 +381,10 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
     assert_eq!(september["versions"].as_array().unwrap().len(), 3);
     assert!(september["versions"][0].get("legalHold").is_none());
     assert_eq!(
-        f.r.customer_documents(&f.c, &f.bob).await?["accounts"],
+        f.r.customer_documents(&f.a, &f.bob).await?["accounts"],
         json!([])
     );
-    let staff = f.r.staff_documents(&f.c, &f.support, f.account).await?;
+    let staff = f.r.staff_documents(&f.a, &f.support, f.account).await?;
     assert!(
         staff["access"]
             .as_array()
@@ -391,12 +393,12 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
             .any(|a| a["reason"] == "ACTOR_MISMATCH")
     );
     assert!(
-        f.r.staff_documents(&f.c, &f.nobody, f.account)
+        f.r.staff_documents(&f.a, &f.nobody, f.account)
             .await
             .is_err()
     );
     assert!(
-        f.r.staff_documents(&f.c, &f.alice, f.account)
+        f.r.staff_documents(&f.a, &f.alice, f.account)
             .await
             .is_err()
     );
@@ -411,23 +413,23 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     f.fund(5000).await?;
     f.clock("2026-11-01").await?;
     let sep =
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-09-01"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-09-01"))
             .await?;
     let oct =
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-10-01"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-10-01"))
             .await?;
     let sep_id = id(&sep["id"]);
     // Retention has not ended: disposal is refused, recorded and leaves the object intact.
     assert_eq!(
         restricted(
-            f.r.dispose(&f.c, &f.officer, sep_id, "Scheduled disposal")
+            f.r.dispose(&f.a, &f.officer, sep_id, "Scheduled disposal")
                 .await
                 .unwrap_err()
         ),
         "RESTRICTED_RETENTION"
     );
     assert!(
-        f.r.dispose(&f.c, &f.support, sep_id, "Scheduled disposal")
+        f.r.dispose(&f.a, &f.support, sep_id, "Scheduled disposal")
             .await
             .is_err()
     );
@@ -439,18 +441,18 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         reason: "Synthetic litigation hold".into(),
         reference: "CASE-25-1".into(),
     };
-    let placed = f.r.place_hold(&f.c, &f.officer, key, &hold).await?;
+    let placed = f.r.place_hold(&f.a, &f.officer, key, &hold).await?;
     assert_eq!(
-        f.r.place_hold(&f.c, &f.officer, key, &hold).await?["id"],
+        f.r.place_hold(&f.a, &f.officer, key, &hold).await?["id"],
         placed["id"]
     );
     let other = HoldInput {
         reference: "OTHER".into(),
         ..hold.clone()
     };
-    assert!(f.r.place_hold(&f.c, &f.officer, key, &other).await.is_err());
+    assert!(f.r.place_hold(&f.a, &f.officer, key, &other).await.is_err());
     assert!(
-        f.r.place_hold(&f.c, &f.approver, Uuid::new_v4(), &hold)
+        f.r.place_hold(&f.a, &f.approver, Uuid::new_v4(), &hold)
             .await
             .is_err()
     );
@@ -458,7 +460,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     f.clock("2034-01-02").await?;
     assert_eq!(
         restricted(
-            f.r.dispose(&f.c, &f.officer, sep_id, "Retention ended")
+            f.r.dispose(&f.a, &f.officer, sep_id, "Retention ended")
                 .await
                 .unwrap_err()
         ),
@@ -476,24 +478,24 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     let officer_person = f.c.person(&f.officer).await?.0;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'records_approver',now()+interval '1 day')").bind(Uuid::new_v4()).bind(officer_person).execute(&f.db.migrator).await?;
     assert!(
-        f.r.release_hold(&f.c, &f.officer, hold_id, "Matter closed")
+        f.r.release_hold(&f.a, &f.officer, hold_id, "Matter closed")
             .await
             .is_err()
     );
     assert_eq!(
-        f.r.release_hold(&f.c, &f.approver, hold_id, "Matter closed")
+        f.r.release_hold(&f.a, &f.approver, hold_id, "Matter closed")
             .await?["released"],
         true
     );
     assert_eq!(
-        f.r.release_hold(&f.c, &f.approver, hold_id, "Matter closed")
+        f.r.release_hold(&f.a, &f.approver, hold_id, "Matter closed")
             .await?["released"],
         false
     );
     // Object/metadata partial failure: a failed object removal leaves no disposal evidence behind.
     f.fail_objects(true).await?;
     assert!(
-        f.r.dispose(&f.c, &f.officer, sep_id, "Retention ended")
+        f.r.dispose(&f.a, &f.officer, sep_id, "Retention ended")
             .await
             .is_err()
     );
@@ -509,11 +511,11 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     );
     f.restore_objects().await?;
     let disposed =
-        f.r.dispose(&f.c, &f.officer, sep_id, "Retention ended")
+        f.r.dispose(&f.a, &f.officer, sep_id, "Retention ended")
             .await?;
     assert_eq!(disposed["status"], "DISPOSED");
     assert_eq!(
-        f.r.dispose(&f.c, &f.officer, sep_id, "Retention ended")
+        f.r.dispose(&f.a, &f.officer, sep_id, "Retention ended")
             .await?["status"],
         "ALREADY_DISPOSED"
     );
@@ -536,15 +538,15 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         (sep["contentDigest"].clone(), Some("NO_ACTIVE_HOLD"))
     );
     assert_eq!(
-        denied(f.r.link(&f.c, &f.alice, sep_id).await.unwrap_err()),
+        denied(f.r.link(&f.a, &f.alice, sep_id).await.unwrap_err()),
         "DISPOSED"
     );
     assert!(
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-09-01"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-09-01"))
             .await
             .is_err()
     );
-    let view = f.r.staff_documents(&f.c, &f.officer, f.account).await?;
+    let view = f.r.staff_documents(&f.a, &f.officer, f.account).await?;
     assert!(
         view["legalHolds"][0]["active"] == false && view["legalHolds"][0]["releasedBy"].is_string()
     );
@@ -557,7 +559,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         reference: "REG-25-2".into(),
     };
     let ph =
-        f.r.place_hold(&f.c, &f.officer, Uuid::new_v4(), &person_hold)
+        f.r.place_hold(&f.a, &f.officer, Uuid::new_v4(), &person_hold)
             .await?;
     let rk = Uuid::new_v4();
     let deletion = DataRequestInput {
@@ -568,28 +570,28 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         kind: "ACCESS".into(),
         detail: String::new(),
     };
-    let req = f.r.submit_request(&f.c, &f.alice, rk, &deletion).await?;
+    let req = f.r.submit_request(&f.a, &f.alice, rk, &deletion).await?;
     assert_eq!(
-        f.r.submit_request(&f.c, &f.alice, rk, &deletion).await?["id"],
+        f.r.submit_request(&f.a, &f.alice, rk, &deletion).await?["id"],
         req["id"]
     );
     assert!(
-        f.r.submit_request(&f.c, &f.alice, rk, &access_input)
+        f.r.submit_request(&f.a, &f.alice, rk, &access_input)
             .await
             .is_err()
     );
     assert!(
-        f.r.submit_request(&f.c, &f.officer, Uuid::new_v4(), &deletion)
+        f.r.submit_request(&f.a, &f.officer, Uuid::new_v4(), &deletion)
             .await
             .is_err()
     );
     assert!(
-        f.r.process_request(&f.c, &f.support, id(&req["id"]))
+        f.r.process_request(&f.a, &f.support, id(&req["id"]))
             .await
             .is_err()
     );
     let done =
-        f.r.process_request(&f.c, &f.officer, id(&req["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&req["id"]))
             .await?;
     assert_eq!(done["outcome"], "PARTIALLY_RESTRICTED");
     let statuses: Vec<&str> = done["items"]
@@ -607,7 +609,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         ]
     );
     assert_eq!(
-        f.r.process_request(&f.c, &f.officer, id(&req["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&req["id"]))
             .await?["items"],
         done["items"]
     );
@@ -618,10 +620,10 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     );
     // Access produces a retained export manifest under its own policy; correction is a restricted outcome.
     let access =
-        f.r.submit_request(&f.c, &f.alice, Uuid::new_v4(), &access_input)
+        f.r.submit_request(&f.a, &f.alice, Uuid::new_v4(), &access_input)
             .await?;
     let exported =
-        f.r.process_request(&f.c, &f.officer, id(&access["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&access["id"]))
             .await?;
     assert_eq!(exported["outcome"], "ALLOWED");
     assert_eq!(exported["export"]["statements"][0]["versionId"], oct["id"]);
@@ -630,16 +632,16 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
         detail: "Wrong amount".into(),
     };
     let correction =
-        f.r.submit_request(&f.c, &f.alice, Uuid::new_v4(), &fix)
+        f.r.submit_request(&f.a, &f.alice, Uuid::new_v4(), &fix)
             .await?;
     assert_eq!(
-        f.r.process_request(&f.c, &f.officer, id(&correction["id"]))
+        f.r.process_request(&f.a, &f.officer, id(&correction["id"]))
             .await?["outcome"],
         "RESTRICTED"
     );
     assert_eq!(
         restricted(
-            f.r.dispose_export(&f.c, &f.officer, id(&access["id"]), "Export expired")
+            f.r.dispose_export(&f.a, &f.officer, id(&access["id"]), "Export expired")
                 .await
                 .unwrap_err()
         ),
@@ -648,20 +650,20 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     f.clock("2034-02-05").await?;
     assert_eq!(
         restricted(
-            f.r.dispose_export(&f.c, &f.officer, id(&access["id"]), "Export expired")
+            f.r.dispose_export(&f.a, &f.officer, id(&access["id"]), "Export expired")
                 .await
                 .unwrap_err()
         ),
         "RESTRICTED_LEGAL_HOLD"
     );
-    f.r.release_hold(&f.c, &f.approver, id(&ph["id"]), "Inquiry closed")
+    f.r.release_hold(&f.a, &f.approver, id(&ph["id"]), "Inquiry closed")
         .await?;
     assert_eq!(
-        f.r.dispose_export(&f.c, &f.officer, id(&access["id"]), "Export expired")
+        f.r.dispose_export(&f.a, &f.officer, id(&access["id"]), "Export expired")
             .await?["status"],
         "DISPOSED"
     );
-    let mine = f.r.customer_documents(&f.c, &f.alice).await?;
+    let mine = f.r.customer_documents(&f.a, &f.alice).await?;
     let mine_access = mine["dataRequests"]
         .as_array()
         .unwrap()
@@ -671,7 +673,7 @@ async fn retention_legal_holds_disposal_and_data_requests_produce_traceable_outc
     assert!(mine_access["export"].is_null() && mine_access["exportDisposed"] == true);
     assert!(mine["dataRequests"][0].get("personId").is_none());
     assert_eq!(
-        f.r.data_requests(&f.c, &f.officer)
+        f.r.data_requests(&f.a, &f.officer)
             .await?
             .as_array()
             .unwrap()
@@ -689,7 +691,7 @@ async fn failed_object_writes_publish_nothing_and_the_worker_cycle_retries_once(
     f.clock("2026-10-01").await?;
     f.fail_objects(false).await?;
     assert!(
-        f.r.generate(&f.c, &f.alice, f.account, day("2026-09-01"))
+        f.r.generate(&f.a, &f.alice, f.account, day("2026-09-01"))
             .await
             .is_err()
     );
@@ -703,7 +705,7 @@ async fn failed_object_writes_publish_nothing_and_the_worker_cycle_retries_once(
     // Retried on a later pass once the object store succeeds; replays create nothing new.
     assert_eq!(f.r.generate_due(10).await?, 1);
     assert_eq!(f.r.generate_due(10).await?, 0);
-    let list = f.r.customer_documents(&f.c, &f.alice).await?;
+    let list = f.r.customer_documents(&f.a, &f.alice).await?;
     let september = list["accounts"][0]["periods"]
         .as_array()
         .unwrap()
@@ -729,7 +731,7 @@ async fn concurrent_generation_converges_on_one_version() -> Result<()> {
     f.clock("2026-10-01").await?;
     let mut tasks = Vec::new();
     for n in 0..6 {
-        let (r, c) = (f.r.clone(), f.c.clone());
+        let (r, a) = (f.r.clone(), f.a.clone());
         let who = if n % 2 == 0 {
             f.alice.clone()
         } else {
@@ -737,7 +739,7 @@ async fn concurrent_generation_converges_on_one_version() -> Result<()> {
         };
         let account = f.account;
         tasks.push(tokio::spawn(async move {
-            r.generate(&c, &who, account, day("2026-09-01")).await
+            r.generate(&a, &who, account, day("2026-09-01")).await
         }));
     }
     let mut ids = std::collections::BTreeSet::new();
