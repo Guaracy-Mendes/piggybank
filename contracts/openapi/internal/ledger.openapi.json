@@ -514,6 +514,104 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/journal/{id}": {
+      "get": {
+        "operationId": "internalJournalBatch",
+        "summary": "A posted journal batch with its customer-account entries (transaction monitoring)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId",
+                    "operationId",
+                    "postingKind",
+                    "postedAt",
+                    "entries"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "postingKind": {
+                      "type": "string"
+                    },
+                    "postedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "accountId",
+                          "deltaMinor"
+                        ],
+                        "properties": {
+                          "accountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "deltaMinor": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "403": {
+            "description": "The owner's authorization or a domain guard refused the action"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "State, policy or request identity guard rejected the action"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

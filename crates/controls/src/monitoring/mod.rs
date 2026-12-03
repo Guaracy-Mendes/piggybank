@@ -2,11 +2,18 @@
 //! journal facts; alerts are scoped to one economic episode and dispositioned by independent people.
 use crate::entitlements::Entitlements;
 use anyhow::{Result, ensure};
-use bank_platform::domain::{ActorContext, TrustContext};
+use bank_platform::{
+    database::Module,
+    domain::{ActorContext, EventEnvelope, TrustContext},
+    events::EventStore,
+};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
+
+/// controls' queue for the ledger's journal.batch-posted events (P5: monitoring's own projection of postings).
+pub const MONITORING_CONSUMER: &str = "controls-monitoring-v1";
 
 #[derive(Clone)]
 pub struct Monitoring {
@@ -174,6 +181,37 @@ impl Monitoring {
                 .fetch_one(&self.pool)
                 .await?,
         )
+    }
+    /// Whether an event is one this projection records; anything else is quarantined by `record_journal`.
+    pub fn records(event: &EventEnvelope) -> bool {
+        event.schema_version == 1
+            && event.producer == "core"
+            && event.event_type == "journal.batch-posted"
+    }
+    /// Records the customer-account postings of one journal batch, exactly once per event. `batch` is what the ledger
+    /// returns for the event's batch (`bank_core::Core::monitoring_batch`).
+    pub async fn record_journal(&self, event: &EventEnvelope, batch: &Value) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Controls);
+        if !Self::records(event) || batch["batchId"] != serde_json::json!(event.aggregate_id) {
+            store
+                .quarantine(
+                    MONITORING_CONSUMER,
+                    event,
+                    "UNREGISTERED_OR_MISMATCHED_JOURNAL_EVENT",
+                )
+                .await?;
+            return Ok(false);
+        }
+        let Some(mut consumption) = store.begin(MONITORING_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT controls.record_postings($1,$2)")
+            .bind(event.event_id.0)
+            .bind(batch)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
     }
     /// Counts only, for the token-protected metrics endpoint.
     pub async fn metrics_snapshot(&self) -> Result<Value> {

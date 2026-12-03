@@ -71,6 +71,7 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             post(publish_product),
         )
         .route("/internal/v1/ledger/recovery-facts", get(recovery_facts))
+        .route("/internal/v1/ledger/journal/{id}", get(journal_batch))
         .with_state(Arc::new((identity, core, controls)))
 }
 
@@ -200,6 +201,13 @@ async fn recovery_facts(
         s.1.recovery_facts(&q.issuer, &q.subject, PartyId(q.person))
             .await,
     )
+}
+
+async fn journal_batch(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.monitoring_batch(id).await)
 }
 
 // ===================== Payments =====================

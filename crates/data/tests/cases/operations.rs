@@ -178,7 +178,8 @@ impl O {
             .map(serde_json::from_value)
             .collect::<Result<_, _>>()?)
     }
-    /// Deliver every Core event (twice) to the Data consumer, optionally skipping a type.
+    /// Deliver every Core event (twice) to the Data consumer and to monitoring's projection (P5: controls records
+    /// postings from journal events with the batch the ledger returns), optionally skipping a type.
     async fn project(&self, skip: &[&str]) -> Result<()> {
         for event in self.events().await? {
             if skip.contains(&event.event_type.as_str()) {
@@ -186,6 +187,11 @@ impl O {
             }
             self.data.consume(&event).await?;
             self.data.consume(&event).await?;
+            if Monitoring::records(&event) {
+                let batch = self.core.monitoring_batch(event.aggregate_id).await?;
+                assert!(self.m.record_journal(&event, &batch).await?);
+                assert!(self.m.record_journal(&event, &batch).await?);
+            }
         }
         Ok(())
     }

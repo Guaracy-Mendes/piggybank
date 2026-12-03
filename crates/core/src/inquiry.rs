@@ -36,6 +36,34 @@ pub trait Records: Send + Sync {
     fn journal<'a>(&'a self, id: Uuid) -> BoxFuture<'a, Result<JournalBatch>>;
     fn account<'a>(&'a self, id: AccountId) -> BoxFuture<'a, Result<AccountDescriptor>>;
 }
+impl Core {
+    /// A posted batch as transaction monitoring records it (P5: controls no longer reads the journal): its
+    /// customer-account entries only, i.e. accounts in the account registry.
+    pub async fn monitoring_batch(&self, id: Uuid) -> Result<serde_json::Value> {
+        let batch = Records::journal(self, id).await?;
+        let customer: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM core.account_registry WHERE id=ANY($1)")
+                .bind(
+                    batch
+                        .entries
+                        .iter()
+                        .map(|e| e.account_id.0)
+                        .collect::<Vec<_>>(),
+                )
+                .fetch_all(&self.pool)
+                .await?;
+        let entries: Vec<serde_json::Value> = batch
+            .entries
+            .iter()
+            .filter(|e| customer.contains(&e.account_id.0))
+            .map(|e| serde_json::json!({"accountId": e.account_id, "deltaMinor": e.amount.minor_units().to_string()}))
+            .collect();
+        Ok(
+            serde_json::json!({"batchId": batch.id, "operationId": batch.operation_id, "postingKind": batch.posting_kind,
+            "postedAt": batch.created_at, "entries": entries}),
+        )
+    }
+}
 impl Records for Core {
     fn journal<'a>(&'a self, id: Uuid) -> BoxFuture<'a, Result<JournalBatch>> {
         Box::pin(async move {

@@ -2,10 +2,6 @@
   "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
   "services": {
     "controls": {
-      "controls.evaluate_monitoring": [
-        "core.account_registry",
-        "core.periodic_policy_canonical"
-      ],
       "controls.metrics_snapshot": [
         "core.account_registry",
         "core.journal_batches",
@@ -14,18 +10,6 @@
         "data.quality_alerts",
         "data.transaction_views",
         "payments.intents"
-      ],
-      "controls.monitoring_facts": [
-        "core.journal_batches",
-        "core.journal_entries",
-        "data.transaction_views"
-      ],
-      "controls.monitoring_scan": [
-        "core.journal_batches",
-        "data.transaction_views"
-      ],
-      "controls.monitoring_tick": [
-        "data.transaction_views"
       ],
       "controls.operation_trace": [
         "core.journal_batches",

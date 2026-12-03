@@ -30,6 +30,10 @@ fn subscriptions() -> Vec<Subscription> {
             consumer: bank_data::alerts::SECURITY_CONSUMER,
             bindings: vec![(Module::Controls, "recovery.completed")],
         },
+        Subscription {
+            consumer: bank_controls::monitoring::MONITORING_CONSUMER,
+            bindings: vec![(Module::Core, "journal.batch-posted")],
+        },
     ]
 }
 
@@ -153,6 +157,82 @@ async fn react_to_security(
                     _ => {
                         EventStore::new(alerts.pool.clone(), Module::Data)
                             .quarantine_raw(bank_data::alerts::SECURITY_CONSUMER, &payload)
+                            .await
+                    }
+                }
+            }
+        },
+    )
+    .await
+}
+/// Ledger reads a worker needs: in process where this service may hold the ledger's role, otherwise through the
+/// ledger's internal API (P5).
+#[derive(Clone)]
+enum LedgerReads {
+    Local(bank_core::Core),
+    Remote(bank_identity::internal::ServiceClient),
+}
+impl LedgerReads {
+    async fn new(service: Service) -> anyhow::Result<Self> {
+        Ok(if service.may_use(Module::Core) {
+            Self::Local(bank_core::Core::new(Module::Core.connect().await?))
+        } else {
+            Self::Remote(bank_identity::internal::ServiceClient::new()?)
+        })
+    }
+    async fn monitoring_batch(&self, id: Uuid) -> anyhow::Result<serde_json::Value> {
+        match self {
+            Self::Local(core) => core.monitoring_batch(id).await,
+            Self::Remote(client) => {
+                client
+                    .get(
+                        Service::Ledger,
+                        &format!("/internal/v1/ledger/journal/{id}"),
+                        None,
+                    )
+                    .await
+            }
+        }
+    }
+}
+
+/// controls: transaction monitoring's own projection of the ledger's postings.
+async fn record_postings(
+    monitoring: bank_controls::monitoring::Monitoring,
+    ledger: LedgerReads,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(3);
+    consume(
+        broker,
+        subscription,
+        stop,
+        "MONITORING_PROJECTION_RETRY",
+        |payload| {
+            let (monitoring, ledger) = (monitoring.clone(), ledger.clone());
+            async move {
+                let store = EventStore::new(monitoring.pool.clone(), Module::Controls);
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event) if event.validate().is_ok() => {
+                        if !bank_controls::monitoring::Monitoring::records(&event) {
+                            return store
+                                .quarantine(
+                                    bank_controls::monitoring::MONITORING_CONSUMER,
+                                    &event,
+                                    "UNREGISTERED_CORE_EVENT",
+                                )
+                                .await;
+                        }
+                        let batch = ledger.monitoring_batch(event.aggregate_id).await?;
+                        monitoring.record_journal(&event, &batch).await.map(|_| ())
+                    }
+                    _ => {
+                        store
+                            .quarantine_raw(
+                                bank_controls::monitoring::MONITORING_CONSUMER,
+                                &payload,
+                            )
                             .await
                     }
                 }
@@ -811,9 +891,33 @@ async fn main() -> anyhow::Result<()> {
             receiver.clone(),
         ));
         tasks.spawn(monitoring_work(
-            bank_controls::monitoring::Monitoring::new(controls),
+            bank_controls::monitoring::Monitoring::new(controls.clone()),
             receiver.clone(),
         ));
+        let (monitoring, ledger, postings_broker, postings_stop) = (
+            bank_controls::monitoring::Monitoring::new(controls),
+            LedgerReads::new(service).await?,
+            broker.clone(),
+            receiver.clone(),
+        );
+        tasks.spawn(async move {
+            while record_postings(
+                monitoring.clone(),
+                ledger.clone(),
+                postings_broker.clone(),
+                postings_stop.clone(),
+            )
+            .await
+            .is_err()
+                && !*postings_stop.borrow()
+            {
+                tracing::warn!(
+                    code = "MONITORING_CONSUMER_RECONNECT",
+                    "restarting monitoring projection consumer"
+                );
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
     }
     if service.runs(Service::Documents) {
         tasks.spawn(statement_work(
