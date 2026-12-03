@@ -1,5 +1,6 @@
 //! WP-26: AT-30 monitoring, FR-DATA-05 seeded defects, FR-CTRL-05 snapshots, FR-OPS-02 trace and safe notifications.
 use anyhow::Result;
+use bank_controls::authority::Authority;
 use bank_controls::{cases::Cases, entitlements::Entitlements, monitoring::Monitoring};
 use bank_core::{
     Core,
@@ -387,7 +388,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .await?;
     let scan = o.a.quality_scan().await?;
     assert!(scan["opened"].as_i64().unwrap() >= 3);
-    let view = o.a.quality_view(&o.c, &o.steward).await?;
+    let view =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+            .await?;
     let open = |code: &str| {
         view["alerts"]
             .as_array()
@@ -427,11 +430,18 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .bind(o.accounts[0].0)
         .fetch_one(&o.db.migrator)
         .await?;
-    assert!(o.a.repair(&o.c, &o.reviewer, batch).await.is_err());
-    let repaired = o.a.repair(&o.c, &o.steward, batch).await?;
+    assert!(
+        o.a.repair(&Authority::from(o.c.clone()), &o.reviewer, batch)
+            .await
+            .is_err()
+    );
+    let repaired =
+        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch)
+            .await?;
     assert_eq!(repaired["rowsInserted"], 2);
     assert_eq!(
-        o.a.repair(&o.c, &o.steward, batch).await?["rowsInserted"],
+        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch)
+            .await?["rowsInserted"],
         0
     );
     assert!(
@@ -456,7 +466,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     assert_eq!(before, after);
     // The repaired transaction lacks its account view: a broken reference, cleared by replaying account facts.
     o.a.quality_scan().await?;
-    let view = o.a.quality_view(&o.c, &o.steward).await?;
+    let view =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+            .await?;
     assert!(
         view["alerts"]
             .as_array()
@@ -480,7 +492,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     .execute(&o.db.migrator)
     .await?;
     o.a.quality_scan().await?;
-    let view = o.a.quality_view(&o.c, &o.steward).await?;
+    let view =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+            .await?;
     assert_eq!(view["freshness"]["status"], "CURRENT");
     assert!(
         view["alerts"]
@@ -491,13 +505,18 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     );
     let alert = id(&missing[0]["id"]);
     assert!(
-        o.a.acknowledge(&o.c, &o.reviewer, alert, "Relay restored")
-            .await
-            .is_err()
+        o.a.acknowledge(
+            &Authority::from(o.c.clone()),
+            &o.reviewer,
+            alert,
+            "Relay restored"
+        )
+        .await
+        .is_err()
     );
     assert_eq!(
         o.a.acknowledge(
-            &o.c,
+            &Authority::from(o.c.clone()),
             &o.steward,
             alert,
             "Relay restored; projection repaired"
@@ -598,14 +617,15 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .await?;
     tx.commit().await?;
     // Bob turns off activity notices; mandatory purposes cannot be turned off.
-    o.a.set_preference(&o.c, &o.bob, "ACTIVITY", false).await?;
+    o.a.set_preference(&Authority::from(o.c.clone()), &o.bob, "ACTIVITY", false)
+        .await?;
     assert!(
-        o.a.set_preference(&o.c, &o.bob, "SERVICE", false)
+        o.a.set_preference(&Authority::from(o.c.clone()), &o.bob, "SERVICE", false)
             .await
             .is_err()
     );
     assert!(
-        o.a.set_preference(&o.c, &o.steward, "ACTIVITY", false)
+        o.a.set_preference(&Authority::from(o.c.clone()), &o.steward, "ACTIVITY", false)
             .await
             .is_err()
     );
@@ -632,7 +652,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
     // Outage: the email channel fails, backs off, and recovers without duplicate delivery.
     assert!(
         o.a.set_channel(
-            &o.c,
+            &Authority::from(o.c.clone()),
             &o.steward,
             "SYNTHETIC_EMAIL",
             false,
@@ -642,7 +662,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .is_err()
     );
     o.a.set_channel(
-        &o.c,
+        &Authority::from(o.c.clone()),
         &o.operator,
         "SYNTHETIC_EMAIL",
         false,
@@ -652,7 +672,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
     assert_eq!(o.a.deliver(100).await?["failed"], 2);
     assert_eq!(o.a.deliver(100).await?["failed"], 0);
     o.a.set_channel(
-        &o.c,
+        &Authority::from(o.c.clone()),
         &o.operator,
         "SYNTHETIC_EMAIL",
         true,
@@ -706,17 +726,25 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
     );
     assert_eq!(o.a.deliver(100).await?["delivered"], 0);
     // Customers only see their own messages.
-    let mine = o.a.messages(&o.c, &o.alice).await?;
+    let mine =
+        o.a.messages(&Authority::from(o.c.clone()), &o.alice)
+            .await?;
     assert_eq!(mine["messages"].as_array().unwrap().len(), 2);
     assert!(
-        o.a.messages(&o.c, &o.bob).await?["messages"]
+        o.a.messages(&Authority::from(o.c.clone()), &o.bob).await?["messages"]
             .as_array()
             .unwrap()
             .is_empty()
     );
     // Six failed attempts become an owned NOTIFICATION_FAILED alert until acknowledged.
-    o.a.set_channel(&o.c, &o.operator, "IN_APP", false, "Inbox outage drill")
-        .await?;
+    o.a.set_channel(
+        &Authority::from(o.c.clone()),
+        &o.operator,
+        "IN_APP",
+        false,
+        "Inbox outage drill",
+    )
+    .await?;
     sqlx::query("INSERT INTO data.notifications(id,dedupe_key,person_id,purpose,template,params,source_ref,channel,recipient,state,next_attempt_at) VALUES(gen_random_uuid(),'fixture:failing',$1,'SERVICE','DATA_REQUEST_COMPLETED','{\"kind\":\"ACCESS\"}',gen_random_uuid(),'IN_APP','in-app inbox','PENDING',now())")
         .bind(bob)
         .execute(&o.db.migrator)
@@ -734,7 +762,9 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
     .await?;
     assert_eq!(failed, "FAILED");
     o.a.quality_scan().await?;
-    let view = o.a.quality_view(&o.c, &o.steward).await?;
+    let view =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+            .await?;
     let alert = view["alerts"]
         .as_array()
         .unwrap()
@@ -743,13 +773,15 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .unwrap()
         .clone();
     o.a.acknowledge(
-        &o.c,
+        &Authority::from(o.c.clone()),
         &o.steward,
         id(&alert["id"]),
         "Customer informed through support",
     )
     .await?;
-    let staff = o.a.notifications(&o.c, &o.operator).await?;
+    let staff =
+        o.a.notifications(&Authority::from(o.c.clone()), &o.operator)
+            .await?;
     assert_eq!(staff["counts"]["FAILED"], 1);
     o.close().await
 }

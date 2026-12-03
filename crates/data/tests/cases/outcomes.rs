@@ -1,4 +1,5 @@
 use crate::analytics::{close, world};
+use bank_controls::authority::Authority;
 use bank_data::outcomes::KpiWindow;
 use chrono::{Duration, Utc};
 use serde_json::Value;
@@ -21,7 +22,9 @@ async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labe
         to: Utc::now() + Duration::hours(1),
     };
     // Only reporting roles may compute KPIs; windows are bounded.
-    let denied = w.wh.kpi_snapshot(&w.controls, &w.analyst, &window).await;
+    let denied =
+        w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.analyst, &window)
+            .await;
     assert!(format!("{:#}", denied.unwrap_err()).contains("role"));
     let wide = KpiWindow {
         from: Utc::now() - Duration::days(120),
@@ -30,14 +33,16 @@ async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labe
     assert!(
         format!(
             "{:#}",
-            w.wh.kpi_snapshot(&w.controls, &w.steward, &wide)
+            w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.steward, &wide)
                 .await
                 .unwrap_err()
         )
         .contains("at most 93 days")
     );
 
-    let s = w.wh.kpi_snapshot(&w.controls, &w.steward, &window).await?;
+    let s =
+        w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.steward, &window)
+            .await?;
     assert_eq!(s["definitionsVersion"], "kpi-v1");
     assert_eq!(s["evidence"], "LOCAL_SYNTHETIC_NOT_PRODUCTION_OUTCOMES");
     assert_eq!(s["targetsRatification"], "PENDING_DEC-07_DEC-12");
@@ -68,7 +73,9 @@ async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labe
     );
 
     // Finance staff can list snapshots; the stored digest is returned unchanged.
-    let list = w.wh.kpi_snapshots(&w.controls, &w.finance).await?;
+    let list =
+        w.wh.kpi_snapshots(&Authority::from(w.controls.clone()), &w.finance)
+            .await?;
     assert_eq!(list.as_array().unwrap().len(), 1);
     assert_eq!(list[0]["digest"], s["digest"]);
 

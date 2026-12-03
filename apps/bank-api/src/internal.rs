@@ -78,6 +78,14 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
         .route("/internal/v1/ledger/recovery-facts", get(recovery_facts))
         .route("/internal/v1/ledger/journal/{id}", get(journal_batch))
         .route(
+            "/internal/v1/ledger/journal-batches/{id}",
+            get(journal_record),
+        )
+        .route(
+            "/internal/v1/ledger/accounts/{id}/descriptor",
+            get(account_descriptor),
+        )
+        .route(
             "/internal/v1/ledger/product-versions/{id}",
             get(product_version),
         )
@@ -296,6 +304,26 @@ async fn journal_batch(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uui
         return status.into_response();
     }
     reply(s.1.monitoring_batch(id).await)
+}
+
+/// An immutable posted batch with all its entries, as data's projections read it.
+async fn journal_record(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_core::inquiry::Records::journal(&s.1, id).await)
+}
+
+/// An account's owning party and product version, as data's projections read it.
+async fn account_descriptor(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_core::inquiry::Records::account(&s.1, AccountId(id)).await)
 }
 
 // ===================== Payments =====================

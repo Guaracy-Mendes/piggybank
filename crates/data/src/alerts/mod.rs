@@ -1,7 +1,7 @@
 //! WP-26 data-quality alerts, projection repair and safe notifications. Everything here writes only the
 //! Data schema (and owned cases); balances and journals stay Core-only.
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::{
     database::Module,
     domain::{ActorContext, EventEnvelope, TrustContext},
@@ -20,7 +20,7 @@ pub struct Alerts {
     pub pool: PgPool,
 }
 pub(crate) async fn actor_person(
-    controls: &Entitlements,
+    controls: &Authority,
     actor: &ActorContext,
     trust: TrustContext,
 ) -> Result<(Value, Uuid)> {
@@ -146,11 +146,7 @@ impl Alerts {
             .fetch_one(&self.pool)
             .await?)
     }
-    pub async fn quality_view(
-        &self,
-        controls: &Entitlements,
-        actor: &ActorContext,
-    ) -> Result<Value> {
+    pub async fn quality_view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
         Ok(sqlx::query_scalar("SELECT data.quality_view($1,$2)")
             .bind(a)
@@ -160,7 +156,7 @@ impl Alerts {
     }
     pub async fn repair(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         batch: Uuid,
     ) -> Result<Value> {
@@ -176,7 +172,7 @@ impl Alerts {
     }
     pub async fn acknowledge(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         alert: Uuid,
         note: &str,
@@ -192,7 +188,7 @@ impl Alerts {
                 .await?,
         )
     }
-    pub async fn messages(&self, controls: &Entitlements, actor: &ActorContext) -> Result<Value> {
+    pub async fn messages(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
         Ok(sqlx::query_scalar("SELECT data.customer_messages($1,$2)")
             .bind(a)
@@ -202,7 +198,7 @@ impl Alerts {
     }
     pub async fn set_preference(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         purpose: &str,
         enabled: bool,
@@ -218,11 +214,7 @@ impl Alerts {
                 .await?,
         )
     }
-    pub async fn notifications(
-        &self,
-        controls: &Entitlements,
-        actor: &ActorContext,
-    ) -> Result<Value> {
+    pub async fn notifications(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
         Ok(sqlx::query_scalar("SELECT data.staff_notifications($1,$2)")
             .bind(a)
@@ -232,7 +224,7 @@ impl Alerts {
     }
     pub async fn set_channel(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         channel: &str,
         available: bool,

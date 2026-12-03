@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_data::{
     analytics::{Backfill, Denied, SchemaVersion, SnapshotRequest, Warehouse},
     outcomes::KpiWindow,
@@ -16,8 +16,8 @@ use bank_platform::domain::ActorContext;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Warehouse, Entitlements)>;
-pub fn router(identity: IdentityService, warehouse: Warehouse, controls: Entitlements) -> Router {
+type App = Arc<(IdentityService, Warehouse, Authority)>;
+pub fn router(identity: IdentityService, warehouse: Warehouse, controls: Authority) -> Router {
     Router::new()
         .route("/api/v1/staff/analytics", get(view))
         .route("/api/v1/staff/analytics/ingestions", post(backfill))
@@ -39,6 +39,10 @@ pub fn router(identity: IdentityService, warehouse: Warehouse, controls: Entitle
         .with_state(Arc::new((identity, warehouse, controls)))
 }
 fn status(e: &anyhow::Error) -> StatusCode {
+    // An owner's refusal through its internal API keeps its status (P5).
+    if let Some(status) = bank_platform::remote::status_of(e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<Denied>().is_some() {
         return StatusCode::FORBIDDEN;
     }

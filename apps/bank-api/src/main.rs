@@ -172,7 +172,8 @@ async fn main() -> anyhow::Result<()> {
             ));
     }
     if service.runs(Service::Data) {
-        let controls = controls().await?;
+        // Decoupled (P5): controls through its internal API.
+        let controls = bank_controls::authority::Authority::new(service).await?;
         app = app
             .merge(analytics::router(
                 identity.clone(),

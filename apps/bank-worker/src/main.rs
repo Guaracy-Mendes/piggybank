@@ -1039,7 +1039,8 @@ async fn main() -> anyhow::Result<()> {
         });
         core_data = Some(std::sync::Arc::new(bank_data::Data::new(
             pool,
-            std::sync::Arc::new(bank_core::Core::new(Module::Core.connect().await?)),
+            // The ledger's records in process or through its internal API (P5).
+            std::sync::Arc::new(LedgerReads::new(service).await?),
         )));
         data = store(Module::Data);
     }

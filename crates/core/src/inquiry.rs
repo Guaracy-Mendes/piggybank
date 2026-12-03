@@ -24,7 +24,7 @@ pub struct JournalBatch {
     pub created_at: DateTime<Utc>,
     pub entries: Vec<JournalEntry>,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDescriptor {
     pub account_id: AccountId,

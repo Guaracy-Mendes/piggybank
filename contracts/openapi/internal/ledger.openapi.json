@@ -1304,6 +1304,98 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/journal-batches/{id}": {
+      "get": {
+        "operationId": "internalLedgerJournalRecord",
+        "summary": "An immutable posted journal batch with all its entries (data projections)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown identifier"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/accounts/{id}/descriptor": {
+      "get": {
+        "operationId": "internalLedgerAccountDescriptor",
+        "summary": "An account's owning party and product version (data projections)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account descriptor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDescriptor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown identifier"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1438,6 +1530,88 @@
         "type": "object",
         "additionalProperties": true,
         "description": "The merged `<schema>.personal_data(subject)` parts of the modules this service owns. The person's verified contacts."
+      },
+      "JournalRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "operationId",
+          "postingKind",
+          "businessDate",
+          "createdAt",
+          "entries"
+        ],
+        "description": "`bank_core::inquiry::JournalBatch`: the narrow immutable read capability data's projections use; it cannot reserve or post.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postingKind": {
+            "type": "string"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "originalBatchId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "accountId",
+                "amount"
+              ],
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "object",
+                  "description": "Synthetic money as the ledger serializes it."
+                }
+              }
+            }
+          }
+        }
+      },
+      "AccountDescriptor": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "partyId",
+          "productVersionId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     }
   }

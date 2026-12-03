@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_data::{
     analytics::Denied,
     audience::{Audiences, InvalidSignature},
@@ -21,12 +21,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Audiences, Insights, Entitlements)>;
+type App = Arc<(IdentityService, Audiences, Insights, Authority)>;
 pub fn router(
     identity: IdentityService,
     audiences: Audiences,
     insights: Insights,
-    controls: Entitlements,
+    controls: Authority,
 ) -> Router {
     Router::new()
         .route("/api/v1/staff/audiences", get(view).post(build))
@@ -42,6 +42,10 @@ pub fn router(
         .with_state(Arc::new((identity, audiences, insights, controls)))
 }
 fn status(e: &anyhow::Error) -> StatusCode {
+    // An owner's refusal through its internal API keeps its status (P5).
+    if let Some(status) = bank_platform::remote::status_of(e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<Denied>().is_some() {
         return StatusCode::FORBIDDEN;
     }

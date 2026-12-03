@@ -3,7 +3,7 @@
 //! the records stay as evidence. Insights carry provenance and a plain "why" and never execute anything.
 use crate::alerts::actor_person;
 use anyhow::Result;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::{ActorContext, TrustContext};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -17,7 +17,7 @@ impl Insights {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-    pub async fn list(&self, controls: &Entitlements, actor: &ActorContext) -> Result<Value> {
+    pub async fn list(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
         Ok(
             sqlx::query_scalar("SELECT analytics.customer_insights($1,$2)")
@@ -29,7 +29,7 @@ impl Insights {
     }
     pub async fn dismiss(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         insight: Uuid,
     ) -> Result<Value> {

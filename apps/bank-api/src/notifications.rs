@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_data::alerts::Alerts;
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::ActorContext;
@@ -14,8 +14,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Alerts, Entitlements)>;
-pub fn router(identity: IdentityService, alerts: Alerts, controls: Entitlements) -> Router {
+type App = Arc<(IdentityService, Alerts, Authority)>;
+pub fn router(identity: IdentityService, alerts: Alerts, controls: Authority) -> Router {
     Router::new()
         .route("/api/v1/staff/data-quality", get(quality))
         .route("/api/v1/staff/data-quality/repairs", post(repair))
@@ -30,6 +30,10 @@ pub fn router(identity: IdentityService, alerts: Alerts, controls: Entitlements)
         .with_state(Arc::new((identity, alerts, controls)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // An owner's refusal through its internal API keeps its status (P5).
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(d)) => match d.code().as_deref() {

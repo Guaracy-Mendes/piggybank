@@ -5,7 +5,7 @@
 //! this service holds only the Data pool, and the Data role has no Core table or function privileges.
 use crate::alerts::actor_person;
 use anyhow::{Result, bail};
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::{ActorContext, TrustContext};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
@@ -60,7 +60,7 @@ impl Warehouse {
     }
     pub(crate) async fn staff(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
     ) -> Result<(Value, Uuid)> {
         actor_person(controls, actor, TrustContext::Workforce).await
@@ -74,7 +74,7 @@ impl Warehouse {
                 .await?,
         )
     }
-    pub async fn view(&self, controls: &Entitlements, actor: &ActorContext) -> Result<Value> {
+    pub async fn view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = self.staff(controls, actor).await?;
         Ok(sqlx::query_scalar("SELECT analytics.view($1,$2)")
             .bind(a)
@@ -84,7 +84,7 @@ impl Warehouse {
     }
     pub async fn backfill(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         request: &Backfill,
     ) -> Result<Value> {
@@ -102,7 +102,7 @@ impl Warehouse {
     }
     pub async fn register_schema(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         request: &SchemaVersion,
     ) -> Result<Value> {
@@ -121,7 +121,7 @@ impl Warehouse {
     /// Purpose and role are checked first; a refusal is recorded and returned as [`Denied`].
     pub async fn snapshot(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         request: &SnapshotRequest,
     ) -> Result<Value> {
@@ -146,7 +146,7 @@ impl Warehouse {
     }
     pub async fn detail(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
     ) -> Result<Value> {
@@ -161,7 +161,7 @@ impl Warehouse {
     /// Recomputes the snapshot from immutable facts at its stored cuts and records whether the digest matched.
     pub async fn reproduce(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
     ) -> Result<Value> {
@@ -175,7 +175,7 @@ impl Warehouse {
     }
     pub async fn trace(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
         row: i32,

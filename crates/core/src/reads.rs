@@ -1,11 +1,16 @@
 //! What other services read from the ledger (ADR 0003, P5): the facts statements need and the journal batches
-//! monitoring records. In process where this process may hold the ledger's role, otherwise through the ledger's
+//! monitoring records, and the journal batches and account descriptors data's projections read. In process where this process may hold the ledger's role, otherwise through the ledger's
 //! internal API (`/internal/v1/ledger/...`). Both return the same JSON.
-use crate::Core;
+use crate::{
+    Core,
+    inquiry::{AccountDescriptor, JournalBatch},
+};
 use anyhow::Result;
 use bank_identity::internal::ServiceClient;
+use bank_platform::domain::AccountId;
 use bank_platform::{database::Module, service::Service};
 use chrono::NaiveDate;
+use futures_util::future::BoxFuture;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -115,5 +120,32 @@ impl LedgerReads {
             Self::Local(core) => core.monitoring_batch(id).await,
             Self::Remote(_) => self.get(format!("/internal/v1/ledger/journal/{id}")).await,
         }
+    }
+}
+
+/// data's projections read immutable journal batches and account descriptors (P5 step 5): the same narrow read
+/// capability as in process, through `/internal/v1/ledger/journal-batches/{id}` and `.../accounts/{id}/descriptor`.
+impl crate::inquiry::Records for LedgerReads {
+    fn journal<'a>(&'a self, id: Uuid) -> BoxFuture<'a, Result<JournalBatch>> {
+        Box::pin(async move {
+            match self {
+                Self::Local(core) => crate::inquiry::Records::journal(core, id).await,
+                Self::Remote(client) => {
+                    let path = format!("/internal/v1/ledger/journal-batches/{id}");
+                    client.get(Service::Ledger, &path, None).await
+                }
+            }
+        })
+    }
+    fn account<'a>(&'a self, id: AccountId) -> BoxFuture<'a, Result<AccountDescriptor>> {
+        Box::pin(async move {
+            match self {
+                Self::Local(core) => crate::inquiry::Records::account(core, id).await,
+                Self::Remote(client) => {
+                    let path = format!("/internal/v1/ledger/accounts/{}/descriptor", id.0);
+                    client.get(Service::Ledger, &path, None).await
+                }
+            }
+        })
     }
 }

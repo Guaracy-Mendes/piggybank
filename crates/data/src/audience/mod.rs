@@ -6,7 +6,7 @@ use crate::alerts::actor_person;
 use crate::analytics::Denied;
 use anyhow::{Result, bail, ensure};
 use bank_adapters::journeys;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::{ActorContext, TrustContext, fingerprint};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -38,10 +38,10 @@ impl Audiences {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-    async fn staff(&self, controls: &Entitlements, actor: &ActorContext) -> Result<(Value, Uuid)> {
+    async fn staff(&self, controls: &Authority, actor: &ActorContext) -> Result<(Value, Uuid)> {
         actor_person(controls, actor, TrustContext::Workforce).await
     }
-    pub async fn view(&self, controls: &Entitlements, actor: &ActorContext) -> Result<Value> {
+    pub async fn view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = self.staff(controls, actor).await?;
         Ok(sqlx::query_scalar("SELECT analytics.audience_view($1,$2)")
             .bind(a)
@@ -51,7 +51,7 @@ impl Audiences {
     }
     pub async fn build(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         segment: &str,
         version: i32,
@@ -69,7 +69,7 @@ impl Audiences {
     }
     pub async fn export(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         audience: Uuid,
         partner: &str,
@@ -87,7 +87,7 @@ impl Audiences {
     }
     pub async fn report(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         audience: Uuid,
     ) -> Result<Value> {

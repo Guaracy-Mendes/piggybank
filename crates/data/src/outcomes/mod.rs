@@ -4,7 +4,7 @@
 //! and DEC-12. KPI-07 is a sampled human review and is reported as `MANUAL_SAMPLE_REQUIRED`.
 use crate::analytics::Warehouse;
 use anyhow::Result;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_platform::domain::ActorContext;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -20,7 +20,7 @@ pub struct KpiWindow {
 impl Warehouse {
     pub async fn kpi_snapshot(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         window: &KpiWindow,
     ) -> Result<Value> {
@@ -35,11 +35,7 @@ impl Warehouse {
                 .await?,
         )
     }
-    pub async fn kpi_snapshots(
-        &self,
-        controls: &Entitlements,
-        actor: &ActorContext,
-    ) -> Result<Value> {
+    pub async fn kpi_snapshots(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
         let (a, p) = self.staff(controls, actor).await?;
         Ok(
             sqlx::query_scalar("SELECT analytics.kpi_snapshot_list($1,$2)")

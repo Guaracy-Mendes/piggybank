@@ -3,6 +3,7 @@
 //! denominators, watermarks and late data.
 use super::analytics::{actor, close, project, world};
 use bank_adapters::journeys::{self, LOCAL_PARTNER};
+use bank_controls::authority::Authority;
 use bank_data::{analytics::Denied, audience::Audiences, insights::Insights};
 use bank_platform::domain::{Currency, Money, TrustContext};
 use serde_json::{Value, json};
@@ -65,14 +66,24 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     assert_eq!(
         denied(
             audiences
-                .build(&w.controls, &w.finance, "savings_starter", 1)
+                .build(
+                    &Authority::from(w.controls.clone()),
+                    &w.finance,
+                    "savings_starter",
+                    1
+                )
                 .await
                 .unwrap_err()
         ),
         "ROLE_NOT_PERMITTED_FOR_PURPOSE"
     );
     let audience = audiences
-        .build(&w.controls, &w.analyst, "savings_starter", 1)
+        .build(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            "savings_starter",
+            1,
+        )
         .await?;
     assert_eq!(
         (
@@ -85,7 +96,9 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     assert_eq!(audience["excluded"]["noMarketingConsent"], 1);
     assert_eq!(audience["segmentDigest"].as_str().unwrap().len(), 64);
     let audience_id: Uuid = serde_json::from_value(audience["id"].clone())?;
-    let alice_view = insights.list(&w.controls, &alice_customer).await?;
+    let alice_view = insights
+        .list(&Authority::from(w.controls.clone()), &alice_customer)
+        .await?;
     assert_eq!(titles(&alice_view), vec!["Put part of each deposit aside"]);
     assert!(
         alice_view["insights"][0]["why"]
@@ -94,16 +107,33 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
             .contains("savings_starter_tip v1")
     );
     assert_eq!(alice_view["insights"][0]["actionRoute"], "#/accounts");
-    assert!(titles(&insights.list(&w.controls, &bob_customer).await?).is_empty());
+    assert!(
+        titles(
+            &insights
+                .list(&Authority::from(w.controls.clone()), &bob_customer)
+                .await?
+        )
+        .is_empty()
+    );
     // Service outreach is never exported to a partner.
     let service = audiences
-        .build(&w.controls, &w.analyst, "dormant_check_in", 1)
+        .build(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            "dormant_check_in",
+            1,
+        )
         .await?;
     let service_id: Uuid = serde_json::from_value(service["id"].clone())?;
     assert_eq!(
         denied(
             audiences
-                .export(&w.controls, &w.analyst, service_id, LOCAL_PARTNER)
+                .export(
+                    &Authority::from(w.controls.clone()),
+                    &w.analyst,
+                    service_id,
+                    LOCAL_PARTNER
+                )
                 .await
                 .unwrap_err()
         ),
@@ -111,7 +141,12 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     );
     // Export carries pseudonymous tokens only; fetching needs the partner signature.
     let export = audiences
-        .export(&w.controls, &w.analyst, audience_id, LOCAL_PARTNER)
+        .export(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            audience_id,
+            LOCAL_PARTNER,
+        )
         .await?;
     assert_eq!(export["exported"], 1);
     let export_id: Uuid = serde_json::from_value(export["exportId"].clone())?;
@@ -154,7 +189,12 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
         "message id reuse with other content"
     );
     assert_eq!(
-        titles(&insights.list(&w.controls, &alice_customer).await?).len(),
+        titles(
+            &insights
+                .list(&Authority::from(w.controls.clone()), &alice_customer)
+                .await?
+        )
+        .len(),
         2
     );
     // Advisory boundary: anything beyond advice is rejected and recorded, and nothing outside analytics changes.
@@ -189,12 +229,19 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
         "partners cannot approve, entitle or post"
     );
     assert_eq!(
-        titles(&insights.list(&w.controls, &alice_customer).await?).len(),
+        titles(
+            &insights
+                .list(&Authority::from(w.controls.clone()), &alice_customer)
+                .await?
+        )
+        .len(),
         2
     );
     // Withdrawal: optional insights hidden, delivery withheld, new advice suppressed, new exports exclude; evidence kept.
     consent(&w, w.alice, false).await?;
-    let hidden = insights.list(&w.controls, &alice_customer).await?;
+    let hidden = insights
+        .list(&Authority::from(w.controls.clone()), &alice_customer)
+        .await?;
     assert_eq!(hidden["marketingPermitted"], false);
     assert!(titles(&hidden).is_empty());
     let (_, withheld) = fetch(&audiences, export_id).await?;
@@ -208,7 +255,12 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     let (_, suppressed) = recommend(&audiences, json!({"messageId":"MSG-0000000002","memberToken":token,"recommendationCode":"BUDGET_REMINDER","title":"Budget","body":"Review your budget."})).await?;
     assert_eq!(suppressed["result"], "SUPPRESSED");
     let second = audiences
-        .export(&w.controls, &w.analyst, audience_id, LOCAL_PARTNER)
+        .export(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            audience_id,
+            LOCAL_PARTNER,
+        )
         .await?;
     assert_eq!(
         (
@@ -233,18 +285,28 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     );
     // Customers dismiss only their own insights.
     consent(&w, w.alice, true).await?;
-    let shown = insights.list(&w.controls, &alice_customer).await?;
+    let shown = insights
+        .list(&Authority::from(w.controls.clone()), &alice_customer)
+        .await?;
     let first_id: Uuid = serde_json::from_value(shown["insights"][0]["id"].clone())?;
     assert!(
         insights
-            .dismiss(&w.controls, &bob_customer, first_id)
+            .dismiss(
+                &Authority::from(w.controls.clone()),
+                &bob_customer,
+                first_id
+            )
             .await
             .is_err()
     );
     assert_eq!(
         titles(
             &insights
-                .dismiss(&w.controls, &alice_customer, first_id)
+                .dismiss(
+                    &Authority::from(w.controls.clone()),
+                    &alice_customer,
+                    first_id
+                )
                 .await?
         )
         .len(),
@@ -262,14 +324,22 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
         .await?;
     project(&w).await?;
     let late = audiences
-        .report(&w.controls, &w.analyst, audience_id)
+        .report(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            audience_id,
+        )
         .await?;
     assert_eq!(late["status"], "INCOMPLETE");
     assert_eq!(late["completeness"][0]["code"], "LATE_DATA");
     assert_eq!(late["outcomes"]["creditedAfterBuild"], 0);
     w.wh.ingest_due(0.0).await?;
     let report = audiences
-        .report(&w.controls, &w.analyst, audience_id)
+        .report(
+            &Authority::from(w.controls.clone()),
+            &w.analyst,
+            audience_id,
+        )
         .await?;
     assert_eq!(report["status"], "COMPLETE", "{report:#}");
     assert_eq!(report["denominators"]["candidates"], 2);
@@ -280,7 +350,9 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
     assert_eq!(report["outcomes"]["partnerRecommendationsAccepted"], 1);
     assert_eq!(report["outcomes"]["insightsDismissed"], 1);
     assert!(report["watermarks"]["ledger_entries"]["lastRunAt"].is_string());
-    let view = audiences.view(&w.controls, &w.steward).await?;
+    let view = audiences
+        .view(&Authority::from(w.controls.clone()), &w.steward)
+        .await?;
     assert_eq!(view["partners"][0]["status"], "LOCAL_TEMPLATE");
     assert!(
         view["partnerMessages"]
@@ -294,6 +366,11 @@ async fn consented_audiences_minimized_exports_advisory_partners_and_withdrawal_
             + view["audiences"][1]["reports"].as_array().unwrap().len(),
         2
     );
-    assert!(audiences.view(&w.controls, &w.finance).await.is_err());
+    assert!(
+        audiences
+            .view(&Authority::from(w.controls.clone()), &w.finance)
+            .await
+            .is_err()
+    );
     close(w).await
 }
