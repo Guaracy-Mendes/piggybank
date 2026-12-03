@@ -13,14 +13,6 @@
         "core.journal_entries",
         "core.periodic_policy_canonical"
       ],
-      "analytics.customer_insights": [
-        "controls.person_links",
-        "core.parties"
-      ],
-      "analytics.dismiss_insight": [
-        "controls.person_links",
-        "core.parties"
-      ],
       "analytics.kpi_compute": [
         "controls.change_proposals",
         "core.account_registry",
@@ -48,18 +40,6 @@
       "analytics.kpi_snapshot": [
         "core.periodic_policy_canonical"
       ],
-      "analytics.marketing_permitted": [
-        "controls.person_links",
-        "core.parties"
-      ],
-      "analytics.party_restricted": [
-        "controls.person_links",
-        "core.parties"
-      ],
-      "analytics.restricted": [
-        "controls.person_links",
-        "core.parties"
-      ],
       "data.acknowledge_quality_alert": [
         "controls.case_actions",
         "controls.case_changed",
@@ -73,10 +53,6 @@
         "documents.data_request_outcomes",
         "documents.data_requests",
         "documents.statement_versions"
-      ],
-      "data.person_party": [
-        "controls.person_links",
-        "core.parties"
       ],
       "data.quality_findings": [
         "core.account_registry",
@@ -95,9 +71,6 @@
         "core.account_registry",
         "core.journal_batches",
         "core.journal_entries"
-      ],
-      "data.queue_notification": [
-        "core.contacts"
       ],
       "data.repair_projection": [
         "core.journal_batches",

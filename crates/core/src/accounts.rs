@@ -96,7 +96,8 @@ impl Core {
                         occurred_at: Utc::now(),
                         correlation_id: application,
                         causation_id: application.to_string(),
-                        data: serde_json::json!({"partyId":person}),
+                        // The identity lets data relate the party to controls' person links (P5 step 5C).
+                        data: serde_json::json!({"partyId":person,"issuer":actor.issuer,"subject":actor.subject}),
                     },
                 )
                 .await?;

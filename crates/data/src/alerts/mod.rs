@@ -15,6 +15,9 @@ use uuid::Uuid;
 /// and documents' `data-request.restricted`.
 pub const SECURITY_CONSUMER: &str = "data-security-v1";
 
+/// data's queue for controls' `person.linked` (its identity projection, P5 step 5C).
+pub const IDENTITY_CONSUMER: &str = "data-identity-v1";
+
 #[derive(Clone)]
 pub struct Alerts {
     pub pool: PgPool,
@@ -89,6 +92,42 @@ impl Alerts {
             .bind(purposes)
             .bind(actor)
             .bind(applied)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
+    }
+    /// Records controls' `person.linked` in data's identity projection (P5 step 5C), exactly once per link.
+    pub async fn person_linked(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Data);
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let fact = (
+            field("issuer").filter(|v| !v.is_empty()),
+            field("subject").filter(|v| !v.is_empty()),
+            field("personId").and_then(|v| Uuid::parse_str(v).ok()),
+        );
+        let (Some(issuer), Some(subject), Some(person)) = fact else {
+            store
+                .quarantine(IDENTITY_CONSUMER, event, "INVALID_PERSON_LINK")
+                .await?;
+            return Ok(false);
+        };
+        if event.schema_version != 1
+            || event.producer != "controls"
+            || event.event_type != "person.linked"
+        {
+            store
+                .quarantine(IDENTITY_CONSUMER, event, "UNREGISTERED_CONTROLS_EVENT")
+                .await?;
+            return Ok(false);
+        }
+        let Some(mut consumption) = store.begin(IDENTITY_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT data.record_identity_person($1,$2,$3)")
+            .bind(issuer)
+            .bind(subject)
+            .bind(person)
             .execute(&mut *consumption.tx)
             .await?;
         consumption.finish().await?;

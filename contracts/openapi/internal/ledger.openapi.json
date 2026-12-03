@@ -1396,6 +1396,56 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/parties/{id}/contact": {
+      "get": {
+        "operationId": "internalLedgerPartyContact",
+        "summary": "A party's current verified contact, or null (recipients of data's notices)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact fact or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ContactFact"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1610,6 +1660,23 @@
           "productVersionId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ContactFact": {
+        "type": "object",
+        "required": [
+          "email",
+          "version"
+        ],
+        "description": "data keeps only the masked recipient (data.record_contact).",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       }

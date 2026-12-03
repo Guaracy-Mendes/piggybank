@@ -230,8 +230,17 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
 - **Not yet.**
   - Person-to-party lookups for insights, marketing permission and notices, plus contacts for notices (step 5C).
   - Notification sources (statements, data requests, payments, developer tokens) (step 5C).
-  - Quality findings, views and repair over core and payments, and case writes in controls (step 5D).
-  - Warehouse snapshots and outcome KPIs (step 5E).
+  - Quality findings, views and repair over core and payments, and case writes in controls (later renumbered 5E).
+  - Warehouse snapshots and outcome KPIs (later renumbered 5F).
+
+**P5 Domain services, step 5C: data's own identity and contact projections (migration 0090).** Gated pipeline `.local/ci/20261203T231416Z` passed 34 of 34 steps. Baseline: 139 references; data has 11 functions left.
+- **Party to person.** data related a party to a person by joining `core.parties` to `controls.person_links` on issuer and subject. It now joins its own projections the same way (view `data.party_people`):
+  - `data.identity_parties` is filled by core's `customer.created`, which now carries the issuer and subject;
+  - `data.identity_people` is filled by controls' new `person.linked` event, staged by a trigger for every inserted link, on queue `data-identity-v1`. Links are never updated or deleted.
+  The migration backfilled both. Insights, marketing permission, analytics restriction and notice recipients use the view.
+- **Contacts.** `data.party_contacts` keeps only the masked recipient and the version. It is filled from core's `profile.changed` and the ledger's contact read (`Records::contact`, `GET /internal/v1/ledger/parties/{id}/contact`), and backfilled. A notice queued before data has seen a new contact goes to the in-app inbox, as for a person without a verified contact.
+- **Tests.** The projection test checks that `customer.created` fills the party side, and that the relation completes only once data's consumer applies `person.linked` (twice: exactly once). Data fixtures apply the identity facts as the consumers would (`identities`).
+- **Not yet.** Notification sources (step 5D), quality findings, views, repair and cases (step 5E), warehouse snapshots and outcome KPIs (step 5F).
 
 **P6a Internationalization, customer portal (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T195446Z` passed 31 of 31 steps. pt-BR is the default, with en and es-MX.
 - **Layer.** `@piggybank/web-core` `i18n.tsx` replaces the planned i18next (ADR 0003 amended): English source text as the key, `t()` with `{name}` placeholders, `msg()` to mark module-level tables, a `pb_locale` cookie read by both the browser and the BFF, `I18nProvider` and a `LanguageSwitcher` (welcome header and signed-in top bar). Money and dates format with the active locale; English keeps the historical output.

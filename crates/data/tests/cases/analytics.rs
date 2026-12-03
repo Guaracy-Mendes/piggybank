@@ -187,7 +187,7 @@ pub(crate) async fn project(w: &World) -> anyhow::Result<()> {
         let event: EventEnvelope = serde_json::from_value(document)?;
         assert!(w.data.consume(&event).await?);
     }
-    Ok(())
+    crate::identities(&w.db).await
 }
 fn request(w: &World, version: i32, purpose: &str) -> SnapshotRequest {
     SnapshotRequest {

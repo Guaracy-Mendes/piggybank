@@ -86,6 +86,10 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             get(account_descriptor),
         )
         .route(
+            "/internal/v1/ledger/parties/{id}/contact",
+            get(party_contact),
+        )
+        .route(
             "/internal/v1/ledger/product-versions/{id}",
             get(product_version),
         )
@@ -324,6 +328,14 @@ async fn account_descriptor(
         return status.into_response();
     }
     reply(bank_core::inquiry::Records::account(&s.1, AccountId(id)).await)
+}
+
+/// A party's current verified contact (or null), for the recipients of data's notices.
+async fn party_contact(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(bank_core::inquiry::Records::contact(&s.1, PartyId(id)).await)
 }
 
 // ===================== Payments =====================

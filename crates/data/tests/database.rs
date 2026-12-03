@@ -139,6 +139,21 @@ async fn projections_replay_and_governed_aliases_cannot_change_financial_ownersh
             assert!(data.consume(event).await?);
         }
     }
+    // P5 step 5C: customer.created fills data's identity projection; controls' person.linked completes the relation.
+    let projected: Option<Uuid> = sqlx::query_scalar(
+        "SELECT party_id FROM data.identity_parties WHERE issuer='urn:data-fixture' AND subject='alice'",
+    )
+    .fetch_optional(&pool)
+    .await?;
+    assert_eq!(projected, Some(alice_party.0));
+    let linked = |party: Uuid| {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM data.party_people WHERE party_id=$1")
+            .bind(party)
+            .fetch_one(&db.migrator)
+    };
+    assert_eq!(linked(alice_party.0).await?, 0);
+    identities(&db).await?;
+    assert_eq!(linked(alice_party.0).await?, 1);
     assert!(
         data.replay(&alice, &controls, gap.event_id.0)
             .await
@@ -256,5 +271,48 @@ async fn projections_replay_and_governed_aliases_cannot_change_financial_ownersh
     core_pool.close().await;
     db.close().await?;
     std::fs::remove_dir_all(path)?;
+    Ok(())
+}
+
+/// data's identity and contact projections as its consumers fill them (P5 step 5C): controls' person.linked events
+/// through data's consumer (twice: exactly once), and the parties and contacts core announced. Idempotent.
+pub(crate) async fn identities(db: &TestDatabase) -> anyhow::Result<()> {
+    let pool = db.module(Module::Data).await?;
+    let alerts = bank_data::alerts::Alerts::new(pool.clone());
+    let links: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT document FROM controls.outbox WHERE document->>'eventType'='person.linked' ORDER BY created_at",
+    )
+    .fetch_all(&db.migrator)
+    .await?;
+    for link in links {
+        let event: EventEnvelope = serde_json::from_value(link)?;
+        assert!(alerts.person_linked(&event).await?);
+        assert!(alerts.person_linked(&event).await?);
+    }
+    let parties: Vec<(String, String, Uuid)> =
+        sqlx::query_as("SELECT issuer,subject,id FROM core.parties")
+            .fetch_all(&db.migrator)
+            .await?;
+    for (issuer, subject, party) in parties {
+        sqlx::query("SELECT data.record_identity_party($1,$2,$3)")
+            .bind(issuer)
+            .bind(subject)
+            .bind(party)
+            .execute(&pool)
+            .await?;
+    }
+    let contacts: Vec<(Uuid, String, i64)> =
+        sqlx::query_as("SELECT party_id,email,version FROM core.contacts")
+            .fetch_all(&db.migrator)
+            .await?;
+    for (party, email, version) in contacts {
+        sqlx::query("SELECT data.record_contact($1,$2,$3)")
+            .bind(party)
+            .bind(email)
+            .bind(version)
+            .execute(&pool)
+            .await?;
+    }
+    pool.close().await;
     Ok(())
 }

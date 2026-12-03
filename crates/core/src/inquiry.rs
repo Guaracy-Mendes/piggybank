@@ -31,10 +31,18 @@ pub struct AccountDescriptor {
     pub party_id: PartyId,
     pub product_version_id: Uuid,
 }
+/// A party's current verified contact, for the recipients of data's notices (P5 step 5C).
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactFact {
+    pub email: String,
+    pub version: i64,
+}
 /// A narrow immutable read capability for Data/Finance; it cannot reserve or post.
 pub trait Records: Send + Sync {
     fn journal<'a>(&'a self, id: Uuid) -> BoxFuture<'a, Result<JournalBatch>>;
     fn account<'a>(&'a self, id: AccountId) -> BoxFuture<'a, Result<AccountDescriptor>>;
+    fn contact<'a>(&'a self, party: PartyId) -> BoxFuture<'a, Result<Option<ContactFact>>>;
 }
 impl Core {
     /// A posted batch as transaction monitoring records it (P5: controls no longer reads the journal): its
@@ -81,6 +89,20 @@ impl Records for Core {
                 created_at: row.get("created_at"),
                 entries,
             })
+        })
+    }
+    fn contact<'a>(&'a self, party: PartyId) -> BoxFuture<'a, Result<Option<ContactFact>>> {
+        Box::pin(async move {
+            Ok(
+                sqlx::query("SELECT email,version FROM core.contacts WHERE party_id=$1")
+                    .bind(party.0)
+                    .fetch_optional(&self.pool)
+                    .await?
+                    .map(|r| ContactFact {
+                        email: r.get("email"),
+                        version: r.get("version"),
+                    }),
+            )
         })
     }
     fn account<'a>(&'a self, id: AccountId) -> BoxFuture<'a, Result<AccountDescriptor>> {

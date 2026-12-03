@@ -650,6 +650,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
             .is_err()
     );
     // Bob receives the credit, not a debit: no PAYMENT_SENT for him regardless.
+    crate::identities(&o.db).await?;
     assert_eq!(o.a.derive(100).await?, 2);
     assert_eq!(o.a.derive(100).await?, 0);
     let payment: Value = sqlx::query_scalar(
@@ -730,6 +731,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .await?;
     sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$1,'{}',gen_random_uuid())").bind(other).bind(o.accounts[1].0).execute(&mut *tx).await?;
     tx.commit().await?;
+    crate::identities(&o.db).await?;
     assert_eq!(o.a.derive(100).await?, 1);
     let suppressed: (String, Option<String>) = sqlx::query_as(
         "SELECT state,suppression_reason FROM data.notifications WHERE person_id=$1",

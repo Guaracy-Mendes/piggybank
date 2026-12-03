@@ -3,11 +3,11 @@
 //! internal API (`/internal/v1/ledger/...`). Both return the same JSON.
 use crate::{
     Core,
-    inquiry::{AccountDescriptor, JournalBatch},
+    inquiry::{AccountDescriptor, ContactFact, JournalBatch},
 };
 use anyhow::Result;
 use bank_identity::internal::ServiceClient;
-use bank_platform::domain::AccountId;
+use bank_platform::domain::{AccountId, PartyId};
 use bank_platform::{database::Module, service::Service};
 use chrono::NaiveDate;
 use futures_util::future::BoxFuture;
@@ -132,6 +132,17 @@ impl crate::inquiry::Records for LedgerReads {
                 Self::Local(core) => crate::inquiry::Records::journal(core, id).await,
                 Self::Remote(client) => {
                     let path = format!("/internal/v1/ledger/journal-batches/{id}");
+                    client.get(Service::Ledger, &path, None).await
+                }
+            }
+        })
+    }
+    fn contact<'a>(&'a self, party: PartyId) -> BoxFuture<'a, Result<Option<ContactFact>>> {
+        Box::pin(async move {
+            match self {
+                Self::Local(core) => crate::inquiry::Records::contact(core, party).await,
+                Self::Remote(client) => {
+                    let path = format!("/internal/v1/ledger/parties/{}/contact", party.0);
                     client.get(Service::Ledger, &path, None).await
                 }
             }

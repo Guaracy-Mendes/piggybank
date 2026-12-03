@@ -76,6 +76,14 @@ impl Data {
         } else {
             None
         };
+        // A changed profile carries no contact; data keeps only the masked recipient of the current one.
+        let contact = if event.event_type == "profile.changed" {
+            self.source
+                .contact(bank_platform::domain::PartyId(event.aggregate_id))
+                .await?
+        } else {
+            None
+        };
         let mut tx = self.pool.begin().await?;
         sqlx::query("INSERT INTO data.consumer_versions(consumer,producer,aggregate_id) VALUES($1,'core',$2) ON CONFLICT DO NOTHING").bind(CONSUMER).bind(event.aggregate_id).execute(&mut *tx).await?;
         let version:i64=sqlx::query_scalar("SELECT version FROM data.consumer_versions WHERE consumer=$1 AND producer='core' AND aggregate_id=$2 FOR UPDATE").bind(CONSUMER).bind(event.aggregate_id).fetch_one(&mut *tx).await?;
@@ -105,6 +113,25 @@ impl Data {
         }
         match event.event_type.as_str() {
             "customer.created" | "profile.changed" => {
+                // data's own identity and contact projections (P5 step 5C). Events staged before the issuer and
+                // subject were added are covered by the migration's backfill.
+                let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+                if let (Some(issuer), Some(subject)) = (field("issuer"), field("subject")) {
+                    sqlx::query("SELECT data.record_identity_party($1,$2,$3)")
+                        .bind(issuer)
+                        .bind(subject)
+                        .bind(event.aggregate_id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                if let Some(contact) = &contact {
+                    sqlx::query("SELECT data.record_contact($1,$2,$3)")
+                        .bind(event.aggregate_id)
+                        .bind(&contact.email)
+                        .bind(contact.version)
+                        .execute(&mut *tx)
+                        .await?;
+                }
                 self.reference(&mut tx, event, "PARTY").await?;
             }
             "product.published" => {
