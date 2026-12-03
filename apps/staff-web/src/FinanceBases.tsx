@@ -355,8 +355,8 @@ export function FinanceBases({
               </dl>
             ) : (
               <p role="status">
-                Calculation unavailable: {detail.calculationReason}. Account
-                registration is not evidence of historical enrollment or
+                {t("Calculation unavailable:")} {detail.calculationReason}.
+                Account registration is not evidence of historical enrollment or
                 customer consent.
               </p>
             )}

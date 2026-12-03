@@ -10,6 +10,8 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceCreditReconciliation } from "./FinanceCreditReconciliation";
@@ -315,7 +317,7 @@ export function FinanceReports({
             <dt>{t("GL completeness")}</dt>
             <dd>{detail.report.glCompleteness}</dd>
             <dt>{t("Liquidity at capture")}</dt>
-            <dd>{detail.report.liquidity.status}</dd>
+            <dd>{enumCode(detail.report.liquidity.status)}</dd>
             <dt>{t("Captured evidence now")}</dt>
             <dd>{detail.currentLiquidityStatus}</dd>
             <dt>{t("Source controls")}</dt>
@@ -333,9 +335,7 @@ export function FinanceReports({
           </dl>
           {!!detail.report.reasonCodes.length && (
             <p>
-              {detail.report.reasonCodes
-                .map((c) => c.replaceAll("_", " "))
-                .join(" · ")}
+              {detail.report.reasonCodes.map((c) => enumCaps(c)).join(" · ")}
             </p>
           )}
           {!!detail.issues.length && (
@@ -343,7 +343,7 @@ export function FinanceReports({
               <h3>{t("Owned snapshot exceptions")}</h3>
               {detail.issues.map((i) => (
                 <article className="case-row" key={i.id}>
-                  <strong>{i.code.replaceAll("_", " ")}</strong>
+                  <strong>{enumCaps(i.code)}</strong>
                   <p>
                     {i.ordinal == null
                       ? t("Observed in the whole snapshot")
@@ -411,7 +411,7 @@ export function FinanceReports({
                     item.classification === "MATCHED" ? "good" : "attention"
                   }
                 >
-                  {item.classification.replaceAll("_", " ")}
+                  {enumCaps(item.classification)}
                 </Badge>
               </div>
               <p>

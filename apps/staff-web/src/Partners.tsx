@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-33 partner registry (maker/checker), customer consents and authenticated callback deliveries.
@@ -89,7 +90,7 @@ export function PartnersView() {
   };
   return (
     <section aria-labelledby="partners-heading">
-      <h1 id="partners-heading">Partners & consent</h1>
+      <h1 id="partners-heading">{t("Partners & consent")}</h1>
       <p className="muted">
         {t(
           "Registered partner applications act only for customers who consented, within the scopes and accounts they chose. Partners can draft payments but never approve them.",
@@ -155,9 +156,7 @@ export function PartnersView() {
                 <td>{c.allowedScopes.join(", ")}</td>
                 <td>{c.quotaPerMinute}/min</td>
                 <td>
-                  <Badge tone={tone(c.state)}>
-                    {c.state.replaceAll("_", " ").toLowerCase()}
-                  </Badge>
+                  <Badge tone={tone(c.state)}>{enumWords(c.state)}</Badge>
                 </td>
                 <td>{c.activeConsents}</td>
                 <td>
@@ -193,9 +192,7 @@ export function PartnersView() {
                 <td>{k.scopes.join(", ")}</td>
                 <td>{k.accountIds.map(short).join(", ")}</td>
                 <td>
-                  <Badge tone={tone(k.state)}>
-                    {k.state.replaceAll("_", " ").toLowerCase()}
-                  </Badge>
+                  <Badge tone={tone(k.state)}>{enumWords(k.state)}</Badge>
                   {k.revokedBy ? ` by ${k.revokedBy.toLowerCase()}` : ""}
                 </td>
                 <td>

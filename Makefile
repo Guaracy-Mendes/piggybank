@@ -125,6 +125,7 @@ ui-sources:
 	python3 scripts/validate_ui_sources.py
 	python3 scripts/i18n.py check customer
 	python3 scripts/i18n.py check workforce
+	python3 scripts/i18n.py check mobile
 
 test-consumer:
 	scripts/cargo.sh build --workspace --locked

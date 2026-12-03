@@ -11,6 +11,7 @@ import {
   type Schema,
   t,
   msg,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Request = Schema["FinanceCorrectionRequest"];
@@ -215,7 +216,7 @@ export function FinanceCorrections({
                     reference: short(r.details.originalBatchId),
                   })}
                 </strong>
-                <Badge>{r.state}</Badge>
+                <Badge>{enumCode(r.state)}</Badge>
               </div>
               <p>{r.details.reason}</p>
               <small>
@@ -230,7 +231,7 @@ export function FinanceCorrections({
             aria-label={t("Selected financial correction")}
           >
             <h2>{t("Review financial correction")}</h2>
-            <Badge>{detail.state}</Badge>
+            <Badge>{enumCode(detail.state)}</Badge>
             <p>{detail.details.reason}</p>
             <dl className="evidence-details">
               <dt>{t("Original journal")}</dt>
@@ -240,7 +241,7 @@ export function FinanceCorrections({
               <dt>{t("Source business date")}</dt>
               <dd>{detail.details.sourceBusinessDate} · UTC</dd>
               <dt>{t("Source kind")}</dt>
-              <dd>{detail.source.batch.journal.postingKind}</dd>
+              <dd>{enumCode(detail.source.batch.journal.postingKind)}</dd>
               <dt>{t("Source digest")}</dt>
               <dd>{detail.details.sourceDigest}</dd>
               <dt>{t("Native source fingerprint")}</dt>

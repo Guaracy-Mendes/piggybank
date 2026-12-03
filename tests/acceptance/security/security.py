@@ -98,12 +98,14 @@ def main():
         mine = alice.api("GET", "/api/v1/security/recoveries", expect=200)[1]
         assert mine[0]["state"] == "EXECUTED" and "risk" not in mine[0]
         messages = alice.api("GET", "/api/v1/notifications", expect=200)[1]
+        # No Accept-Language: notices are rendered in the default language, Brazilian Portuguese (ADR 0003, P6c).
+        signed_out = "Seus dispositivos foram desconectados"
         for _ in range(30):
-            if any(m["subject"] == "Your devices were signed out" for m in messages["messages"]):
+            if any(m["subject"] == signed_out for m in messages["messages"]):
                 break
             time.sleep(1)
             messages = alice.api("GET", "/api/v1/notifications", expect=200)[1]
-        assert any(m["subject"] == "Your devices were signed out" for m in messages["messages"])
+        assert any(m["subject"] == signed_out for m in messages["messages"])
         # Staff-assisted credential reset: support verifies ownership, an independent security approver decides.
         support, support_csrf = workforce_login("reviewer")
         approver, approver_csrf = workforce_login("approver")

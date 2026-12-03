@@ -10,6 +10,8 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
+  enumCode,
 } from "@piggybank/web-core";
 export function RecoveryPanel({
   paymentId,
@@ -147,10 +149,10 @@ export function RecoveryPanel({
                 · {short(r.id)}
               </strong>
               <Badge tone={r.state === "COMPLETED" ? "good" : "attention"}>
-                {r.state.replaceAll("_", " ")}
+                {enumCaps(r.state)}
               </Badge>
             </div>
-            <p>{r.reasonCode.replaceAll("_", " ")}</p>
+            <p>{enumCaps(r.reasonCode)}</p>
             <small>
               {t("Requested {time} · Operation {operation}", {
                 time: time(r.createdAt),
@@ -201,9 +203,9 @@ export function ReconciliationPanel() {
         items.map((b) => (
           <article className="case-row" key={b.id}>
             <div>
-              <strong>{b.code.replaceAll("_", " ")}</strong>
+              <strong>{enumCaps(b.code)}</strong>
               <Badge tone={b.state === "MATCHED" ? "good" : "attention"}>
-                {b.state}
+                {enumCode(b.state)}
               </Badge>
             </div>
             <p>

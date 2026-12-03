@@ -7,6 +7,8 @@ import {
   t,
   msg,
   formattingTag,
+  enumWords,
+  enumLabel,
 } from "@piggybank/web-core";
 import { Box, Head } from "./components";
 import { amount } from "./model";
@@ -103,8 +105,7 @@ export const month = (day: string) =>
     year: "numeric",
     timeZone: "UTC",
   });
-export const kindLabel = (kind: string) =>
-  kind.charAt(0) + kind.slice(1).toLowerCase().replaceAll("_", " ");
+export const kindLabel = (kind: string) => enumLabel(kind);
 const reasonText: Record<string, string> = {
   PERIOD_OPEN: msg("Available after the month closes (UTC)."),
   PERIODIC_FINALIZATION_PENDING: msg(
@@ -469,7 +470,7 @@ export function DocumentsPage() {
               <span className="ui-pill">
                 {r.state === "SUBMITTED"
                   ? t("In review")
-                  : (r.outcome ?? "").replaceAll("_", " ").toLowerCase()}
+                  : enumWords(r.outcome)}
               </span>
               <p>
                 {t("Submitted {date}", { date: r.submittedAt.slice(0, 10) })}

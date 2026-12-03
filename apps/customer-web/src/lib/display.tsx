@@ -1,4 +1,4 @@
-import { Badge, msg, t } from "@piggybank/web-core";
+import { Badge, msg, t, enumWords } from "@piggybank/web-core";
 const labels: Record<string, string> = {
   DRAFT: msg("In progress"),
   SUBMITTING: msg("Submitted"),
@@ -26,9 +26,7 @@ export function StateBadge({ state }: { state: string }) {
               : "attention"
       }
     >
-      {labels[state]
-        ? t(labels[state])
-        : state.toLowerCase().replaceAll("_", " ")}
+      {labels[state] ? t(labels[state]) : enumWords(state)}
     </Badge>
   );
 }

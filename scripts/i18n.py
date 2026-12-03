@@ -17,9 +17,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PORTALS = {"customer": ROOT / "apps/customer-web/src", "workforce": ROOT / "apps/staff-web/src"}
+PORTALS = {
+    "customer": ROOT / "apps/customer-web/src",
+    "workforce": ROOT / "apps/staff-web/src",
+    "mobile": ROOT / "apps/mobile/src",  # the native app has its own small i18n module, not web-core
+}
 LOCALES = ["pt-BR", "es-MX"]
-DISPLAY_ATTRIBUTES = r"placeholder|aria-label|title|alt|label|eyebrow|description|sub|caption|hint|heading"
+DISPLAY_ATTRIBUTES = r"placeholder|aria-label|title|alt|label|eyebrow|description|sub|caption|hint|heading|text|accessibilityLabel|accessibilityHint"
 MESSAGE_CALLS = r"setError|setNotice|notify|setCodeInfo|setMessage|setInfo|setProblem|window\.confirm|confirm|alert"
 CODE_MARKERS = ("=", ";", "&&", "||", "=>", "(", ")", "${", "`")
 
@@ -51,7 +55,8 @@ CORE = ROOT / "packages/web-core/src"  # shared components: rendered by both por
 
 def sources(portal: Path):
     found = []
-    for root in (portal, CORE):
+    roots = (portal,) if portal == PORTALS["mobile"] else (portal, CORE)
+    for root in roots:
         found += sorted(p for p in root.rglob("*.tsx") if p.name != "entry-server.tsx")
         found += sorted(p for p in root.rglob("*.ts") if "locales" not in p.parts and not p.name.endswith(".d.ts"))
     return found
@@ -59,6 +64,7 @@ def sources(portal: Path):
 
 # Text between a tag's ">" and the next "<": not the ">" of "=>" or "->", and not a name glued to "<Identifier"
 # (a generic type such as Promise<void>), so TypeScript types and arrow functions are never mistaken for JSX text.
+ENTITY = re.compile(r"&(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);")  # HTML entities, not a literal ampersand
 JSX_TEXT = re.compile(r"(?<![=\-])>(\s*)([^<>{}]+?)(\s*)<(?=/|[A-Za-z])")
 
 
@@ -83,7 +89,7 @@ def wrap(path: Path) -> int:
     def jsx(match: re.Match) -> str:
         nonlocal changes
         lead, text, tail = match.groups()
-        if not jsx_text(text) or "&" in text or generic_type(match):
+        if not jsx_text(text) or ENTITY.search(text) or generic_type(match):
             return match.group(0)
         changes += 1
         return f">{lead}{{{name}({quote(normalize(text))})}}{tail}<"
@@ -144,6 +150,8 @@ FRAGMENT = re.compile(r"(?<![=\-])([>}])([^<>{}]*?[A-Za-z]{2}[^<>{}]*?)([<{])")
 KEYWORDS = {"finally", "else", "catch", "try", "return", "as const", "satisfies"}
 # An English literal chosen at render time: `cond ? "Closed" : "Active"`, `value ?? "None"`, `"Linked to " + id`.
 CHOSEN = re.compile(r'(?:\?|:|\|\||\?\?|\+)\s*"([A-Z][^"]*[a-z][^"]*)"|"([A-Z][^"]*[a-z][^"]* )"\s*\+')
+# Lowercase words chosen at render time: `self ? "customer self-service" : "staff-assisted"`, `" · signals: " + list`.
+CHOSEN_LOWER = re.compile(r'(?:\?|:|\?\?|\|\|)\s*"([a-z][a-z-]*(?: [a-z-]+)+)"(?=\s*[:)}\n])|"([^"\w]*[a-z]{3,}[^"]*: )"\s*\+')
 
 
 TEMPLATE = re.compile(r"`((?:[^`\\]|\\.)*)`")
@@ -152,6 +160,8 @@ CODE_CONTEXT = re.compile(r"(cookie|font|className|key|href|to|id|htmlFor|d|view
 
 
 # A whole sentence handed to a helper or returned for display: `act(call, "Restriction lifted.")`, `return "Saved."`.
+# A label in a navigation/tab tuple: ["save", "Savings & vaults", ...]. Wrap it in msg() and render it with t(label).
+TUPLE = re.compile(r'\[\s*"[\w-]*",\s*"([A-Z][A-Za-z &,\'-]*[A-Za-z])"')
 SENTENCE = re.compile(r'(?:[(,]|\breturn)\s*"([A-Z][^"\n]*?[a-z][^"\n]*?[.!?…])"\s*(?=[,);]|$)', re.M)
 
 
@@ -173,8 +183,12 @@ def fragment_text(match: re.Match) -> str | None:
     if match.group(1) != "}" and match.group(3) != "{":
         return None  # plain JSX text: JSX_TEXT covers it
     value = normalize(match.group(2))
+    if re.fullmatch(r"[:,] [a-z]+(?: [a-z]+)*", value):
+        value = value[2:]  # "{date}: expected {amount}" or "{a}, actual {b}": the words after the separator are text
     # "attempt(s) left" and "Earlier versions (" + "{count})" are text; other parentheses are code
     plain = value.replace("(s)", "").removesuffix("(").removeprefix(")")
+    if re.fullmatch(r"[A-Z][A-Za-z ]*[a-z]:", value):
+        plain = plain[:-1]  # a label glued to its value: "Disposition: {x}" (a type annotation is lowercase)
     if re.match(r"(export|function|return|const|let|if|async|await|new)\b", value):
         return None
     if value in KEYWORDS or "\\" in value or value[:1] in "/,.?:|&" or any(c in plain for c in "\"';=()`:") or "&&" in value:
@@ -209,7 +223,7 @@ def unwrapped(portal: Path) -> list[str]:
         where = lambda m: f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, m.start()) + 1}"
         for match in JSX_TEXT.finditer(text):
             value = normalize(match.group(2))
-            if jsx_text(value) and "&" not in value and not generic_type(match) and value not in allowed:
+            if jsx_text(value) and not ENTITY.search(value) and not generic_type(match) and value not in allowed:
                 problems.append(f"{where(match)}: text {value!r}")
         for match in FRAGMENT.finditer(text):
             value = fragment_text(match)
@@ -235,6 +249,64 @@ def unwrapped(portal: Path) -> list[str]:
                 continue  # an icon's SVG path data
             if value.strip() not in allowed and value not in allowed and "reason:" not in line:
                 problems.append(f"{where(match)}: literal {value!r}")
+        for match in TUPLE.finditer(text):
+            if not match.group(1).isupper() and match.group(1) not in allowed:
+                problems.append(f"{where(match)}: label {match.group(1)!r}")
+        for match in CHOSEN_LOWER.finditer(text):
+            value = match.group(1) or match.group(2)
+            line = text[text.rfind("\n", 0, match.start()) + 1 : text.find("\n", match.start())]
+            if value.strip() not in allowed and value not in allowed and "reason:" not in line:
+                problems.append(f"{where(match)}: literal {value!r}")
+    return problems
+
+
+CONTRACT = ROOT / "contracts/openapi/implemented.json"
+
+
+def contract_codes() -> set[str]:
+    """Every enum code in the API contract (UPPER_SNAKE values; lowercase values are protocol tokens, not text)."""
+    codes: set[str] = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("enum"), list):
+                codes.update(v for v in node["enum"] if isinstance(v, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", v))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(json.loads(CONTRACT.read_text()))
+    return codes
+
+
+VOCABULARY = re.compile(
+    r"\b(?:state|status|kind|side|order_type|type|action|outcome|direction|cadence|channel|purpose|category|decision|level"
+    r"|severity|mode|unit|reason|frequency|tier|operation|role)\s+IN\s*\(([^)]*)\)",
+    re.I,
+)
+
+
+def database_codes() -> set[str]:
+    """State vocabularies in the migrations' CHECK constraints: the consumer endpoints return them without a contract enum."""
+    codes: set[str] = set()
+    for path in sorted((ROOT / "migrations").glob("*.sql")):
+        for match in VOCABULARY.finditer(path.read_text()):
+            codes.update(re.findall(r"'([A-Z][A-Z0-9_]+)'", match.group(1)))
+    return codes
+
+
+def enum_problems(name: str) -> list[str]:
+    """Enum codes the web portals show through enumLabel()/enumWords() need a label in each shared catalogue."""
+    codes = contract_codes() | database_codes()
+    problems = []
+    catalogues = {l: json.loads((CORE / "locales" / f"enums.{l}.json").read_text()) for l in LOCALES}
+    for locale, values in catalogues.items():
+        problems += [f"{name} {locale}: enum code {c} has no label" for c in sorted(codes) if not values.get(c)]
+        # Codes outside the contract (posting kinds, next actions) are welcome, but every locale labels the same set.
+        others = set().union(*catalogues.values()) - set(values)
+        problems += [f"{name} {locale}: enum code {c} is labelled in another locale only" for c in sorted(others)]
     return problems
 
 
@@ -277,6 +349,8 @@ def main() -> None:
                     if k in used and v and placeholders(k) != placeholders(v)
                 ]
             failures += [f"{name}: unwrapped {p}" for p in unwrapped(portal)]
+            if name != "mobile":
+                failures += enum_problems(name)
             print(f"{name}: {len(used)} translated strings checked in {', '.join(LOCALES)}.")
         if failures:
             print("\n".join(failures[:60]) + (f"\n... and {len(failures) - 60} more" if len(failures) > 60 else ""))

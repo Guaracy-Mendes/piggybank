@@ -11,6 +11,8 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceReports } from "./FinanceReports";
@@ -68,7 +70,7 @@ export function FinanceView({
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">CORE SOURCE & GENERAL LEDGER</p>
+          <p className="eyebrow">{t("CORE SOURCE & GENERAL LEDGER")}</p>
           <h1>{t("Account for every batch.")}</h1>
           <p>
             {t(
@@ -109,12 +111,11 @@ export function FinanceView({
                 <div>
                   <strong>{short(p.sourceBatchId)}</strong>
                   <Badge tone={p.state === "BOOKED" ? "good" : "attention"}>
-                    {p.state.replaceAll("_", " ")}
+                    {enumCaps(p.state)}
                   </Badge>
                 </div>
                 <p>
-                  {p.batch.postingKind.replaceAll("_", " ")} ·{" "}
-                  {total(p.batch.debitTotal)}
+                  {enumCaps(p.batch.postingKind)} · {total(p.batch.debitTotal)}
                 </p>
                 <small>
                   {t("{date} · Chart version {version}", {
@@ -149,7 +150,7 @@ export function FinanceView({
                 <Badge
                   tone={detail.export.state === "BOOKED" ? "good" : "attention"}
                 >
-                  {detail.export.state.replaceAll("_", " ")}
+                  {enumCaps(detail.export.state)}
                 </Badge>
               </div>
               <dl className="evidence-details">
@@ -212,8 +213,8 @@ export function FinanceView({
               {detail.history.map((h, i) => (
                 <article className="case-row" key={i}>
                   <div>
-                    <strong>{h.reasonCode.replaceAll("_", " ")}</strong>
-                    <Badge>{h.state.replaceAll("_", " ")}</Badge>
+                    <strong>{enumCaps(h.reasonCode)}</strong>
+                    <Badge>{enumCaps(h.state)}</Badge>
                   </div>
                   <small>
                     {t("Attempt {n} · {time}", {
@@ -270,9 +271,9 @@ export function FinanceView({
           breaks.map((b) => (
             <article className="case-row" key={b.id}>
               <div>
-                <strong>{b.code.replaceAll("_", " ")}</strong>
+                <strong>{enumCaps(b.code)}</strong>
                 <Badge tone={b.state === "MATCHED" ? "good" : "attention"}>
-                  {b.state}
+                  {enumCode(b.state)}
                 </Badge>
               </div>
               <p>{t("Core source {batch}", { batch: b.sourceBatchId })}</p>

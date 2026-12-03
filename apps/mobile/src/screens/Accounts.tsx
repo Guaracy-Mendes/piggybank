@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, tst, uuid, value, type Schema } from "../api";
+import { formattingTag, t } from "../i18n";
+import { codeWords } from "../labels";
 import { Banner, Busy, Button, Card, Field, Line, Title } from "../ui";
 
 type Balance = Schema["Balance"];
@@ -41,43 +43,41 @@ export function Accounts({ refreshKey }: { refreshKey: number }) {
       setError((e as Error).message);
     }
   }
-  if (!accounts) return error ? <Banner tone="error" text={error} /> : <Busy label="Loading accounts" />;
+  if (!accounts) return error ? <Banner tone="error" text={error} /> : <Busy label={t("Loading accounts")} />;
   const pending = apps.filter((a) => !["ACTIVE", "DECLINED", "EXPIRED"].includes(a.state));
   return (
     <>
-      <Title sub="Balances come straight from the bank ledger.">Accounts</Title>
+      <Title sub={t("Balances come straight from the bank ledger.")}>{t("Accounts")}</Title>
       {error ? <Banner tone="error" text={error} /> : null}
       {accounts.map((a) => {
         const b = balances[a.id];
         return (
-          <Card key={a.id} label={"Account ending " + a.id.slice(-4)}>
-            <Line strong>Account •••• {a.id.slice(-4)}</Line>
-            <Line>Available {tst(b?.available.minorUnits)}</Line>
-            <Line muted>
-              Booked {tst(b?.booked.minorUnits)} · held {tst(b?.held.minorUnits)}
-            </Line>
-            <Line muted>{b ? "As of " + new Date(b.asOf).toLocaleTimeString() : "Balance loading"}</Line>
-            <Button quiet label={open === a.id ? "Refresh activity" : "Show activity"} onPress={() => void show(a.id)} />
+          <Card key={a.id} label={t("Account ending {last}", { last: a.id.slice(-4) })}>
+            <Line strong>{t("Account •••• {last}", { last: a.id.slice(-4) })}</Line>
+            <Line>{t("Available {amount}", { amount: tst(b?.available.minorUnits) })}</Line>
+            <Line muted>{t("Booked {booked} · held {held}", { booked: tst(b?.booked.minorUnits), held: tst(b?.held.minorUnits) })}</Line>
+            <Line muted>{b ? t("As of {time}", { time: new Date(b.asOf).toLocaleTimeString(formattingTag()) }) : t("Balance loading")}</Line>
+            <Button quiet label={open === a.id ? t("Refresh activity") : t("Show activity")} onPress={() => void show(a.id)} />
             {open === a.id &&
               (txns === undefined ? (
-                <Busy label="Loading activity" />
+                <Busy label={t("Loading activity")} />
               ) : txns.length ? (
-                txns.slice(0, 20).map((t) => (
-                  <Line key={t.batchId}>
-                    {(t.businessDate ?? "") + " · " + (t.postingKind ?? t.kind ?? "") + " · " + tst(t.amount?.minorUnits ?? t.deltaMinor)}
+                txns.slice(0, 20).map((x) => (
+                  <Line key={x.batchId}>
+                    {(x.businessDate ?? "") + " · " + codeWords(x.postingKind ?? x.kind) + " · " + tst(x.amount?.minorUnits ?? x.deltaMinor)}
                   </Line>
                 ))
               ) : (
-                <Line muted>No activity yet.</Line>
+                <Line muted>{t("No activity yet.")}</Line>
               ))}
           </Card>
         );
       })}
       {pending.map((a) => (
-        <Card key={a.id} label="Application in progress">
-          <Line strong>Application in progress</Line>
-          <Line>Status: {a.state.replaceAll("_", " ").toLowerCase()}</Line>
-          <Line muted>Next: {a.nextAction.replaceAll("_", " ").toLowerCase()}</Line>
+        <Card key={a.id} label={t("Application in progress")}>
+          <Line strong>{t("Application in progress")}</Line>
+          <Line>{t("Status: {state}", { state: codeWords(a.state) })}</Line>
+          <Line muted>{t("Next: {action}", { action: codeWords(a.nextAction) })}</Line>
         </Card>
       ))}
       {!accounts.length && !pending.length ? <Apply done={load} /> : null}
@@ -97,7 +97,7 @@ function Apply({ done }: { done: () => Promise<void> }) {
     try {
       const products = await api.GET("/api/v1/products").then(value);
       const product = products[0];
-      if (!product) throw new Error("No synthetic product is published.");
+      if (!product) throw new Error(t("No synthetic product is published."));
       const app = await api.POST("/api/v1/applications", { params: { header: { "Idempotency-Key": uuid() } }, body: { productVersionId: product.id, marketing: false } }).then(value);
       const path = { params: { path: { id: app.id } } };
       await api.PUT("/api/v1/applications/{id}/profile", { ...path, body: { version: app.version, profile: { fullName: name, dateOfBirth: "1990-01-01", email, residency: "SYNTHETIC", consentVersion: "synthetic-consent-v1", marketing: false } } }).then(value);
@@ -113,13 +113,13 @@ function Apply({ done }: { done: () => Promise<void> }) {
     }
   }
   return (
-    <Card label="Open an account">
-      <Line strong>Open a synthetic account</Line>
-      <Line muted>Use synthetic details only. Submitting accepts the current synthetic terms.</Line>
+    <Card label={t("Open an account")}>
+      <Line strong>{t("Open a synthetic account")}</Line>
+      <Line muted>{t("Use synthetic details only. Submitting accepts the current synthetic terms.")}</Line>
       {error ? <Banner tone="error" text={error} /> : null}
-      <Field label="Full name" value={name} onChangeText={setName} autoComplete="off" />
-      <Field label="Email (example.invalid)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-      <Button label="Submit application" disabled={busy || name.length < 2 || !email.endsWith("@example.invalid")} onPress={() => void submit()} />
+      <Field label={t("Full name")} value={name} onChangeText={setName} autoComplete="off" />
+      <Field label={t("Email (example.invalid)")} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+      <Button label={t("Submit application")} disabled={busy || name.length < 2 || !email.endsWith("@example.invalid")} onPress={() => void submit()} />
     </Card>
   );
 }

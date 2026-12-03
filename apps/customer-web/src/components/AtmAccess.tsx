@@ -6,6 +6,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 import { doneKey, stableKey } from "../lib/navigation";
 
@@ -82,7 +83,7 @@ export function AtmAccess() {
             {t("Card {last4} · account {account} · {state}", {
               last4: c.token.slice(-4),
               account: short(c.accountId),
-              state: c.state.toLowerCase(),
+              state: enumWords(c.state),
             })}
           </span>
           {c.state === "ACTIVE" ? (

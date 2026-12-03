@@ -9,6 +9,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-40 liquidity forecasting and controlled finance automation. Forecasts use only fresh signed liquidity evidence as
@@ -104,9 +105,8 @@ type View = {
 };
 const tst = (minor: string | null) =>
   minor === null
-    ? "not confirmed"
+    ? t("not confirmed")
     : money({ minorUnits: minor, currency: { code: "TST", scale: 2 } });
-const words = (code: string) => code.toLowerCase().replaceAll("_", " ");
 const tone = (outcome: string) =>
   outcome === "WITHIN_LIMITS" ? "good" : "attention";
 
@@ -184,9 +184,9 @@ export function LiquidityView() {
               <h2>{t("Latest forecast")}</h2>
               <p>
                 <Badge tone={tone(latest.outcome)}>
-                  {words(latest.outcome)}
+                  {enumWords(latest.outcome)}
                 </Badge>{" "}
-                <Badge>{words(latest.status)}</Badge> ·{" "}
+                <Badge>{enumWords(latest.status)}</Badge> ·{" "}
                 {t("policy v{version} · {trigger} · {time}", {
                   version: latest.policyVersion,
                   trigger: latest.automatic
@@ -241,7 +241,9 @@ export function LiquidityView() {
               {latest.output.flags.length > 0 && (
                 <p data-testid="forecast-flags">
                   {t("Flags: {flags}", {
-                    flags: latest.output.flags.map(words).join(", "),
+                    flags: latest.output.flags
+                      .map((c) => enumWords(c))
+                      .join(", "),
                   })}
                 </p>
               )}
@@ -251,12 +253,12 @@ export function LiquidityView() {
                     ? t(
                         "Escalated as {kind} to Finance case {reference} (open case reused).",
                         {
-                          kind: words(latest.escalation.kind),
+                          kind: enumWords(latest.escalation.kind),
                           reference: short(latest.escalation.caseId),
                         },
                       )
                     : t("Escalated as {kind} to Finance case {reference}.", {
-                        kind: words(latest.escalation.kind),
+                        kind: enumWords(latest.escalation.kind),
                         reference: short(latest.escalation.caseId),
                       })}
                 </p>
@@ -271,7 +273,7 @@ export function LiquidityView() {
               {view.restrictions.map((r) => (
                 <li key={r.id}>
                   {t("{actions} · case {reference} · {time}", {
-                    actions: r.actions.map(words).join(", "),
+                    actions: r.actions.map((c) => enumWords(c)).join(", "),
                     reference: short(r.caseId),
                     time: time(r.createdAt),
                   })}{" "}
@@ -289,7 +291,7 @@ export function LiquidityView() {
                       {l.outcome ? (
                         ", " +
                         t("{outcome} by {person}", {
-                          outcome: words(l.outcome),
+                          outcome: enumWords(l.outcome),
                           person: l.decidedBy ?? "",
                         })
                       ) : (
@@ -373,7 +375,7 @@ export function LiquidityView() {
                 <li key={a.id} data-testid={`action-${a.state.toLowerCase()}`}>
                   {t("Settlement prefunding {amount} · {state}", {
                     amount: tst(a.amountMinor),
-                    state: words(a.state),
+                    state: enumWords(a.state),
                   })}
                   {a.confirmedBy
                     ? " · " +
@@ -503,7 +505,7 @@ export function LiquidityView() {
                     {p.outcome ? (
                       ", " +
                       t("{outcome} by {person}", {
-                        outcome: words(p.outcome),
+                        outcome: enumWords(p.outcome),
                         person: p.decidedBy ?? "",
                       })
                     ) : (
@@ -618,8 +620,8 @@ export function LiquidityView() {
                 {view.forecasts.map((f) => (
                   <tr key={f.id}>
                     <td>{time(f.createdAt)}</td>
-                    <td>{words(f.outcome)}</td>
-                    <td>{words(f.status)}</td>
+                    <td>{enumWords(f.outcome)}</td>
+                    <td>{enumWords(f.status)}</td>
                     <td>{tst(f.output.projectedLowMinor)}</td>
                     <td>
                       {f.reproductions.length > 0 &&
@@ -658,9 +660,12 @@ export function LiquidityView() {
             <ul>
               {view.outcomes.map((o) => (
                 <li key={o.forecastId}>
-                  {o.businessDate}: expected {tst(o.expectedOutflowMinor)},
-                  actual {tst(o.actualOutflowMinor)} ·{" "}
-                  {o.withinBand ? "within band" : "outside band"}
+                  {t("{date}: expected {expected}, actual {actual} · {band}", {
+                    date: o.businessDate,
+                    expected: tst(o.expectedOutflowMinor),
+                    actual: tst(o.actualOutflowMinor),
+                    band: o.withinBand ? t("within band") : t("outside band"),
+                  })}
                 </li>
               ))}
             </ul>

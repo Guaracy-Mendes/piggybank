@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 import { FinanceBases } from "./FinanceBases";
@@ -284,7 +285,7 @@ export function FinancePolicies({
                     version: r.policy.version,
                   })}
                 </strong>
-                <Badge>{r.state}</Badge>
+                <Badge>{enumCode(r.state)}</Badge>
               </div>
               <p>
                 {r.policy.calculation.kind === "MONTHLY_FIXED_FEE"
@@ -305,7 +306,7 @@ export function FinancePolicies({
         {detail && detail.id === selected && (
           <section className="panel" aria-label={t("Selected periodic policy")}>
             <h2>{t("Review periodic policy")}</h2>
-            <Badge>{detail.state}</Badge>
+            <Badge>{enumCode(detail.state)}</Badge>
             <p>{detail.reason}</p>
             <dl className="evidence-details">
               <dt>{t("Rule")}</dt>

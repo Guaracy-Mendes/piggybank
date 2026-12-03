@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-39 routing across two simulated providers: versioned policies (maker proposes, a different approver decides),
@@ -66,7 +67,6 @@ type View = {
     decidedAt: string;
   }[];
 };
-const words = (code: string) => code.toLowerCase().replaceAll("_", " ");
 const healthWeighted = {
   strategy: "HEALTH_WEIGHTED",
   providers: ["SYNTHETIC_RAIL", "SYNTHETIC_RAIL_B"],
@@ -214,10 +214,12 @@ export function RoutingView() {
                 {t(
                   "{strategy} · {providers} · fallback on {reasons} · up to {attempts} attempts",
                   {
-                    strategy: words(p.document.strategy),
+                    strategy: enumWords(p.document.strategy),
                     providers: p.document.providers.join(t(" then ")),
                     reasons: p.document.fallbackReasons.length
-                      ? p.document.fallbackReasons.map(words).join(", ")
+                      ? p.document.fallbackReasons
+                          .map((c) => enumWords(c))
+                          .join(", ")
                       : t("nothing"),
                     attempts: p.document.maxAttempts,
                   },
@@ -282,14 +284,14 @@ export function RoutingView() {
                 <li key={c.id}>
                   {t("v{version} → {mode} · proposed by {person} · {time}", {
                     version: c.version,
-                    mode: words(c.mode),
+                    mode: enumWords(c.mode),
                     person: c.proposedBy,
                     time: time(c.createdAt),
                   })}{" "}
                   ·{" "}
                   {c.outcome ? (
                     t("{outcome} by {person}", {
-                      outcome: words(c.outcome),
+                      outcome: enumWords(c.outcome),
                       person: c.decidedBy ?? "",
                     })
                   ) : (
@@ -327,7 +329,7 @@ export function RoutingView() {
                       attempt: d.attempt,
                       provider: d.provider,
                       version: d.policyVersion,
-                      rule: words(d.rule),
+                      rule: enumWords(d.rule),
                     },
                   )}
                   {d.shadowProvider

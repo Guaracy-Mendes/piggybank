@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t as tr,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-37 governed warehouse (one local adapter): datasets and watermarks, backfill, purpose-checked snapshots with
@@ -90,7 +91,6 @@ type Trace = {
 };
 const tst = (minor: string | number) =>
   `TST ${(Number(minor) / 100).toFixed(2)}`;
-const words = (code: string) => code.toLowerCase().replaceAll("_", " ");
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function AnalyticsView() {
@@ -351,7 +351,7 @@ export function AnalyticsView() {
               >
                 {view.purposes.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {words(p.code)}
+                    {enumWords(p.code)}
                     {p.mandatory ? " (mandatory)" : ""}
                   </option>
                 ))}
@@ -398,13 +398,13 @@ export function AnalyticsView() {
                     })}
                   </button>{" "}
                   {tr("{purpose} · {from} to {to}", {
-                    purpose: words(s.purpose),
+                    purpose: enumWords(s.purpose),
                     from: s.businessFrom,
                     to: s.businessTo,
                   })}{" "}
                   ·{" "}
                   <Badge tone={s.status === "COMPLETE" ? "good" : "attention"}>
-                    {words(s.status)}
+                    {enumWords(s.status)}
                   </Badge>{" "}
                   · {time(s.createdAt)}
                 </li>
@@ -418,8 +418,8 @@ export function AnalyticsView() {
             <ul>
               {view.denials.map((d) => (
                 <li key={d.id}>
-                  {words(d.purpose)} · {words(d.reason)} · {d.requestedBy} ·{" "}
-                  {time(d.deniedAt)}
+                  {enumWords(d.purpose)} · {enumWords(d.reason)} ·{" "}
+                  {d.requestedBy} · {time(d.deniedAt)}
                 </li>
               ))}
             </ul>
@@ -452,7 +452,7 @@ function SnapshotDetail({
       <h2 id="snapshot-heading">
         {tr("Snapshot {reference}", { reference: short(s.id) })}{" "}
         <Badge tone={s.status === "COMPLETE" ? "good" : "attention"}>
-          {words(s.status)}
+          {enumWords(s.status)}
         </Badge>
       </h2>
       <p>
@@ -462,7 +462,7 @@ function SnapshotDetail({
             transform: s.transform,
             version: s.transformVersion,
             digest: s.transformDigest.slice(0, 12),
-            purpose: words(s.purpose),
+            purpose: enumWords(s.purpose),
             adapter: s.adapter,
             from: s.businessFrom,
             to: s.businessTo,
@@ -497,7 +497,7 @@ function SnapshotDetail({
         <ul>
           {s.completeness.map((f, i) => (
             <li key={i}>
-              {words(f.code)}
+              {enumWords(f.code)}
               {f.dataset ? ` · ${f.dataset}` : ""}
             </li>
           ))}
@@ -570,11 +570,11 @@ function SnapshotDetail({
             {(s.rows ?? []).map((r) => (
               <tr key={r.rowNo}>
                 <td>{r.dimensions.businessDate}</td>
-                <td>{words(r.dimensions.postingKind)}</td>
+                <td>{enumWords(r.dimensions.postingKind)}</td>
                 <td>
                   {r.dimensions.partyRef.includes(":") ||
                   r.dimensions.partyRef === "UNRESOLVED"
-                    ? words(r.dimensions.partyRef)
+                    ? enumWords(r.dimensions.partyRef)
                     : short(r.dimensions.partyRef)}
                 </td>
                 <td>{r.entries}</td>

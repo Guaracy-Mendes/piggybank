@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 export function FinanceReconciliation({
@@ -252,7 +253,7 @@ export function FinanceReconciliation({
               <p key={issue.id}>
                 {t("Row {n}: {code}", {
                   n: issue.ordinal,
-                  code: issue.code.replaceAll("_", " "),
+                  code: enumCaps(issue.code),
                 })}{" "}
                 ·{" "}
                 {issue.caseId ? (
@@ -287,11 +288,11 @@ export function FinanceReconciliation({
                 {item.classification}
               </Badge>
               <p>
-                Workflow: {item.paymentState ?? t("Missing")} · Core:{" "}
+                {t("Workflow:")} {item.paymentState ?? t("Missing")} · Core:{" "}
                 {item.coreOutcome ?? t("Missing")}
               </p>
               <p>
-                Principal:{" "}
+                {t("Principal:")}{" "}
                 {item.corePrincipal
                   ? money(item.corePrincipal)
                   : t("Unavailable")}{" "}
@@ -299,10 +300,11 @@ export function FinanceReconciliation({
                 {item.coreBankFee ? money(item.coreBankFee) : t("Unavailable")}
               </p>
               <p>
-                Instruction digest: {item.instructionDigest ?? t("Unavailable")}
+                {t("Instruction digest:")}{" "}
+                {item.instructionDigest ?? t("Unavailable")}
               </p>
               <p>
-                Journal batches:{" "}
+                {t("Journal batches:")}{" "}
                 {item.journalBatchIds.length
                   ? item.journalBatchIds.join(", ")
                   : t("None in this snapshot")}
@@ -332,11 +334,7 @@ export function FinanceReconciliation({
                 </p>
               ))}
               {!!item.issueCodes.length && (
-                <p>
-                  {item.issueCodes
-                    .map((c) => c.replaceAll("_", " "))
-                    .join(" · ")}
-                </p>
+                <p>{item.issueCodes.map((c) => enumCaps(c)).join(" · ")}</p>
               )}
             </article>
           ))}

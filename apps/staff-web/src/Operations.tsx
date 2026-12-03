@@ -7,6 +7,9 @@ import {
   useSession,
   value,
   t,
+  enumWords,
+  enumCode,
+  msg,
 } from "@piggybank/web-core";
 
 /* WP-26 operations monitor. Counts, alerts and repairs are native records; this page never writes balances. */
@@ -121,8 +124,14 @@ const tst = (minor: string) => {
     " TST"
   );
 };
-const words = (code: string) => code.replaceAll("_", " ").toLowerCase();
 
+const traceKinds = {
+  journal: msg("journal"),
+  events: msg("events"),
+  cases: msg("cases"),
+  monitoring: msg("monitoring"),
+  notifications: msg("notifications"),
+};
 export function OperationsView({ access }: { access: Access }) {
   const { client } = useSession(),
     can = (c: string) => access.capabilities.includes(c),
@@ -226,7 +235,7 @@ export function OperationsView({ access }: { access: Access }) {
                   paging.roster
                     .map(
                       (r) =>
-                        r.tier.toLowerCase() +
+                        enumWords(r.tier) +
                         " " +
                         short(r.personId) +
                         (r.you ? " " + t("(you)") : ""),
@@ -254,11 +263,11 @@ export function OperationsView({ access }: { access: Access }) {
                     ? t("Acknowledged")
                     : p.escalatedAt
                       ? t("Escalated")
-                      : words(p.severity)}
+                      : enumWords(p.severity)}
                 </Badge>
               </div>
               <p>
-                {words(p.sourceKind)} ·{" "}
+                {enumWords(p.sourceKind)} ·{" "}
                 {p.deliverySeconds === null
                   ? t("delivered not yet")
                   : t("delivered {seconds}s after detection", {
@@ -348,9 +357,9 @@ export function OperationsView({ access }: { access: Access }) {
                 <a className="case-row" key={c.id} href={"#/cases/" + c.id}>
                   <div>
                     <strong>
-                      {c.kind} · {c.queue}
+                      {enumCode(c.kind)} · {c.queue}
                     </strong>
-                    <Badge tone="attention">{words(c.nextAction)}</Badge>
+                    <Badge tone="attention">{enumWords(c.nextAction)}</Badge>
                   </div>
                   <small>
                     {t("Due {time}", { time: c.deadline.slice(0, 16) })}
@@ -365,11 +374,11 @@ export function OperationsView({ access }: { access: Access }) {
         <section className="panel" aria-label={t("Data quality")}>
           <h2>{t("Data quality")}</h2>
           <p>
-            Transaction projection:{" "}
+            {t("Transaction projection:")}{" "}
             <Badge
               tone={quality.freshness.status === "STALE" ? "danger" : "good"}
             >
-              {words(quality.freshness.status)}
+              {enumWords(quality.freshness.status)}
             </Badge>{" "}
             {t(
               "lag {lag} s (objective {objective} s). Spending decisions always use Core, never this projection.",
@@ -383,7 +392,7 @@ export function OperationsView({ access }: { access: Access }) {
           {quality.alerts.map((a) => (
             <article className="case-row" key={a.id}>
               <div>
-                <strong>{words(a.checkCode)}</strong>
+                <strong>{enumWords(a.checkCode)}</strong>
                 <Badge tone={a.state === "OPEN" ? "attention" : "neutral"}>
                   {a.state === "OPEN"
                     ? t("Open")
@@ -395,11 +404,11 @@ export function OperationsView({ access }: { access: Access }) {
               <p>
                 {t("{subject} · next: {action}", {
                   subject: a.subject.length > 40 ? short(a.subject) : a.subject,
-                  action: words(a.nextAction),
+                  action: enumWords(a.nextAction),
                 })}{" "}
                 · {t("case")}{" "}
                 <a href={"#/cases/" + a.caseId}>{short(a.caseId)}</a> (
-                {a.caseState.toLowerCase()})
+                {enumWords(a.caseState)})
               </p>
               <div className="actions">
                 {a.state === "OPEN" &&
@@ -520,12 +529,12 @@ export function OperationsView({ access }: { access: Access }) {
           {alerts.map((a) => (
             <article className="case-row" key={a.id}>
               <div>
-                <strong>{words(a.ruleCode)}</strong>
+                <strong>{enumWords(a.ruleCode)}</strong>
                 <Badge
                   tone={a.caseState === "CLOSED" ? "neutral" : "attention"}
                 >
                   {a.caseState === "CLOSED"
-                    ? words(a.disposition?.disposition ?? "closed")
+                    ? enumWords(a.disposition?.disposition ?? "closed")
                     : a.disposition
                       ? t("Awaiting approval")
                       : t("Open")}
@@ -661,16 +670,16 @@ export function OperationsView({ access }: { access: Access }) {
                     .then(value);
                   return c.available
                     ? t("{channel} marked unavailable.", {
-                        channel: words(c.channel),
+                        channel: enumWords(c.channel),
                       })
                     : t("{channel} marked available.", {
-                        channel: words(c.channel),
+                        channel: enumWords(c.channel),
                       });
                 });
               }}
             >
               <span>
-                <strong>{words(c.channel)}</strong>{" "}
+                <strong>{enumWords(c.channel)}</strong>{" "}
                 <Badge tone={c.available ? "good" : "danger"}>
                   {c.available ? t("Available") : t("Unavailable")}
                 </Badge>
@@ -678,7 +687,9 @@ export function OperationsView({ access }: { access: Access }) {
               {can("events.replay") && (
                 <>
                   <label>
-                    {t("Reason for {channel}", { channel: words(c.channel) })}
+                    {t("Reason for {channel}", {
+                      channel: enumWords(c.channel),
+                    })}
                     <input
                       name="reason"
                       required
@@ -709,13 +720,13 @@ export function OperationsView({ access }: { access: Access }) {
               <tbody>
                 {notes.recent.map((n) => (
                   <tr key={n.id}>
-                    <td>{words(n.template)}</td>
+                    <td>{enumWords(n.template)}</td>
                     <td>
-                      {words(n.channel)} <small>{n.recipient}</small>
+                      {enumWords(n.channel)} <small>{n.recipient}</small>
                     </td>
                     <td>
-                      {n.state}
-                      {n.lastError ? " · " + words(n.lastError) : ""}
+                      {enumCode(n.state)}
+                      {n.lastError ? " · " + enumWords(n.lastError) : ""}
                     </td>
                     <td>{n.attempts}</td>
                   </tr>
@@ -768,7 +779,7 @@ export function OperationsView({ access }: { access: Access }) {
             ).map((k) => (
               <li key={k}>
                 {t("{kind}: {count} linked records", {
-                  kind: k,
+                  kind: t(traceKinds[k]),
                   count: Array.isArray(trace[k])
                     ? (trace[k] as unknown[]).length
                     : 0,
@@ -776,8 +787,11 @@ export function OperationsView({ access }: { access: Access }) {
               </li>
             ))}
             <li>
-              payment:{" "}
-              {trace.payment ? "linked payment instruction found" : "none"}
+              {t("payment: {found}", {
+                found: trace.payment
+                  ? t("linked payment instruction found")
+                  : t("none"),
+              })}
             </li>
           </ul>
         )}

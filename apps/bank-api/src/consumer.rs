@@ -155,7 +155,7 @@ async fn statement_pdf(
                 "attachment; filename=synthetic-statement.pdf",
             ),
         ],
-        crate::consumer_pdf::statement(&d),
+        crate::consumer_pdf::statement(&d, bank_service_kit::Locale::from_headers(&h)),
     )
         .into_response())
 }

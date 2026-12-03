@@ -158,6 +158,7 @@ async fn download(
     actor: &ActorContext,
     token: &str,
     format: Option<String>,
+    locale: bank_service_kit::Locale,
 ) -> Result<Response, StatusCode> {
     let pdf = match format.as_deref() {
         None | Some("json") => false,
@@ -169,8 +170,12 @@ async fn download(
         return Ok(Json(r).into_response());
     }
     let digest = r["contentDigest"].as_str().unwrap_or_default();
-    let body =
-        crate::consumer_pdf::period_statement(&r["document"], digest, r["supersededBy"].as_str());
+    let body = crate::consumer_pdf::period_statement(
+        &r["document"],
+        digest,
+        r["supersededBy"].as_str(),
+        locale,
+    );
     Ok((
         [
             ("Content-Type", "application/pdf"),
@@ -191,7 +196,14 @@ async fn customer_download(
     Query(f): Query<Format>,
 ) -> Result<Response, StatusCode> {
     let actor = customer(&a, &h, false).await?;
-    download(&a, &actor, &token, f.format).await
+    download(
+        &a,
+        &actor,
+        &token,
+        f.format,
+        bank_service_kit::Locale::from_headers(&h),
+    )
+    .await
 }
 async fn submit_request(
     State(a): State<App>,
@@ -240,7 +252,14 @@ async fn staff_download(
     Query(f): Query<Format>,
 ) -> Result<Response, StatusCode> {
     let actor = staff(&a, &h, false).await?;
-    download(&a, &actor, &token, f.format).await
+    download(
+        &a,
+        &actor,
+        &token,
+        f.format,
+        bank_service_kit::Locale::from_headers(&h),
+    )
+    .await
 }
 async fn dispose(
     State(a): State<App>,

@@ -7,6 +7,7 @@ import {
   value,
   type Schema,
   t,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Offer = Schema["PeriodicOfferRequest"];
@@ -268,7 +269,8 @@ export function FinancePeriodic({
               key={o.id}
               href={"#/finance/periodic/offers/" + o.id}
             >
-              {o.material.policy.code} · {o.id} <Badge>{o.state}</Badge>
+              {o.material.policy.code} · {o.id}{" "}
+              <Badge>{enumCode(o.state)}</Badge>
             </a>
           ))}
         </section>
@@ -281,7 +283,7 @@ export function FinancePeriodic({
               key={a.id}
               href={"#/finance/periodic/activations/" + a.id}
             >
-              {a.id} <Badge>{a.state}</Badge>
+              {a.id} <Badge>{enumCode(a.state)}</Badge>
             </a>
           ))}
         </section>
@@ -289,7 +291,7 @@ export function FinancePeriodic({
       {offer && (
         <section className="panel" aria-label={t("Financial offer review")}>
           <h2>{t("Review financial terms")}</h2>
-          <Badge>{offer.state}</Badge>
+          <Badge>{enumCode(offer.state)}</Badge>
           <h3>{offer.material.title}</h3>
           <p className="disclosure-text">{offer.material.text}</p>
           <dl className="evidence-details">
@@ -349,12 +351,16 @@ export function FinancePeriodic({
           <h2>{t("Review account activation")}</h2>
           <details open>
             <summary>{t("Accepted financial terms and account")}</summary>
-            <p>Account: {activation.enrollment.consent.accountId}</p>
+            <p>
+              {t("Account:")} {activation.enrollment.consent.accountId}
+            </p>
             <p>{activation.enrollment.consent.offer.material.text}</p>
             <p>{activation.enrollment.consent.statement}</p>
-            <p>Accepted at: {activation.enrollment.consent.acceptedAt}</p>
+            <p>
+              {t("Accepted at:")} {activation.enrollment.consent.acceptedAt}
+            </p>
           </details>
-          <Badge>{activation.state}</Badge>
+          <Badge>{enumCode(activation.state)}</Badge>
           <dl className="evidence-details">
             <dt>{t("Consent reference")}</dt>
             <dd>{activation.details.consentId}</dd>
@@ -463,7 +469,7 @@ export function FinancePeriodic({
                   : "QUEUED"}
             </Badge>
             <p>
-              Amount minor units:{" "}
+              {t("Amount minor units:")}{" "}
               {r.receipt?.amountMinor ?? t("Awaiting native calculation")} ·
               Batch: {r.receipt?.batchId ?? t("None")} · {r.lastError}
             </p>

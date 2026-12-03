@@ -80,29 +80,10 @@ fn forwardable(name: &HeaderName) -> bool {
     )
 }
 
-/// The same safe error envelope as bank-api's ingress boundary.
+/// The same safe error envelope as bank-api's ingress boundary; the `localize` layer renders it in the caller's
+/// language.
 fn error(status: StatusCode) -> Response {
-    let (code, message) = match status {
-        StatusCode::UNAUTHORIZED => ("UNAUTHENTICATED", "Authentication is required."),
-        StatusCode::FORBIDDEN => ("FORBIDDEN", "This action is not permitted."),
-        StatusCode::NOT_FOUND => ("NOT_FOUND", "The requested resource is unavailable."),
-        StatusCode::METHOD_NOT_ALLOWED => ("METHOD_NOT_ALLOWED", "The method is not supported."),
-        StatusCode::PAYLOAD_TOO_LARGE => {
-            ("PAYLOAD_TOO_LARGE", "The request exceeds the size limit.")
-        }
-        StatusCode::GATEWAY_TIMEOUT => (
-            "TIMEOUT",
-            "The request outcome is not available. Check the existing operation before retrying.",
-        ),
-        _ => ("UNAVAILABLE", "The service is temporarily unavailable."),
-    };
-    (
-        status,
-        Json(
-            serde_json::json!({"error":{"code":code,"message":message},"requestId":Uuid::new_v4()}),
-        ),
-    )
-        .into_response()
+    bank_service_kit::envelope::error(status, Uuid::new_v4())
 }
 
 async fn forward(State(bff): State<Arc<Bff>>, request: Request) -> Response {
@@ -142,11 +123,14 @@ async fn forward(State(bff): State<Arc<Bff>>, request: Request) -> Response {
     );
     let mut upstream = bff.client.request(parts.method.clone(), target);
     for (name, value) in &parts.headers {
-        if forwardable(name) {
+        if forwardable(name) && name != header::ACCEPT_LANGUAGE {
             upstream = upstream.header(name, value);
         }
     }
+    // P6: the API answers in the portal's language. The saved choice lives in a cookie the API never sees, so the BFF
+    // states the resolved language explicitly.
     let result = upstream
+        .header(header::ACCEPT_LANGUAGE, page_locale(&parts.headers).tag())
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .body(body)
         .send()
@@ -215,19 +199,7 @@ async fn step_up(
 
 /// The page language (P6): the saved choice (`pb_locale` cookie) first, then `Accept-Language`, then pt-BR.
 fn page_locale(headers: &axum::http::HeaderMap) -> bank_service_kit::Locale {
-    use bank_service_kit::Locale;
-    let saved = headers
-        .get(header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|cookies| {
-            cookies
-                .split(';')
-                .filter_map(|c| c.trim().split_once('='))
-                .find(|(name, _)| *name == "pb_locale")
-                .map(|(_, value)| value.to_owned())
-        })
-        .and_then(|value| Locale::ALL.into_iter().find(|l| l.tag() == value));
-    saved.unwrap_or_else(|| Locale::from_headers(headers))
+    bank_service_kit::envelope::request_locale(headers)
 }
 
 /// The portal's first HTML document, server-rendered (P4). The BFF resolves the session from the cookie (a missing or
@@ -334,6 +306,7 @@ async fn main() -> anyhow::Result<()> {
         .layer(middleware::from_fn_with_state(bff.clone(), own_channel))
         .merge(operational)
         .fallback_service(proxy)
+        .layer(middleware::from_fn(bank_service_kit::envelope::localize))
         // Diagnostic marker: every response says which channel's BFF served it.
         .layer(middleware::map_response(move |mut response: Response| {
             let channel = channel.clone();

@@ -11,6 +11,7 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
 } from "@piggybank/web-core";
 import { CreditInquiry, QuarantineInquiry } from "./Credits";
 import { RecoveryPanel, ReconciliationPanel } from "./Recovery";
@@ -51,7 +52,7 @@ export function PaymentsView({
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">INSTRUCTION & BOOKING</p>
+          <p className="eyebrow">{t("INSTRUCTION & BOOKING")}</p>
           <h1>{t("Follow the original payment.")}</h1>
           <p>
             {t(
@@ -78,7 +79,7 @@ export function PaymentsView({
                 <div>
                   <strong>{short(p.id)}</strong>
                   <Badge tone={p.state === "SETTLED" ? "good" : "attention"}>
-                    {p.state.replaceAll("_", " ")}
+                    {enumCaps(p.state)}
                   </Badge>
                 </div>
                 <p>
@@ -110,7 +111,7 @@ export function PaymentsView({
                   {t("Payment {reference}", { reference: short(detail.id) })}
                 </h2>
                 <Badge tone={detail.state === "SETTLED" ? "good" : "attention"}>
-                  {detail.state.replaceAll("_", " ")}
+                  {enumCaps(detail.state)}
                 </Badge>
               </div>
               <dl className="facts">
@@ -142,7 +143,7 @@ export function PaymentsView({
                 </div>
                 <div>
                   <dt>{t("Current reason")}</dt>
-                  <dd>{detail.reasonCode.replaceAll("_", " ")}</dd>
+                  <dd>{enumCaps(detail.reasonCode)}</dd>
                 </div>
                 <div>
                   <dt>{t("Workflow operation")}</dt>
@@ -158,7 +159,7 @@ export function PaymentsView({
                     {t(
                       "{status} · Provider received {received} · Customer credited {credited}",
                       {
-                        status: detail.returns.status.replaceAll("_", " "),
+                        status: enumCaps(detail.returns.status),
                         received: money(detail.returns.received),
                         credited: money(detail.returns.credited),
                       },

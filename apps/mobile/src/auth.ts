@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { config } from "./config";
+import { issuerLocale, t } from "./i18n";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -16,7 +17,7 @@ let refreshing: Promise<string> | undefined;
 
 export class SignInRequired extends Error {
   constructor() {
-    super("Please sign in again.");
+    super(t("Please sign in again."));
   }
 }
 async function issuer() {
@@ -42,15 +43,15 @@ async function authorize(nonce: string, fresh: boolean) {
     usePKCE: true,
     responseType: AuthSession.ResponseType.Code,
     prompt: AuthSession.Prompt.Login,
-    extraParams: fresh ? { nonce, max_age: "0" } : { nonce },
+    extraParams: fresh ? { nonce, max_age: "0", ui_locales: issuerLocale() } : { nonce, ui_locales: issuerLocale() },
   });
   const result = await request.promptAsync(d);
-  if (result.type !== "success") throw new Error(result.type === "cancel" || result.type === "dismiss" ? "Sign-in was cancelled." : "Sign-in failed.");
+  if (result.type !== "success") throw new Error(result.type === "cancel" || result.type === "dismiss" ? t("Sign-in was cancelled.") : t("Sign-in failed."));
   const tokens = await AuthSession.exchangeCodeAsync(
     { clientId: config.clientId, code: result.params.code ?? "", redirectUri: config.redirectUri, extraParams: { code_verifier: request.codeVerifier ?? "" } },
     d,
   );
-  if (!tokens.idToken || claims(tokens.idToken).nonce !== nonce) throw new Error("Sign-in response did not match this request.");
+  if (!tokens.idToken || claims(tokens.idToken).nonce !== nonce) throw new Error(t("Sign-in response did not match this request."));
   return tokens;
 }
 function keep(tokens: AuthSession.TokenResponse) {
@@ -58,7 +59,7 @@ function keep(tokens: AuthSession.TokenResponse) {
 }
 export async function signIn() {
   const tokens = await authorize(await randomNonce(), false);
-  if (!tokens.refreshToken) throw new Error("The issuer did not return a refresh token.");
+  if (!tokens.refreshToken) throw new Error(t("The issuer did not return a refresh token."));
   await SecureStore.setItemAsync(REFRESH, tokens.refreshToken, store);
   keep(tokens);
 }

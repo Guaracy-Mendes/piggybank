@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t as tr,
+  enumCaps,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const amount = (minor: string | null | undefined) =>
@@ -291,7 +292,7 @@ export function FinanceGroups({
               <p key={i.id}>
                 {tr("Row {n}: {code}", {
                   n: i.ordinal,
-                  code: i.code.replaceAll("_", " "),
+                  code: enumCaps(i.code),
                 })}{" "}
                 ·{" "}
                 {i.caseId ? (
@@ -332,7 +333,7 @@ export function FinanceGroups({
               {item.outgoing && (
                 <>
                   <p>
-                    Principal:{" "}
+                    {tr("Principal:")}{" "}
                     {item.outgoing.corePrincipal
                       ? money(item.outgoing.corePrincipal)
                       : tr("Unavailable")}{" "}
@@ -342,12 +343,13 @@ export function FinanceGroups({
                       : tr("Unavailable")}
                   </p>
                   <p>
-                    Workflow: {item.outgoing.paymentState ?? tr("Not captured")}{" "}
-                    · Core outcome:{" "}
-                    {item.outgoing.coreOutcome ?? tr("Not captured")}
+                    {tr("Workflow:")}{" "}
+                    {item.outgoing.paymentState ?? tr("Not captured")} · Core
+                    outcome: {item.outgoing.coreOutcome ?? tr("Not captured")}
                   </p>
                   <p>
-                    Journal: {item.outgoing.coreBatchId ?? tr("Not captured")}
+                    {tr("Journal:")}{" "}
+                    {item.outgoing.coreBatchId ?? tr("Not captured")}
                   </p>
                   {item.outgoing.glExportIds.map((id) => (
                     <p key={id}>
@@ -371,11 +373,11 @@ export function FinanceGroups({
                     · Workflow: {item.credit.paymentState ?? tr("Not captured")}
                   </p>
                   <p>
-                    Suspense journal:{" "}
+                    {tr("Suspense journal:")}{" "}
                     {item.credit.suspenseBatchId ?? tr("Not captured")}
                   </p>
                   <p>
-                    Allocation journal:{" "}
+                    {tr("Allocation journal:")}{" "}
                     {item.credit.allocationBatchId ?? tr("Not captured")}
                   </p>
                   {item.credit.originalPaymentId && (
@@ -440,11 +442,7 @@ export function FinanceGroups({
                 })
               )}
               {!!item.issueCodes.length && (
-                <p>
-                  {item.issueCodes
-                    .map((c) => c.replaceAll("_", " "))
-                    .join(" · ")}
-                </p>
+                <p>{item.issueCodes.map((c) => enumCaps(c)).join(" · ")}</p>
               )}
             </article>
           ))}

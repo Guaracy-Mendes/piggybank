@@ -5,7 +5,11 @@ import {
   useSession,
   value,
   t,
+  msg,
   formattingTag,
+  enumCaps,
+  enumCode,
+  enumWords,
 } from "@piggybank/web-core";
 import { useConsumer } from "./context";
 import { Box, Head, Chart, Allocation } from "./components";
@@ -118,17 +122,17 @@ export function Investments({ route }: { route: string }) {
       </Head>
       <nav className="ui-tabs" aria-label={t("Investment navigation")}>
         {[
-          ["", "Portfolio"],
-          ["watchlist", "Watchlist & income"],
-          ["analytics", "Allocation & performance"],
-          ["automate", "Auto-invest"],
+          ["", msg("Portfolio")],
+          ["watchlist", msg("Watchlist & income")],
+          ["analytics", msg("Allocation & performance")],
+          ["automate", msg("Auto-invest")],
         ].map(([r, label]) => (
           <a
             key={r}
             href={"#/invest" + (r ? "/" + r : "")}
             aria-current={(part ?? "") === r ? "page" : undefined}
           >
-            {label}
+            {t(label)}
           </a>
         ))}
       </nav>
@@ -192,9 +196,9 @@ export function Investments({ route }: { route: string }) {
           <Box title={t("Asset Allocation")}>
             <div className="ui-tabs" aria-label={t("Allocation grouping")}>
               {[
-                ["class", "Asset class"],
-                ["sector", "Sector"],
-                ["holding", "Holdings"],
+                ["class", msg("Asset class")],
+                ["sector", msg("Sector")],
+                ["holding", msg("Holdings")],
               ].map(([key, label]) => (
                 <button
                   className="secondary"
@@ -202,7 +206,7 @@ export function Investments({ route }: { route: string }) {
                   aria-pressed={allocation === key}
                   onClick={() => setAllocation(key)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -445,14 +449,14 @@ function PortfolioInsights() {
         {sorted.length > 0 && (
           <>
             <p>
-              Highest current return:{" "}
+              {t("Highest current return:")}{" "}
               <a href={"#/invest/asset/" + sorted[sorted.length - 1].symbol}>
                 {sorted[sorted.length - 1].symbol}
               </a>{" "}
               · {amount(sorted[sorted.length - 1].returnMinor)}
             </p>
             <p>
-              Lowest current return:{" "}
+              {t("Lowest current return:")}{" "}
               <a href={"#/invest/asset/" + sorted[0].symbol}>
                 {sorted[0].symbol}
               </a>{" "}
@@ -475,7 +479,7 @@ function PortfolioInsights() {
         </p>
         {next ? (
           <p>
-            Next declared fixture payout: {next.symbol} ·{" "}
+            {t("Next declared fixture payout:")} {next.symbol} ·{" "}
             {new Date(next.payAt).toLocaleDateString(formattingTag())}
             <br />
             <small>
@@ -583,7 +587,7 @@ function AssetDetail({ asset: a }: { asset: Asset }) {
         </Box>
         <Box title={t("Income & reinvestment")}>
           <p>
-            Declared fixture yield: {(a.dividendBps / 100).toFixed(2)}%
+            {t("Declared fixture yield:")} {(a.dividendBps / 100).toFixed(2)}%
             annualized. Indicative income at current synthetic value:{" "}
             {amount(estimated)} / year.
           </p>
@@ -874,9 +878,7 @@ export function ReviewAction({ id }: { id: string }) {
         {error && <Alert>{error}</Alert>}
         {review && (
           <>
-            <span className="ui-pill">
-              {review.action.replaceAll("_", " ")}
-            </span>
+            <span className="ui-pill">{enumCaps(review.action)}</span>
             <dl className="ui-receipt">
               {Object.entries(review.details).map(([k, v]) => (
                 <div key={k}>
@@ -949,11 +951,13 @@ export function ReviewAction({ id }: { id: string }) {
                 </dl>
                 {Boolean(result.cardToken) && (
                   <p className="ui-code">
-                    Synthetic card token: {String(result.cardToken)}
+                    {t("Synthetic card token:")} {String(result.cardToken)}
                   </p>
                 )}
                 {Boolean(result.token) && (
-                  <p className="ui-code">Copy once: {String(result.token)}</p>
+                  <p className="ui-code">
+                    {t("Copy once:")} {String(result.token)}
+                  </p>
                 )}
                 <a
                   href={
@@ -1061,11 +1065,14 @@ function Orders() {
             {c.wealth.orders.map((o) => (
               <tr key={o.id}>
                 <td>
-                  {o.symbol} · {o.side}
-                  <small className="ui-caption"> · {o.orderType}</small>
+                  {o.symbol} · {enumCode(o.side)}
+                  <small className="ui-caption">
+                    {" "}
+                    · {enumCode(o.orderType)}
+                  </small>
                 </td>
                 <td>{shares(o.units)}</td>
-                <td>{o.state}</td>
+                <td>{enumCode(o.state)}</td>
                 <td>
                   {o.fill ? (
                     <>
@@ -1224,7 +1231,7 @@ export function Automation() {
       <div className="ui-grid two">
         <Box title={t("Your preferences")}>
           <label className="ui-form">
-            Risk preference: {risk} / 5
+            {t("Risk preference:")} {risk} / 5
             <input
               type="range"
               min="1"
@@ -1266,7 +1273,7 @@ export function Automation() {
               <p className="ui-safe-notice">
                 {t(
                   "A new issuer approval replaces these terms. Previous consent and completed runs remain in history. This instruction will remain {state}.",
-                  { state: editing.state.toLowerCase() },
+                  { state: enumWords(editing.state) },
                 )}
               </p>
             )}
@@ -1416,7 +1423,7 @@ export function Automation() {
             checked={history}
             onChange={(e) => setHistory(e.target.checked)}
           />
-          Show previous versions & cancelled schedules
+          {t("Show previous versions & cancelled schedules")}
         </label>
         {!visible.length && <p>{t("No current recurring instructions.")}</p>}
         {visible.map((s) => (
@@ -1426,10 +1433,10 @@ export function Automation() {
                 {s.symbol ??
                   c.data.vaults.find((v) => v.id === s.vaultId)?.name ??
                   t("Savings")}{" "}
-                · {amount(s.amountMinor)} / {s.frequency.toLowerCase()}
+                · {amount(s.amountMinor)} / {enumWords(s.frequency)}
               </strong>
               <span className="ui-pill">
-                {s.replacedBy ? "REPLACED" : s.state}
+                {enumCode(s.replacedBy ? "REPLACED" : s.state)}
               </span>
             </div>
             <p>

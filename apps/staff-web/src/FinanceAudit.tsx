@@ -9,6 +9,7 @@ import {
   type Schema,
   t,
   msg,
+  enumCode,
 } from "@piggybank/web-core";
 type Item = Schema["FinanceAuditDelivery"];
 const reason: Record<Schema["FinanceAuditAttempt"]["outcome"], string> = {
@@ -135,7 +136,7 @@ export function FinanceAudit({ selected }: { selected?: string }) {
                   {item.action ?? t("Original record unavailable")}
                 </strong>
                 <Badge tone={item.state === "DELIVERED" ? "good" : "attention"}>
-                  {item.state}
+                  {enumCode(item.state)}
                 </Badge>
               </div>
               <p>
@@ -153,7 +154,7 @@ export function FinanceAudit({ selected }: { selected?: string }) {
           <section className="panel" aria-label={t("Selected audit event")}>
             <h2>{t("Selected audit event")}</h2>
             <Badge tone={detail.state === "DELIVERED" ? "good" : "attention"}>
-              {detail.state}
+              {enumCode(detail.state)}
             </Badge>
             <dl className="evidence-details">
               <dt>{t("Original audit event")}</dt>

@@ -1,5 +1,6 @@
 # Piggybank — Digital Bank
 
+**Languages:** English · [Português (Brasil)](README.pt-BR.md) · [Español (México)](README.es-MX.md)
 
 The [official-template consumer and investment preview](docs/implementation/ui/ARCHITECTURE.md) extends the essential banking baseline. Use the [local end-to-end CX walkthrough](docs/implementation/ui/LOCAL_CX_TEST.md) and [32-screen coverage record](docs/implementation/ui/SCREEN_COVERAGE.md).
 

@@ -8,6 +8,8 @@ import {
   value,
   t,
   formattingTag,
+  enumWords,
+  enumCode,
 } from "@piggybank/web-core";
 
 /* WP-25 records workspace: statement versions, single-use retrieval, legal holds,
@@ -212,10 +214,7 @@ export function RecordsView({
       return r.status === "DISPOSED"
         ? t("Object disposed; disposal evidence retained.")
         : (() => {
-            const reason = r.status
-              .replace("RESTRICTED_", "")
-              .replaceAll("_", " ")
-              .toLowerCase();
+            const reason = enumWords(r.status.replace("RESTRICTED_", ""));
             return r.retainUntil
               ? t("Disposal restricted: {reason} until {date}.", {
                   reason,
@@ -267,7 +266,7 @@ export function RecordsView({
         })
         .then(value)) as unknown as { outcome: string };
       return t("Request processed: {outcome}.", {
-        outcome: r.outcome.replaceAll("_", " ").toLowerCase(),
+        outcome: enumWords(r.outcome),
       });
     });
   return (
@@ -393,8 +392,7 @@ export function RecordsView({
                           <tr key={v.id}>
                             <td>{month(p.periodStart)}</td>
                             <td>
-                              v{v.version}{" "}
-                              {v.reason.replaceAll("_", " ").toLowerCase()}{" "}
+                              v{v.version} {enumWords(v.reason)}{" "}
                               <Badge
                                 tone={
                                   v.disposed
@@ -631,7 +629,7 @@ export function RecordsView({
                         <td>
                           {a.action} <small>{a.trust.toLowerCase()}</small>
                         </td>
-                        <td>{a.outcome}</td>
+                        <td>{enumCode(a.outcome)}</td>
                         <td>{a.reason}</td>
                       </tr>
                     ))}
@@ -677,7 +675,7 @@ export function RecordsView({
                       {i.recordClass === "STATEMENT"
                         ? month(i.periodStart ?? "") + " v" + i.version
                         : i.recordClass}
-                      : {i.status}
+                      : {enumCode(i.status)}
                     </li>
                   ))}
                 </ul>

@@ -16,6 +16,7 @@ mod journeys;
 mod liquidity;
 mod metrics;
 mod monitoring;
+mod notices;
 mod operations;
 mod partners;
 mod payments;

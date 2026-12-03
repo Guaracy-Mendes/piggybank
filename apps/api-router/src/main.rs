@@ -61,27 +61,10 @@ fn hop_by_hop(name: &HeaderName) -> bool {
     )
 }
 
-/// The same safe error envelope as bank-api's ingress boundary.
+/// The same safe error envelope as bank-api's ingress boundary; the `localize` layer renders it in the caller's
+/// language.
 fn error(status: StatusCode) -> Response {
-    let (code, message) = match status {
-        StatusCode::NOT_FOUND => ("NOT_FOUND", "The requested resource is unavailable."),
-        StatusCode::METHOD_NOT_ALLOWED => ("METHOD_NOT_ALLOWED", "The method is not supported."),
-        StatusCode::PAYLOAD_TOO_LARGE => {
-            ("PAYLOAD_TOO_LARGE", "The request exceeds the size limit.")
-        }
-        StatusCode::GATEWAY_TIMEOUT => (
-            "TIMEOUT",
-            "The request outcome is not available. Check the existing operation before retrying.",
-        ),
-        _ => ("UNAVAILABLE", "The service is temporarily unavailable."),
-    };
-    (
-        status,
-        Json(
-            serde_json::json!({"error":{"code":code,"message":message},"requestId":Uuid::new_v4()}),
-        ),
-    )
-        .into_response()
+    bank_service_kit::envelope::error(status, Uuid::new_v4())
 }
 
 async fn forward(State(router): State<Arc<ApiRouter>>, request: Request) -> Response {
@@ -195,7 +178,10 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/router/health/ready", get(ready))
         .fallback(forward)
-        .with_state(router);
+        .with_state(router)
+        .layer(axum::middleware::from_fn(
+            bank_service_kit::envelope::localize,
+        ));
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address=%config.bind, "starting internal API router");
     axum::serve(listener, app)

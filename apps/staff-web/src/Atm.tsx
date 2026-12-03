@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-35 ATM channel: the confirmed-operations supplement, recent authorizations and settlement reconciliation. */
@@ -75,7 +76,7 @@ export function AtmView() {
           <ul>
             {view.operations.map((o) => (
               <li key={o.operation}>
-                {o.operation.toLowerCase().replaceAll("_", " ")}:{" "}
+                {enumWords(o.operation)}:{" "}
                 <Badge tone={o.enabled ? "good" : "neutral"}>
                   {o.enabled ? "enabled" : "declined"}
                 </Badge>
@@ -105,7 +106,7 @@ export function AtmView() {
                     <td>
                       {a.state.toLowerCase()}
                       {a.declineReason
-                        ? ` · ${a.declineReason.toLowerCase().replaceAll("_", " ")}`
+                        ? ` · ${enumWords(a.declineReason)}`
                         : ""}
                       {a.lateReversal ? " · late reversal under review" : ""}
                     </td>
@@ -136,8 +137,7 @@ export function AtmView() {
                       .filter((i) => i.outcome !== "MATCHED")
                       .map((i) => (
                         <li key={i.authorizationId}>
-                          {short(i.authorizationId)} ·{" "}
-                          {i.outcome.toLowerCase().replaceAll("_", " ")}
+                          {short(i.authorizationId)} · {enumWords(i.outcome)}
                         </li>
                       ))}
                   </ul>

@@ -7,6 +7,8 @@ import {
   useSession,
   value,
   t,
+  enumWords,
+  enumCode,
 } from "@piggybank/web-core";
 
 /* WP-28 security workspace: staff-assisted recovery with independent approval, access recertification and the
@@ -52,7 +54,6 @@ type Finding = {
   reportedBy: string;
   disposedBy: string | null;
 };
-const words = (s: string) => s.replaceAll("_", " ").toLowerCase();
 
 export function SecurityView() {
   const { client } = useSession();
@@ -186,7 +187,7 @@ export function SecurityView() {
               <div>
                 <strong>
                   {t("{kind} · person {person}", {
-                    kind: words(r.kind),
+                    kind: enumWords(r.kind),
                     person: short(r.personId),
                   })}
                 </strong>
@@ -199,22 +200,31 @@ export function SecurityView() {
                         : "attention"
                   }
                 >
-                  {words(r.state)}
+                  {enumWords(r.state)}
                 </Badge>
                 {r.risk.level === "HIGH" && (
                   <Badge tone="danger">{t("High risk")}</Badge>
                 )}
               </div>
               <p>
-                {r.reason} · {words(r.verification)} ·{" "}
+                {r.reason} · {enumWords(r.verification)} ·{" "}
                 {r.channel === "CUSTOMER_SELF"
-                  ? "customer self-service"
-                  : "staff-assisted"}
+                  ? t("customer self-service")
+                  : t("staff-assisted")}
                 {r.risk.signals.length
-                  ? " · signals: " + r.risk.signals.map(words).join(", ")
+                  ? " · " +
+                    t("signals: {signals}", {
+                      signals: r.risk.signals
+                        .map((c) => enumWords(c))
+                        .join(", "),
+                    })
                   : ""}
               </p>
-              {r.decisionReason && <small>Decision: {r.decisionReason}</small>}
+              {r.decisionReason && (
+                <small>
+                  {t("Decision:")} {r.decisionReason}
+                </small>
+              )}
               {r.state === "PENDING_APPROVAL" && (
                 <form
                   className="inline-form"
@@ -233,7 +243,7 @@ export function SecurityView() {
                       return d.state === "EXECUTED"
                         ? t("Approved and executed.")
                         : t("Recovery {state}.", {
-                            state: words(String(d.state)),
+                            state: enumWords(String(d.state)),
                           });
                     });
                   }}
@@ -308,7 +318,7 @@ export function SecurityView() {
                   <tbody>
                     {review.items.map((i) => (
                       <tr key={i.grantId}>
-                        <td>{words(i.role)}</td>
+                        <td>{enumWords(i.role)}</td>
                         <td>
                           {short(i.personId)}
                           {i.self ? " (you)" : ""}
@@ -316,7 +326,7 @@ export function SecurityView() {
                         <td>
                           {i.decision ? (
                             <>
-                              {words(i.decision)} <small>{i.reason}</small>
+                              {enumWords(i.decision)} <small>{i.reason}</small>
                             </>
                           ) : i.self ? (
                             "Another reviewer must decide"
@@ -326,7 +336,7 @@ export function SecurityView() {
                                 className="secondary"
                                 disabled={busy}
                                 aria-label={t("Keep {role} for {person}", {
-                                  role: words(i.role),
+                                  role: enumWords(i.role),
                                   person: short(i.personId),
                                 })}
                                 onClick={() =>
@@ -352,7 +362,7 @@ export function SecurityView() {
                                 className="secondary"
                                 disabled={busy}
                                 aria-label={t("Revoke {role} for {person}", {
-                                  role: words(i.role),
+                                  role: enumWords(i.role),
                                   person: short(i.personId),
                                 })}
                                 onClick={() =>
@@ -425,7 +435,7 @@ export function SecurityView() {
               <select name="severity" defaultValue="MEDIUM">
                 {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((x) => (
                   <option key={x} value={x}>
-                    {words(x)}
+                    {enumWords(x)}
                   </option>
                 ))}
               </select>
@@ -460,13 +470,17 @@ export function SecurityView() {
                       : "good"
                   }
                 >
-                  {words(x.severity)} · {words(x.status)}
+                  {enumWords(x.severity)} · {enumWords(x.status)}
                 </Badge>
               </div>
               <p>
                 {x.area} · {x.description}
               </p>
-              {x.disposition && <small>Disposition: {x.disposition}</small>}
+              {x.disposition && (
+                <small>
+                  {t("Disposition:")} {enumCode(x.disposition)}
+                </small>
+              )}
               {x.status === "OPEN" && (
                 <form
                   className="inline-form"

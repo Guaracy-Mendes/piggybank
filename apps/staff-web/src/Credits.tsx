@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
 } from "@piggybank/web-core";
 export function CreditInquiry({ originalId }: { originalId?: string }) {
   const { client } = useSession();
@@ -60,7 +61,7 @@ export function CreditInquiry({ originalId }: { originalId?: string }) {
                 · {short(c.id)} · {money(c.details.amount)}
               </strong>
               <Badge tone={c.state === "CREDITED" ? "good" : "attention"}>
-                {c.state.replaceAll("_", " ")}
+                {enumCaps(c.state)}
               </Badge>
             </div>
             <dl className="facts">
@@ -96,7 +97,7 @@ export function CreditInquiry({ originalId }: { originalId?: string }) {
               </div>
               <div>
                 <dt>{t("Current reason")}</dt>
-                <dd>{c.reasonCode.replaceAll("_", " ")}</dd>
+                <dd>{enumCaps(c.reasonCode)}</dd>
               </div>
             </dl>
             <small>
@@ -154,7 +155,7 @@ export function QuarantineInquiry() {
             <strong>
               {t("Investigation {reference}", { reference: short(q.id) })}
             </strong>
-            <p>{q.reasonCode.replaceAll("_", " ")}</p>
+            <p>{enumCaps(q.reasonCode)}</p>
             <small>
               {t("Related payment {payment} · {time} · Digest {digest}", {
                 payment: q.paymentId ?? t("Unmatched"),

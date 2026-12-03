@@ -184,7 +184,7 @@ This does two things:
 
 Migrations are forward-only and expand-only. Applied files are locked by checksum in `contracts/migrations.lock.json`. Re-running `make migrate` is safe; it applies only what is new.
 
-Check: the version and count should both equal the number of files in `migrations/`, which is 81 at schema 81.
+Check: the version and count should both equal the number of files in `migrations/`, which is 83 at schema 83.
 
 ```sh
 ls migrations/[0-9]*.sql | wc -l

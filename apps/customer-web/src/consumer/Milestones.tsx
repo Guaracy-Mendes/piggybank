@@ -1,4 +1,4 @@
-import { formattingTag, t } from "@piggybank/web-core";
+import { formattingTag, msg, t } from "@piggybank/web-core";
 import { useEffect, useMemo, useState } from "react";
 import { useConsumer } from "./context";
 import { Box, Head, Progress } from "./components";
@@ -9,6 +9,44 @@ import {
   type NetWorthPoint,
   type ProgressReport,
 } from "./model";
+
+/* Badge names and goals come from the database in English; they are shown in the reader's language by code. */
+const BADGES: Record<string, [string, string]> = {
+  FIRST_SAVE: [
+    msg("First deposit"),
+    msg("Make your first contribution to a vault."),
+  ],
+  STREAK_7: [msg("7-Day Saver"), msg("Save on seven consecutive days.")],
+  STREAK_30: [msg("30-Day Saver"), msg("Save on thirty consecutive days.")],
+  STREAK_6M: [
+    msg("6-Month Streak"),
+    msg("Save in six consecutive calendar months."),
+  ],
+  GOAL_REACHED: [
+    msg("Goal reached"),
+    msg("Fill a vault to its current target."),
+  ],
+  SAVED_1K: [
+    msg("First TST 1K"),
+    msg("Contribute TST 1,000.00 to your vaults in total."),
+  ],
+  ROUNDUPS_100: [
+    msg("100 Round-Ups"),
+    msg("Save spare change from one hundred card purchases."),
+  ],
+  AUTO_SAVER: [
+    msg("On autopilot"),
+    msg("Complete your first automatic saving."),
+  ],
+};
+export function badgeTitle(b: Badge) {
+  const known = BADGES[b.code];
+  return known ? t(known[0]) : b.title;
+}
+export function badgeDescription(b: Badge) {
+  const known = BADGES[b.code];
+  return known ? t(known[1]) : b.description;
+}
 
 const DAY = 86_400_000;
 const addDays = (iso: string, n: number) =>
@@ -37,7 +75,11 @@ export function StreakBadge({ p }: { p?: ProgressReport }) {
       }
     >
       <span aria-hidden="true">{n ? "🔥" : "✦"}</span>{" "}
-      {n ? t("{n}-Day Saver", { n }) : t("Start a saving streak")}
+      {n === 1
+        ? t("1-Day Saver")
+        : n
+          ? t("{n}-Day Saver", { n })
+          : t("Start a saving streak")}
     </a>
   );
 }
@@ -297,8 +339,8 @@ export function BadgeGrid({ badges }: { badges: Badge[] }) {
             {badgeIcon[b.code] ?? "✦"}
           </span>
           <div>
-            <strong>{b.title}</strong>
-            <p className="ui-caption">{b.description}</p>
+            <strong>{badgeTitle(b)}</strong>
+            <p className="ui-caption">{badgeDescription(b)}</p>
             {b.unlocked ? (
               <p className="ui-badge-status">
                 {t("Unlocked {date}", { date: b.unlockedOn })}
@@ -308,7 +350,7 @@ export function BadgeGrid({ badges }: { badges: Badge[] }) {
                 <Progress
                   value={b.progress}
                   max={b.target}
-                  label={t("{badge} progress", { badge: b.title })}
+                  label={t("{badge} progress", { badge: badgeTitle(b) })}
                 />
                 <p className="ui-caption">
                   {t("Locked · {progress}", { progress: badgeProgress(b) })}
@@ -362,10 +404,10 @@ function drawCard(b: Badge, streak: number): Promise<Blob | null> {
   ctx.font = `160px ${font}`;
   ctx.fillText(badgeIcon[b.code] ?? "✦", 90, 420);
   ctx.font = `800 96px ${font}`;
-  wrap(ctx, b.title, 90, 580, 900, 104);
+  wrap(ctx, badgeTitle(b), 90, 580, 900, 104);
   ctx.font = `500 44px ${font}`;
   ctx.fillStyle = "#E8F3EE";
-  wrap(ctx, b.description, 90, 760, 900, 56);
+  wrap(ctx, badgeDescription(b), 90, 760, 900, 56);
   ctx.fillText(
     streak
       ? t("Unlocked {date} · {streak}-day streak", {
@@ -429,7 +471,7 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
         >
           {unlocked.map((b) => (
             <option key={b.code} value={b.code}>
-              {b.title}
+              {badgeTitle(b)}
             </option>
           ))}
         </select>
@@ -448,7 +490,7 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
             className="ui-milestone-preview"
             src={image.url}
             alt={t("Milestone card: {badge}, unlocked {date}", {
-              badge: badge.title,
+              badge: badgeTitle(badge),
               date: badge.unlockedOn,
             })}
           />
@@ -458,7 +500,7 @@ export function MilestoneCard({ p }: { p: ProgressReport }) {
                 type="button"
                 onClick={() =>
                   void navigator
-                    .share({ files: [file!], title: badge.title })
+                    .share({ files: [file!], title: badgeTitle(badge) })
                     .catch(() => {})
                 }
               >

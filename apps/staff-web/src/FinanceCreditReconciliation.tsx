@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t as tr,
+  enumCaps,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const amount = (minor: string) =>
@@ -246,7 +247,7 @@ export function FinanceCreditReconciliation({
               <p key={i.id}>
                 {tr("Row {n}: {code}", {
                   n: i.ordinal,
-                  code: i.code.replaceAll("_", " "),
+                  code: enumCaps(i.code),
                 })}{" "}
                 ·{" "}
                 {i.caseId ? (
@@ -295,7 +296,7 @@ export function FinanceCreditReconciliation({
                 </p>
               )}
               <p>
-                Customer destination:{" "}
+                {tr("Customer destination:")}{" "}
                 {item.targetAccountId ?? tr("Unmatched receiver")} · Reference:{" "}
                 {item.receivingReference ??
                   (item.originalPaymentId
@@ -303,23 +304,26 @@ export function FinanceCreditReconciliation({
                     : tr("Unavailable"))}
               </p>
               <p>
-                Signed evidence: {item.evidenceId ?? tr("Unavailable")} ·
-                Digest: {item.evidenceDigest ?? tr("Unavailable")}
+                {tr("Signed evidence:")} {item.evidenceId ?? tr("Unavailable")}{" "}
+                · Digest: {item.evidenceDigest ?? tr("Unavailable")}
               </p>
               <p>
-                Receipt into suspense: {item.suspenseBatchId ?? tr("Missing")} ·
-                Booked date: {item.suspenseBusinessDate ?? tr("Unavailable")}
+                {tr("Receipt into suspense:")}{" "}
+                {item.suspenseBatchId ?? tr("Missing")} · Booked date:{" "}
+                {item.suspenseBusinessDate ?? tr("Unavailable")}
               </p>
               <p>
-                Customer allocation:{" "}
+                {tr("Customer allocation:")}{" "}
                 {item.allocationBatchId ?? tr("Funds remain in suspense")} ·
                 Booked date: {item.allocationBusinessDate ?? tr("Unavailable")}
               </p>
               {item.originalBatchId && (
-                <p>Original settled journal: {item.originalBatchId}</p>
+                <p>
+                  {tr("Original settled journal:")} {item.originalBatchId}
+                </p>
               )}
               <p>
-                Captured journal batches:{" "}
+                {tr("Captured journal batches:")}{" "}
                 {item.journalBatchIds.join(", ") || tr("None in this snapshot")}
               </p>
               {item.glExportIds.map((id) => (
@@ -349,11 +353,7 @@ export function FinanceCreditReconciliation({
                 </p>
               ))}
               {!!item.issueCodes.length && (
-                <p>
-                  {item.issueCodes
-                    .map((c) => c.replaceAll("_", " "))
-                    .join(" · ")}
-                </p>
+                <p>{item.issueCodes.map((c) => enumCaps(c)).join(" · ")}</p>
               )}
             </article>
           ))}

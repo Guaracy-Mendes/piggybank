@@ -55,7 +55,7 @@ export function ConfigurationView({ access }: { access: Access }) {
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">VERSIONED & APPROVED</p>
+          <p className="eyebrow">{t("VERSIONED & APPROVED")}</p>
           <h1>{t("Terms that stay traceable.")}</h1>
           <p>
             {t(
@@ -128,7 +128,7 @@ export function ConfigurationView({ access }: { access: Access }) {
                 value={kind}
                 onChange={(e) => setKind(e.target.value as typeof kind)}
               >
-                <option value="PRODUCT">Product & pricing</option>
+                <option value="PRODUCT">{t("Product & pricing")}</option>
                 <option value="TERMS">{t("Exact terms")}</option>
               </select>
             </label>

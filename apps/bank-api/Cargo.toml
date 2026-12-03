@@ -10,6 +10,7 @@ bank-rails.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 bank-platform.workspace = true
+bank-service-kit.workspace = true
 bank-identity.workspace = true
 bank-controls.workspace = true
 bank-journeys.workspace = true

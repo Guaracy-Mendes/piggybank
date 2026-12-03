@@ -1,5 +1,7 @@
 # Native mobile development runbook
 
+**Languages:** English · [Português (Brasil)](mobile-development.pt-BR.md) · [Español (México)](mobile-development.es-MX.md)
+
 This runbook covers WP-27 [native mobile banking](../implementation/native-mobile.md). The app lives in `apps/mobile`: Expo SDK 54, React Native 0.81 and React 19.1. It has its own lockfile, isolated from the web workspaces, and uses the same generated API contract (`packages/api-client`). TST has no monetary value; use the synthetic identities only.
 
 ## 1. Prerequisites

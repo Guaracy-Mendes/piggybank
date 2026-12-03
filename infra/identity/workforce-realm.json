@@ -4,5 +4,12 @@
   "displayName": "Piggybank — synthetic workforce",
   "registrationAllowed": false,
   "sslRequired": "none",
-  "accessTokenLifespan": 60
+  "accessTokenLifespan": 60,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "pt-BR",
+    "en",
+    "es"
+  ],
+  "defaultLocale": "pt-BR"
 }

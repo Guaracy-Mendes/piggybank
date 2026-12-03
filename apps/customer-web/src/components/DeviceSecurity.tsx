@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, message, useSession, value, t } from "@piggybank/web-core";
+import {
+  Alert,
+  message,
+  useSession,
+  value,
+  t,
+  enumWords,
+} from "@piggybank/web-core";
 import { stableKey, doneKey } from "../lib/navigation";
 
 /* WP-28 lost-device protection: revokes every issuer session (this browser, the app and any other device). */
@@ -81,8 +88,7 @@ export function DeviceSecurity() {
               {r.kind === "LOST_DEVICE"
                 ? t("All devices signed out")
                 : t("Password reset required")}{" "}
-              · {r.state.toLowerCase().replaceAll("_", " ")} ·{" "}
-              {r.createdAt.slice(0, 10)}
+              · {enumWords(r.state)} · {r.createdAt.slice(0, 10)}
             </li>
           ))}
         </ul>

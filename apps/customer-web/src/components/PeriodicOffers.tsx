@@ -8,6 +8,7 @@ import {
   value,
   type Schema,
   t,
+  enumCode,
 } from "@piggybank/web-core";
 import { stableKey, doneKey } from "../lib/navigation";
 export function PeriodicOffers({
@@ -230,7 +231,7 @@ export function PeriodicOffers({
           </details>
           {enrollment ? (
             <div aria-label={t("Financial enrollment receipt")}>
-              <Badge>{enrollment.status}</Badge>
+              <Badge>{enumCode(enrollment.status)}</Badge>
               <p>{enrollment.consent.statement}</p>
               <dl className="details">
                 <dt>{t("Consent reference")}</dt>

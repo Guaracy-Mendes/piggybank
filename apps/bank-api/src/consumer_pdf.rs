@@ -1,60 +1,86 @@
 //! Small, self-contained printable statement. Only immutable native facts enter the document.
+//!
+//! P6: the labels follow the reader's language (catalogue keys `statement.*` in bank-service-kit); the facts
+//! themselves (identifiers, dates, codes and exact minor units) are never translated. Text is encoded with the
+//! standard WinAnsi encoding, so Portuguese and Spanish accents print with the built-in Courier font.
+use bank_service_kit::{Locale, problem::text as label};
 use serde_json::Value;
-fn literal(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_ascii_graphic() || c == ' ' {
-                c
-            } else {
-                '?'
-            }
-        })
-        .fold(String::new(), |mut out, c| {
-            if matches!(c, '(' | ')' | '\\') {
-                out.push('\\');
-            }
-            out.push(c);
-            out
-        })
+
+/// WinAnsi code for characters outside ASCII that the statements can contain (Latin-1 maps to itself).
+fn win_ansi(c: char) -> Option<u8> {
+    match c {
+        '\u{a0}'..='\u{ff}' => Some(c as u32 as u8),
+        '€' => Some(0x80),
+        '…' => Some(0x85),
+        '‘' => Some(0x91),
+        '’' => Some(0x92),
+        '“' => Some(0x93),
+        '”' => Some(0x94),
+        '•' => Some(0x95),
+        '–' => Some(0x96),
+        '—' => Some(0x97),
+        _ => None,
+    }
 }
-pub fn statement(document: &Value) -> Vec<u8> {
+fn literal(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        if matches!(c, '(' | ')' | '\\') {
+            out.push('\\');
+            out.push(c);
+        } else if c.is_ascii_graphic() || c == ' ' {
+            out.push(c);
+        } else if let Some(code) = win_ansi(c) {
+            out.push_str(&format!("\\{code:03o}"));
+        } else {
+            out.push('?');
+        }
+    }
+    out
+}
+pub fn statement(document: &Value, locale: Locale) -> Vec<u8> {
     let field = |key: &str| document[key].as_str().unwrap_or("");
+    let one = |key: &str, value: &str| label(locale, key, &[("value", value)]);
     let mut lines = vec![
-        "PIGGYBANK - SYNTHETIC TST STATEMENT".to_owned(),
-        "TST has no monetary value. Not a tax form.".into(),
-        format!("Account: {}", field("accountId")),
-        format!(
-            "Period: {} inclusive to {} exclusive",
-            field("from"),
-            field("to")
+        label(locale, "statement.title", &[]),
+        label(locale, "statement.disclaimer", &[]),
+        one("statement.account", field("accountId")),
+        label(
+            locale,
+            "statement.period",
+            &[("from", field("from")), ("to", field("to"))],
         ),
-        format!("Native statement: {}", field("id")),
-        format!("Source SHA-256: {}", field("digest")),
-        format!("Opening minor TST: {}", field("openingMinor")),
-        format!("Closing minor TST: {}", field("closingMinor")),
+        one("statement.native", field("id")),
+        one("statement.source-digest", field("digest")),
+        one("statement.opening", field("openingMinor")),
+        one("statement.closing", field("closingMinor")),
         String::new(),
     ];
     if let Some(items) = document["items"].as_array() {
         for item in items {
-            lines.push(format!(
-                "{} | {} | minor TST {}",
-                item["date"].as_str().unwrap_or(""),
-                item["kind"].as_str().unwrap_or(""),
-                item["deltaMinor"].as_str().unwrap_or("")
+            lines.push(label(
+                locale,
+                "statement.item",
+                &[
+                    ("date", item["date"].as_str().unwrap_or("")),
+                    ("kind", item["kind"].as_str().unwrap_or("")),
+                    ("amount", item["deltaMinor"].as_str().unwrap_or("")),
+                ],
             ));
-            lines.push(format!(
-                "Native batch: {}",
-                item["batchId"].as_str().unwrap_or("")
+            lines.push(one(
+                "statement.batch",
+                item["batchId"].as_str().unwrap_or(""),
             ));
         }
     }
-    render(&lines)
+    render(&lines, locale)
 }
 /// WP-25 period statement version: exact opening, signed movements, closing and linked corrections.
 pub fn period_statement(
     document: &Value,
     content_digest: &str,
     superseded_by: Option<&str>,
+    locale: Locale,
 ) -> Vec<u8> {
     let text = |v: &Value| {
         v.as_str()
@@ -63,41 +89,53 @@ pub fn period_statement(
     };
     let d = |key: &str| text(&document[key]);
     let t = |key: &str| text(&document["totals"][key]);
+    let one = |key: &str, value: &str| label(locale, key, &[("value", value)]);
     let mut lines = vec![
-        "PIGGYBANK - SYNTHETIC TST PERIOD STATEMENT".to_owned(),
-        "TST has no monetary value. Not a tax form.".into(),
-        format!("Account: {}", d("accountId")),
-        format!(
-            "Period: {} inclusive to {} exclusive (UTC)",
-            d("periodStart"),
-            d("periodEnd")
+        label(locale, "statement.period-title", &[]),
+        label(locale, "statement.disclaimer", &[]),
+        one("statement.account", &d("accountId")),
+        label(
+            locale,
+            "statement.period-utc",
+            &[("from", &d("periodStart")), ("to", &d("periodEnd"))],
         ),
-        format!("Version {} ({}) id {}", d("version"), d("reason"), d("id")),
-        format!("Content SHA-256: {content_digest}"),
-        format!("Snapshot SHA-256: {}", d("snapshotDigest")),
+        label(
+            locale,
+            "statement.version",
+            &[
+                ("version", &d("version")),
+                ("reason", &d("reason")),
+                ("id", &d("id")),
+            ],
+        ),
+        one("statement.content-digest", content_digest),
+        one("statement.snapshot-digest", &d("snapshotDigest")),
         superseded_by
-            .map(|s| format!("SUPERSEDED by version id {s}"))
-            .unwrap_or_else(|| "Current version".into()),
+            .map(|s| one("statement.superseded", s))
+            .unwrap_or_else(|| label(locale, "statement.current", &[])),
         String::new(),
-        format!("Opening minor TST: {}", d("openingMinor")),
-        format!("Credits minor TST: {}", t("creditsMinor")),
-        format!("Debits minor TST: {}", t("debitsMinor")),
-        format!(
-            "Fees minor TST: {}  Interest minor TST: {}",
-            t("feesMinor"),
-            t("interestMinor")
+        one("statement.opening", &d("openingMinor")),
+        one("statement.credits", &t("creditsMinor")),
+        one("statement.debits", &t("debitsMinor")),
+        label(
+            locale,
+            "statement.fees-interest",
+            &[("fees", &t("feesMinor")), ("interest", &t("interestMinor"))],
         ),
-        format!("Closing minor TST: {}", d("closingMinor")),
+        one("statement.closing", &d("closingMinor")),
         String::new(),
     ];
     for item in document["items"].as_array().into_iter().flatten() {
-        lines.push(format!(
-            "{} | {} | minor TST {}",
-            text(&item["businessDate"]),
-            text(&item["kind"]),
-            text(&item["deltaMinor"])
+        lines.push(label(
+            locale,
+            "statement.item",
+            &[
+                ("date", &text(&item["businessDate"])),
+                ("kind", &text(&item["kind"])),
+                ("amount", &text(&item["deltaMinor"])),
+            ],
         ));
-        lines.push(format!("Native batch: {}", text(&item["batchId"])));
+        lines.push(one("statement.batch", &text(&item["batchId"])));
     }
     let linked = document["linkedCorrections"]
         .as_array()
@@ -105,40 +143,53 @@ pub fn period_statement(
         .unwrap_or_default();
     if !linked.is_empty() {
         lines.push(String::new());
-        lines.push("Linked corrections booked after this period (not in totals):".into());
+        lines.push(label(locale, "statement.linked-heading", &[]));
         for item in linked {
-            lines.push(format!(
-                "{} | minor TST {} | corrects {}",
-                text(&item["businessDate"]),
-                text(&item["deltaMinor"]),
-                text(&item["originalBatchId"])
+            lines.push(label(
+                locale,
+                "statement.linked-item",
+                &[
+                    ("date", &text(&item["businessDate"])),
+                    ("amount", &text(&item["deltaMinor"])),
+                    ("original", &text(&item["originalBatchId"])),
+                ],
             ));
         }
     }
     lines.push(String::new());
-    lines.push(format!(
-        "Retain until {} under fixture policy v{}",
-        text(&document["retention"]["retainUntil"]),
-        text(&document["retention"]["policyVersion"])
+    lines.push(label(
+        locale,
+        "statement.retain",
+        &[
+            ("date", &text(&document["retention"]["retainUntil"])),
+            ("version", &text(&document["retention"]["policyVersion"])),
+        ],
     ));
-    render(&lines)
+    render(&lines, locale)
 }
-fn render(lines: &[String]) -> Vec<u8> {
+fn render(lines: &[String], locale: Locale) -> Vec<u8> {
     let pages = lines.chunks(44).collect::<Vec<_>>();
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         String::new(),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>".into(),
     ];
     let mut kids = Vec::new();
     for (n, page) in pages.iter().enumerate() {
         let id = objects.len() + 1;
         kids.push(format!("{id} 0 R"));
         objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",id+1));
+        let page_label = label(
+            locale,
+            "statement.page",
+            &[
+                ("n", &(n + 1).to_string()),
+                ("total", &pages.len().to_string()),
+            ],
+        );
         let mut content = format!(
-            "BT /F1 9 Tf 36 756 Td 15 TL (Page {} of {}) Tj T* ",
-            n + 1,
-            pages.len()
+            "BT /F1 9 Tf 36 756 Td 15 TL ({}) Tj T* ",
+            literal(&page_label)
         );
         for line in *page {
             content.push_str(&format!("({}) Tj T* ", literal(line)));
@@ -181,7 +232,10 @@ mod tests {
     #[test]
     fn pdf_retains_every_source_fact_and_escapes_literals() {
         let items=(0..100).map(|i|serde_json::json!({"batchId":format!("native-{i}"),"date":"2026-11-16","kind":"TEST(escaped)","deltaMinor":"-1"})).collect::<Vec<_>>();
-        let pdf = super::statement(&serde_json::json!({"items":items}));
+        let pdf = super::statement(
+            &serde_json::json!({"items":items}),
+            bank_service_kit::Locale::En,
+        );
         let s = String::from_utf8(pdf).unwrap();
         assert!(s.contains("/Count 5"));
         assert!(s.contains("native-99"));
@@ -196,5 +250,25 @@ mod tests {
             .parse()
             .unwrap();
         assert!(s[xref..].starts_with("xref\n"));
+        assert!(s.contains("(Page 1 of 5)"));
+    }
+
+    #[test]
+    fn pdf_labels_follow_the_language_and_print_accents() {
+        use bank_service_kit::Locale;
+        let document = serde_json::json!({"accountId":"acc-1","from":"2026-11-01","to":"2026-12-01","items":[]});
+        let english = String::from_utf8(super::statement(&document, Locale::En)).unwrap();
+        assert!(english.contains("(Period: 2026-11-01 inclusive to 2026-12-01 exclusive)"));
+        let portuguese = String::from_utf8(super::statement(&document, Locale::PtBr)).unwrap();
+        // "Período" and "Página": í is WinAnsi 0xED (octal 355), the font declares that encoding.
+        assert!(
+            portuguese.contains(
+                "(Per\\355odo: de 2026-11-01 \\(inclusive\\) a 2026-12-01 \\(exclusive\\))"
+            )
+        );
+        assert!(portuguese.contains("(P\\341gina 1 de 1)"));
+        assert!(portuguese.contains("/Encoding /WinAnsiEncoding"));
+        let spanish = String::from_utf8(super::statement(&document, Locale::EsMx)).unwrap();
+        assert!(spanish.contains("(Cuenta: acc-1)"));
     }
 }

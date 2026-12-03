@@ -11,26 +11,33 @@ import { Documents } from "./screens/Documents";
 import { Payments } from "./screens/Payments";
 import { Settings } from "./screens/Settings";
 import { Support } from "./screens/Support";
+import { getLocale, loadSavedLocale, msg, saveLocale, t, type Locale } from "./i18n";
 import { Banner, Busy, Button, Line, Title, useTheme } from "./ui";
 
 type Tab = "accounts" | "payments" | "documents" | "support" | "settings";
 const tabs: { id: Tab; label: string }[] = [
-  { id: "accounts", label: "Accounts" },
-  { id: "payments", label: "Payments" },
-  { id: "documents", label: "Statements" },
-  { id: "support", label: "Support" },
-  { id: "settings", label: "Profile" },
+  { id: "accounts", label: msg("Accounts") },
+  { id: "payments", label: msg("Payments") },
+  { id: "documents", label: msg("Statements") },
+  { id: "support", label: msg("Support") },
+  { id: "settings", label: msg("Profile") },
 ];
 
 export default function App() {
+  // The saved language is read before the first screen, so nothing renders in the wrong language.
+  const [locale, setLocale] = useState<Locale>();
+  useEffect(() => {
+    void loadSavedLocale().then(setLocale);
+  }, []);
+  const choose = useCallback((next: Locale) => {
+    void saveLocale(next).then(() => setLocale(next));
+  }, []);
   return (
-    <SafeAreaProvider>
-      <Root />
-    </SafeAreaProvider>
+    <SafeAreaProvider>{locale ? <Root key={locale} locale={getLocale()} chooseLocale={choose} /> : null}</SafeAreaProvider>
   );
 }
-function Root() {
-  const t = useTheme();
+function Root({ locale, chooseLocale }: { locale: Locale; chooseLocale: (locale: Locale) => void }) {
+  const theme = useTheme();
   const [state, setState] = useState<"checking" | "signedOut" | "signedIn">("checking");
   const [tab, setTab] = useState<Tab>("accounts");
   const [online, setOnline] = useState(true);
@@ -49,7 +56,7 @@ function Root() {
       setRefreshKey((k) => k + 1);
     } catch (e) {
       if (e instanceof SignInRequired) setState("signedOut");
-      else setError("Can't reach Piggybank. Showing nothing rather than stale balances.");
+      else setError(t("Can't reach Piggybank. Showing nothing rather than stale balances."));
     }
   }, []);
   useEffect(() => {
@@ -85,21 +92,21 @@ function Root() {
     setState("signedOut");
   }
   return (
-    <SafeAreaView edges={["top", "bottom", "left", "right"]} style={[styles.root, { backgroundColor: t.ground }]}>
+    <SafeAreaView edges={["top", "bottom", "left", "right"]} style={[styles.root, { backgroundColor: theme.ground }]}>
       <StatusBar style="auto" />
       {!online ? (
-        <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: t.negative }]}>
-          <Text style={{ color: t.paper, fontWeight: "700" }}>Offline — showing the last loaded screen. Commands are paused.</Text>
+        <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: theme.negative }]}>
+          <Text style={{ color: theme.paper, fontWeight: "700" }}>{t("Offline — showing the last loaded screen. Commands are paused.")}</Text>
         </View>
       ) : null}
       {state === "checking" ? (
-        <Busy label="Starting" />
+        <Busy label={t("Starting")} />
       ) : state === "signedOut" ? (
         <ScrollView contentContainerStyle={styles.content}>
-          <Title sub="Synthetic demonstration. TST has no monetary value.">Piggybank</Title>
+          <Title sub={t("Synthetic demonstration. TST has no monetary value.")}>Piggybank</Title>
           {error ? <Banner tone="error" text={error} /> : null}
-          <Line>Sign in with your Piggybank password. Your session is kept only in this device's secure storage.</Line>
-          <Button label="Sign in" disabled={busy || !online} onPress={() => void start()} />
+          <Line>{t("Sign in with your Piggybank password. Your session is kept only in this device's secure storage.")}</Line>
+          <Button label={t("Sign in")} disabled={busy || !online} onPress={() => void start()} />
           <Line muted>{config.label}</Line>
         </ScrollView>
       ) : (
@@ -110,27 +117,27 @@ function Root() {
             {tab === "payments" ? <Payments online={online} refreshKey={refreshKey} /> : null}
             {tab === "documents" ? <Documents refreshKey={refreshKey} /> : null}
             {tab === "support" ? <Support refreshKey={refreshKey} /> : null}
-            {tab === "settings" ? <Settings signOut={() => void leave(false)} removeDevice={() => void leave(true)} /> : null}
+            {tab === "settings" ? <Settings signOut={() => void leave(false)} removeDevice={() => void leave(true)} locale={locale} chooseLocale={chooseLocale} /> : null}
           </ScrollView>
-          <View accessibilityRole="tablist" style={[styles.tabs, { borderColor: t.line, backgroundColor: t.paper }]}>
+          <View accessibilityRole="tablist" style={[styles.tabs, { borderColor: theme.line, backgroundColor: theme.paper }]}>
             {tabs.map((x) => (
               <Pressable
                 key={x.id}
                 accessibilityRole="tab"
-                accessibilityLabel={x.label}
+                accessibilityLabel={t(x.label)}
                 accessibilityState={{ selected: tab === x.id }}
                 onPress={() => setTab(x.id)}
                 style={styles.tab}
               >
-                <Text style={{ color: tab === x.id ? t.accent : t.muted, fontWeight: tab === x.id ? "700" : "500", fontSize: 13 }}>{x.label}</Text>
+                <Text style={{ color: tab === x.id ? theme.accent : theme.muted, fontWeight: tab === x.id ? "700" : "500", fontSize: 13 }}>{t(x.label)}</Text>
               </Pressable>
             ))}
           </View>
         </>
       )}
       {covered && state === "signedIn" ? (
-        <View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: t.ground }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Text style={{ color: t.ink, fontSize: 22, fontWeight: "700" }}>Piggybank</Text>
+        <View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: theme.ground }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={{ color: theme.ink, fontSize: 22, fontWeight: "700" }}>Piggybank</Text>
         </View>
       ) : null}
     </SafeAreaView>

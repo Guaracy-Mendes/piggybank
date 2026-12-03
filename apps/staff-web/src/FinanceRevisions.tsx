@@ -10,6 +10,7 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 const delta = (minorUnits: string) =>
@@ -246,7 +247,7 @@ export function FinanceRevisions({
                   {t("Report revision {reference}", { reference: short(r.id) })}
                 </h3>
                 <Badge tone={r.state === "PUBLISHED" ? "good" : "attention"}>
-                  {r.state.replaceAll("_", " ")}
+                  {enumCaps(r.state)}
                 </Badge>
               </div>
               <p>{r.details.reason}</p>

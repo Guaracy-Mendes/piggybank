@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-38 audiences and the local journey-partner simulator role: consent-checked builds, pseudonymous exports and
@@ -64,7 +65,6 @@ type View = {
     receivedAt: string;
   }[];
 };
-const words = (code: string) => code.toLowerCase().replaceAll("_", " ");
 
 export function AudiencesView() {
   const { client } = useSession();
@@ -105,7 +105,7 @@ export function AudiencesView() {
   }
   return (
     <section aria-labelledby="audiences-heading">
-      <h1 id="audiences-heading">Audiences & journeys</h1>
+      <h1 id="audiences-heading">{t("Audiences & journeys")}</h1>
       <p className="muted">
         Consent is checked for every member at build, export and delivery.
         Partners get pseudonymous tokens and can only send advice. One local
@@ -129,7 +129,7 @@ export function AudiencesView() {
                 <Badge
                   tone={s.purpose === "MARKETING" ? "attention" : "neutral"}
                 >
-                  {words(s.purpose)}
+                  {enumWords(s.purpose)}
                 </Badge>
                 <p>{s.definition}</p>
                 <button
@@ -167,7 +167,7 @@ export function AudiencesView() {
                   </strong>{" "}
                   ·{" "}
                   {t("{purpose} · built {time}", {
-                    purpose: words(a.purpose),
+                    purpose: enumWords(a.purpose),
                     time: time(a.builtAt),
                   })}
                   <p>
@@ -209,7 +209,7 @@ export function AudiencesView() {
                         <Badge
                           tone={r.status === "COMPLETE" ? "good" : "attention"}
                         >
-                          {words(r.status)}
+                          {enumWords(r.status)}
                         </Badge>{" "}
                         ·{" "}
                         {t(
@@ -224,8 +224,10 @@ export function AudiencesView() {
                       </p>
                       {r.completeness.length > 0 && (
                         <p>
-                          Flags:{" "}
-                          {r.completeness.map((f) => words(f.code)).join(", ")}
+                          {t("Flags:")}{" "}
+                          {r.completeness
+                            .map((f) => enumWords(f.code))
+                            .join(", ")}
                         </p>
                       )}
                     </div>
@@ -273,7 +275,7 @@ export function AudiencesView() {
                             ),
                           (v) =>
                             t("Outcome report recorded ({status}).", {
-                              status: words(String(v.status)),
+                              status: enumWords(String(v.status)),
                             }),
                         )
                       }
@@ -294,8 +296,8 @@ export function AudiencesView() {
             <ul>
               {view.partnerMessages.map((m) => (
                 <li key={m.messageId}>
-                  {m.messageId} · {words(m.result)}
-                  {m.reason ? ` · ${words(m.reason)}` : ""} ·{" "}
+                  {m.messageId} · {enumWords(m.result)}
+                  {m.reason ? ` · ${enumWords(m.reason)}` : ""} ·{" "}
                   {time(m.receivedAt)}
                 </li>
               ))}

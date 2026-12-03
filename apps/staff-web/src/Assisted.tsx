@@ -9,6 +9,7 @@ import {
   value,
   t,
   msg,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-34 assisted channels: staff act for a customer only inside a session the customer authorized in a bank
@@ -218,10 +219,7 @@ export function AssistedView() {
         {policy && (
           <p className="muted">
             {t("Allowed: {operations} · {minutes} minutes · {note}", {
-              operations: policy.operations
-                .join(", ")
-                .toLowerCase()
-                .replaceAll("_", " "),
+              operations: policy.operations.map((o) => enumWords(o)).join(", "),
               minutes: policy.sessionMinutes,
               note: policy.note,
             })}
@@ -247,7 +245,7 @@ export function AssistedView() {
                         : "neutral"
                   }
                 >
-                  {s.state.replaceAll("_", " ").toLowerCase()}
+                  {enumWords(s.state)}
                 </Badge>
                 <span className="muted">
                   {t("Customer {reference} · {purpose}", {
@@ -307,9 +305,8 @@ export function AssistedView() {
                   <ul>
                     {s.actions.map((a, i) => (
                       <li key={i}>
-                        {time(a.recordedAt)} · {a.operation.toLowerCase()} ·{" "}
-                        {a.outcome.toLowerCase()} ·{" "}
-                        {a.reason.toLowerCase().replaceAll("_", " ")}
+                        {time(a.recordedAt)} · {enumWords(a.operation)} ·{" "}
+                        {a.outcome.toLowerCase()} · {enumWords(a.reason)}
                       </li>
                     ))}
                   </ul>

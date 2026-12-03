@@ -29,8 +29,7 @@ impl IdentityService {
         digest: &str,
     ) -> Result<Response, StatusCode> {
         browser(trust)?;
-        let mut response =
-            login(State(Arc::new(self.clone())), Path(trust.name().to_owned())).await?;
+        let mut response = begin(self, trust, false, None).await?;
         let location = response
             .headers()
             .get(header::LOCATION)
@@ -455,8 +454,15 @@ pub fn router(service: IdentityService) -> Router {
 async fn login(
     State(service): State<Arc<IdentityService>>,
     Path(trust): Path<String>,
+    headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    begin(&service, browser(Trust::parse(&trust)?)?, false).await
+    begin(
+        &service,
+        browser(Trust::parse(&trust)?)?,
+        false,
+        Some(bank_service_kit::envelope::request_locale(&headers)),
+    )
+    .await
 }
 
 /// UI-02: customers may create a sign-in at the issuer (OIDC `prompt=create`); credentials are only entered there.
@@ -464,9 +470,11 @@ async fn login(
 async fn register(
     State(service): State<Arc<IdentityService>>,
     Path(trust): Path<String>,
+    headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
+    let locale = bank_service_kit::envelope::request_locale(&headers);
     match Trust::parse(&trust)? {
-        Trust::Customer => begin(&service, Trust::Customer, true).await,
+        Trust::Customer => begin(&service, Trust::Customer, true, Some(locale)).await,
         _ => Err(StatusCode::NOT_FOUND),
     }
 }
@@ -550,6 +558,7 @@ async fn begin(
     service: &IdentityService,
     trust: Trust,
     create: bool,
+    locale: Option<bank_service_kit::Locale>,
 ) -> Result<Response, StatusCode> {
     let state = random();
     let verifier = random();
@@ -580,6 +589,11 @@ async fn begin(
     if create {
         url.query_pairs_mut().append_pair("prompt", "create");
     }
+    // P6: the issuer's pages follow the portal's language (OIDC `ui_locales`; the issuer names Spanish `es`).
+    if let Some(locale) = locale {
+        url.query_pairs_mut()
+            .append_pair("ui_locales", issuer_locale(locale));
+    }
     let mut response = Redirect::to(url.as_str()).into_response();
     set_cookie(
         &mut response,
@@ -589,6 +603,15 @@ async fn begin(
         300,
     );
     Ok(response)
+}
+
+/// The issuer's locale code for a portal locale (its message bundles are `pt-BR`, `en` and `es`).
+fn issuer_locale(locale: bank_service_kit::Locale) -> &'static str {
+    match locale {
+        bank_service_kit::Locale::PtBr => "pt-BR",
+        bank_service_kit::Locale::En => "en",
+        bank_service_kit::Locale::EsMx => "es",
+    }
 }
 
 #[derive(Deserialize)]

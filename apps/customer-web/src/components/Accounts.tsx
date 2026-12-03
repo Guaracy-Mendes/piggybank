@@ -12,6 +12,7 @@ import {
   value,
   type Schema,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { navigate, stableKey, doneKey } from "../lib/navigation";
@@ -185,7 +186,7 @@ export function AccountsView({
       />
       <p>
         <a className="text-link" href="#/save/interest">
-          Vault interest, APY boosts & referrals →
+          {t("Vault interest, APY boosts & referrals →")}
         </a>
       </p>
       {!account ? (
@@ -400,9 +401,7 @@ export function History({ account }: { account: Account }) {
                 <tr key={item.id}>
                   <td>{item.businessDate}</td>
                   <td>
-                    <strong>
-                      {item.postingKind.toLowerCase().replaceAll("_", " ")}
-                    </strong>
+                    <strong>{enumWords(item.postingKind)}</strong>
                     <div className="hint">
                       {item.originalBatchId
                         ? t("Linked to {reference}", {

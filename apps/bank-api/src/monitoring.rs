@@ -194,7 +194,8 @@ async fn channel(
 }
 async fn messages(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, StatusCode> {
     let actor = customer(&a, &h, false).await?;
-    json(a.2.messages(&a.3, &actor).await)
+    let locale = bank_service_kit::Locale::from_headers(&h);
+    json(a.2.messages(&a.3, &actor).await).map(|Json(v)| Json(crate::notices::localize(v, locale)))
 }
 async fn preference(
     State(a): State<App>,
@@ -202,10 +203,12 @@ async fn preference(
     Json(p): Json<Preference>,
 ) -> Result<Json<Value>, StatusCode> {
     let actor = customer(&a, &h, true).await?;
+    let locale = bank_service_kit::Locale::from_headers(&h);
     json(
         a.2.set_preference(&a.3, &actor, &p.purpose, p.enabled)
             .await,
     )
+    .map(|Json(v)| Json(crate::notices::localize(v, locale)))
 }
 
 #[derive(Deserialize)]

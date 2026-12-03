@@ -16,6 +16,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import enumsEsMx from "./locales/enums.es-MX.json";
+import enumsPtBr from "./locales/enums.pt-BR.json";
 
 export type Locale = "pt-BR" | "en" | "es-MX";
 export const LOCALES: Locale[] = ["pt-BR", "en", "es-MX"];
@@ -83,6 +85,46 @@ export function t(text: string, vars?: Vars): string {
  */
 export function msg(text: string): string {
   return text;
+}
+
+/**
+ * API enum codes shown as text (P6c). pt-BR and es-MX labels come from the shared catalogues
+ * (`locales/enums.<locale>.json`, keyed by code; `scripts/i18n.py check` requires every enum code in the API contract).
+ * English keeps the historical rendering of the code itself, so English screens are unchanged. A code outside the
+ * contract falls back to that English rendering.
+ */
+const enumCatalogs: Partial<Record<Locale, Catalog>> = {
+  "pt-BR": enumsPtBr,
+  "es-MX": enumsEsMx,
+};
+function enumText(code: string): string | undefined {
+  return current === "en" ? undefined : enumCatalogs[current]?.[code];
+}
+/** "CONTROLS_PENDING" as a label: "Controls pending" / "Controles pendentes". */
+export function enumLabel(code: string | null | undefined): string {
+  if (!code) return "";
+  const words = code.toLowerCase().replaceAll("_", " ");
+  return enumText(code) ?? words.charAt(0).toUpperCase() + words.slice(1);
+}
+/** Mid-sentence form: "controls pending" / "controles pendentes" (only the first letter is lowered, so TST stays). */
+export function enumWords(code: string | null | undefined): string {
+  if (!code) return "";
+  const text = enumText(code);
+  return text
+    ? text.charAt(0).toLocaleLowerCase(current) + text.slice(1)
+    : code.toLowerCase().replaceAll("_", " ");
+}
+/** A code shown as is in English ("OUTCOME_UNKNOWN") and as a label elsewhere ("Resultado desconhecido"). */
+export function enumCode(code: string | null | undefined): string {
+  if (!code) return "";
+  return current === "en" ? code : enumLabel(code);
+}
+/** Capitalized form: "CONTROLS PENDING" / "CONTROLES PENDENTES". */
+export function enumCaps(code: string | null | undefined): string {
+  if (!code) return "";
+  return (enumText(code) ?? code)
+    .toLocaleUpperCase(current)
+    .replaceAll("_", " ");
 }
 
 /** Intl tag used for number and date formatting ("en" keeps the historical en-US output). */

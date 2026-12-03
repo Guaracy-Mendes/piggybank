@@ -5,7 +5,10 @@ import {
   useSession,
   value,
   t as tr,
+  msg,
   formattingTag,
+  enumCaps,
+  enumCode,
 } from "@piggybank/web-core";
 import { useConsumer } from "./context";
 import { Box, Head, Progress, Allocation } from "./components";
@@ -208,7 +211,7 @@ export function Home({ name }: { name?: string }) {
               to: d.analytics.to,
             })}
           </p>
-          <a href="#/spend">Explore budgets & insights →</a>
+          <a href="#/spend">{tr("Explore budgets & insights →")}</a>
           <div className="ui-mini-card">
             <strong>{tr("Ready for your next chapter?")}</strong>
             <p>
@@ -483,7 +486,7 @@ export function Savings({ route }: { route: string }) {
           <p className="ui-caption">
             {tr("Achievements reflect actual balances and saving receipts.")}
           </p>
-          <a href="#/save/milestones">View streaks & badges →</a>
+          <a href="#/save/milestones">{tr("View streaks & badges →")}</a>
         </Box>
       </div>
       <div className="ui-grid">
@@ -550,10 +553,10 @@ export function Savings({ route }: { route: string }) {
           )}
         </p>
         <p>
-          <a href="#/save/interest">Interest, boosts & referrals →</a>
+          <a href="#/save/interest">{tr("Interest, boosts & referrals →")}</a>
         </p>
         <a href="#/accounts">
-          Review your account offers & interest receipts →
+          {tr("Review your account offers & interest receipts →")}
         </a>
       </Box>
     </>
@@ -764,7 +767,7 @@ function GroupRequests({ vault: v }: { vault: Vault }) {
         .map((w) => (
           <div className="ui-mini-card" key={w.id}>
             <strong>
-              {amount(w.amountMinor)} · {w.state}
+              {amount(w.amountMinor)} · {enumCode(w.state)}
             </strong>
             <p>
               {w.approved
@@ -1346,8 +1349,9 @@ export function Spend({ route }: { route: string }) {
           </div>
           <ActivityList items={items} select={setSelected} />
           <p className="ui-caption">
-            Most recent 100 bank movements. See Statements & documents for a
-            bounded complete period.
+            {tr(
+              "Most recent 100 bank movements. See Statements & documents for a bounded complete period.",
+            )}
           </p>
         </Box>
       )}
@@ -1360,7 +1364,7 @@ export function Spend({ route }: { route: string }) {
                   {b.merchant} · {amount(b.amountMinor)}
                 </strong>
                 <p>
-                  {b.nextDate} · {b.state}
+                  {b.nextDate} · {enumCode(b.state)}
                 </p>
                 {b.state === "ACTIVE" && (
                   <button
@@ -1422,7 +1426,7 @@ function ActivityList({
       {items.map((a) => (
         <div className="ui-click-row" key={a.batchId + a.accountId}>
           <div>
-            <strong>{a.note || a.kind.replaceAll("_", " ")}</strong>
+            <strong>{a.note || enumCaps(a.kind)}</strong>
             <small className="ui-caption">
               {a.date} · {a.category} · •••• {a.accountId.slice(-4)}
             </small>
@@ -1463,7 +1467,7 @@ function ActivityDetail({
     [file, setFile] = useState<{ mime: string; content: string }>();
   return (
     <>
-      <Head title={tr("Transaction details")} sub={a.kind.replaceAll("_", " ")}>
+      <Head title={tr("Transaction details")} sub={enumCaps(a.kind)}>
         <button className="secondary" onClick={done}>
           {tr("← Back to transactions")}
         </button>
@@ -1758,7 +1762,7 @@ export function Wallet() {
             <article className="ui-mini-card" key={l.id}>
               <strong>{l.institution}</strong>
               <p>
-                {l.label} •••• {l.lastFour} · {l.state}
+                {l.label} •••• {l.lastFour} · {enumCode(l.state)}
               </p>
               {l.state !== "REVOKED" && (
                 <>
@@ -1875,13 +1879,15 @@ export function Notifications() {
             {tr("Notification category")}
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               {[
-                "All",
-                "Transactions",
-                "Savings",
-                "Investments",
-                "Security",
+                msg("All"),
+                msg("Transactions"),
+                msg("Savings"),
+                msg("Investments"),
+                msg("Security"),
               ].map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {tr(x)}
+                </option>
               ))}
             </select>
           </label>
@@ -1975,22 +1981,28 @@ export function Preferences() {
         s.replaceAll('"', '""') +
         '"';
       const rows = [
-        ["Account", d.accountId],
-        ["From inclusive", d.from, "To exclusive", d.to],
+        [tr("Account"), d.accountId],
+        [tr("From inclusive"), d.from, tr("To exclusive"), d.to],
         [
-          "Opening minor TST",
+          tr("Opening minor TST"),
           d.openingMinor,
-          "Closing minor TST",
+          tr("Closing minor TST"),
           d.closingMinor,
         ],
-        ["Source SHA-256", d.digest],
-        ["Native batch", "Business date", "Kind", "Exact minor TST"],
+        [tr("Source SHA-256"), d.digest],
+        [
+          tr("Native batch"),
+          tr("Business date"),
+          tr("Kind"),
+          tr("Exact minor TST"),
+        ],
         ...d.items.map((x) => [x.batchId, x.date, x.kind, x.deltaMinor]),
       ];
       download(
         new Blob(
           [
-            "Synthetic TST statement; not a tax form\r\n" +
+            tr("Synthetic TST statement; not a tax form") +
+              "\r\n" +
               rows.map((r) => r.map(cell).join(",")).join("\r\n"),
           ],
           { type: "text/csv;charset=utf-8" },
@@ -2056,7 +2068,9 @@ export function Preferences() {
             </label>
           </CommandForm>
           <p>
-            <a href="#/profile">Identity, personal details & security →</a>
+            <a href="#/profile">
+              {tr("Identity, personal details & security →")}
+            </a>
           </p>
           <p>
             <a href="#/support">{tr("Contact support →")}</a>
@@ -2098,7 +2112,7 @@ export function Preferences() {
         <Box title={tr("Custom activity report")}>
           <p>
             <a className="text-link" href="#/documents">
-              Monthly statements & documents →
+              {tr("Monthly statements & documents →")}
             </a>
           </p>
           <CommandForm
@@ -2396,13 +2410,13 @@ export function MoneyRequests() {
               {amount(r.amountMinor)}
             </strong>
             <p>
-              {r.memo} · {r.state}
+              {r.memo} · {enumCode(r.state)}
               {c.data.requestLinks?.[r.id]?.splitId ? " · part of a split" : ""}
             </p>
             {r.incoming && r.state === "REQUESTED" ? (
               <>
                 <p className="ui-code">
-                  Recipient receiving reference: {r.reference}
+                  {tr("Recipient receiving reference:")} {r.reference}
                 </p>
                 <p className="ui-caption">
                   Use Send money with this receiving reference and exact share.

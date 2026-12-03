@@ -9,6 +9,7 @@ import {
   value,
   t,
   msg,
+  enumWords,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { PageTitle, StateBadge } from "../lib/display";
@@ -204,7 +205,7 @@ function ConsentRequest({
     return (
       <p className="muted" role="status">
         {t("You already answered this request ({state}).", {
-          state: consent.state.toLowerCase(),
+          state: enumWords(consent.state),
         })}
       </p>
     );
@@ -438,7 +439,7 @@ function SharedAccess({
         </p>
         {reference ? (
           <p>
-            Your reference:{" "}
+            {t("Your reference:")}{" "}
             <strong data-testid="delegate-reference">{reference}</strong>
           </p>
         ) : (
@@ -672,7 +673,7 @@ function Assistance({ changed }: { changed: (text: string) => void }) {
                 "They could {operations}. They can never make payments for you.",
                 {
                   operations: s.operations
-                    .map((o) => o.toLowerCase().replaceAll("_", " "))
+                    .map((o) => enumWords(o))
                     .join(t(" and ")),
                 },
               )}

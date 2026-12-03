@@ -10,6 +10,7 @@ import {
   useSession,
   value,
   t,
+  msg,
   LanguageSwitcher,
 } from "@piggybank/web-core";
 import type { Application, Product, Account, Cases } from "./types";
@@ -174,20 +175,20 @@ function BankWorkspace() {
     .find((a) => a.profile)
     ?.profile?.fullName.split(" ")[0];
   const nav = [
-    ["home", "Overview", "home"],
-    ["save", "Savings & vaults", "accounts"],
-    ["spend", "Spending & insights", "applications"],
-    ["invest", "Investments", "arrow"],
-    ["wallet", "Cards & wallet", "accounts"],
-    ["accounts", "Accounts", "accounts"],
-    ["payments", "Payments", "arrow"],
-    ["documents", "Statements & documents", "applications"],
-    ["applications", "Applications", "applications"],
-    ["profile", "Profile & security", "profile"],
-    ["sharing", "Connected apps & sharing", "shield"],
-    ["preferences", "Preferences & API", "profile"],
-    ["notifications", "Notifications", "support"],
-    ["support", "Help & support", "support"],
+    ["home", msg("Overview"), "home"],
+    ["save", msg("Savings & vaults"), "accounts"],
+    ["spend", msg("Spending & insights"), "applications"],
+    ["invest", msg("Investments"), "arrow"],
+    ["wallet", msg("Cards & wallet"), "accounts"],
+    ["accounts", msg("Accounts"), "accounts"],
+    ["payments", msg("Payments"), "arrow"],
+    ["documents", msg("Statements & documents"), "applications"],
+    ["applications", msg("Applications"), "applications"],
+    ["profile", msg("Profile & security"), "profile"],
+    ["sharing", msg("Connected apps & sharing"), "shield"],
+    ["preferences", msg("Preferences & API"), "profile"],
+    ["notifications", msg("Notifications"), "support"],
+    ["support", msg("Help & support"), "support"],
   ] as const;
   return (
     <div className="shell">
@@ -213,7 +214,7 @@ function BankWorkspace() {
               href={"#/" + id}
             >
               <Icon name={icon} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               {id === "applications" && open.length > 0 ? (
                 <span className="nav-count">{open.length}</span>
               ) : null}
@@ -536,11 +537,11 @@ function BankWorkspace() {
         </main>
         <nav className="ui-mobile-nav" aria-label={t("Mobile navigation")}>
           {[
-            ["home", "Home", "home"],
-            ["save", "Save", "save"],
-            ["spend", "Spend", "spend"],
-            ["invest", "Invest", "invest"],
-            ["preferences", "Profile", "profile"],
+            ["home", msg("Home"), "home"],
+            ["save", msg("Save"), "save"],
+            ["spend", msg("Spend"), "spend"],
+            ["invest", msg("Invest"), "invest"],
+            ["preferences", msg("Profile"), "profile"],
           ].map(([id, label, icon]) => (
             <a
               key={id}
@@ -548,7 +549,7 @@ function BankWorkspace() {
               aria-current={section === id ? "page" : undefined}
             >
               <UIIcon kind={icon} />
-              {label}
+              {t(label)}
             </a>
           ))}
         </nav>

@@ -11,6 +11,8 @@ import {
   value,
   type Schema,
   t,
+  enumCaps,
+  enumCode,
 } from "@piggybank/web-core";
 import type { Access } from "./App";
 type Case = Schema["CaseRecord"];
@@ -88,7 +90,7 @@ export function CasesView({
     <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">REVIEW & RESOLVE</p>
+          <p className="eyebrow">{t("REVIEW & RESOLVE")}</p>
           <h1>{t("A clear view of what needs you.")}</h1>
           <p>{t("Current queues, evidence and the next permitted action.")}</p>
         </div>
@@ -136,7 +138,7 @@ export function CasesView({
                   <Badge
                     tone={item.severity === "CRITICAL" ? "danger" : "attention"}
                   >
-                    {item.state.replaceAll("_", " ")}
+                    {enumCaps(item.state)}
                   </Badge>
                 </div>
                 <p>
@@ -164,7 +166,7 @@ export function CasesView({
               <div className="panel-title">
                 <h2>{t("Case {reference}", { reference: short(c.id) })}</h2>
                 <Badge tone={c.state === "CLOSED" ? "good" : "attention"}>
-                  {c.state}
+                  {enumCode(c.state)}
                 </Badge>
               </div>
               <dl className="facts">
@@ -176,7 +178,7 @@ export function CasesView({
                 </div>
                 <div>
                   <dt>{t("Next action")}</dt>
-                  <dd>{c.nextAction.replaceAll("_", " ")}</dd>
+                  <dd>{enumCaps(c.nextAction)}</dd>
                 </div>
                 <div>
                   <dt>{t("Assigned person")}</dt>
@@ -216,7 +218,8 @@ export function CasesView({
                     })}
                   </h3>
                   <p>
-                    {t("Current state:")} <strong>{check.state}</strong> ·{" "}
+                    {t("Current state:")}{" "}
+                    <strong>{enumCode(check.state)}</strong> ·{" "}
                     {t("Policy {version}", { version: check.policyVersion })}
                   </p>
                   <p>
@@ -381,7 +384,7 @@ export function CasesView({
                   <h3>{t("Disposition history")}</h3>
                   {context?.proposals.map((p) => (
                     <article className="proposal" key={p.id}>
-                      <strong>{p.disposition.replaceAll("_", " ")}</strong>
+                      <strong>{enumCaps(p.disposition)}</strong>
                       <p>
                         {t("{state} · Maker {maker} · Expires {time}", {
                           state: p.state,

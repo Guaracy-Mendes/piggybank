@@ -2491,6 +2491,19 @@ test("i18n: Brazilian Portuguese by default, Mexican Spanish on request, and the
   expect(html).toContain("Creciendo contigo.");
   await page.reload();
   await expect(page.getByText("Creciendo contigo.")).toBeVisible();
+  // The API answers in the same language: the error envelope carries a translated message and Content-Language.
+  const denied = await page.request.get(customer + "/api/v1/profile");
+  expect(denied.status()).toBe(401);
+  expect(denied.headers()["content-language"]).toBe("es-MX");
+  expect((await denied.json()).error).toEqual({
+    code: "UNAUTHENTICATED",
+    message: "Se requiere autenticación.",
+  });
+  // Sign-in asks the issuer for its Spanish pages (Keycloak's bundle is "es").
+  await page.goto(customer + "/auth/customer/login");
+  await expect(page).toHaveURL(/[?&]ui_locales=es(&|$)/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.goto(customer + "/");
   // Back to English on the same page.
   await page.getByLabel("Idioma").selectOption("en");
   await expect(page.getByText("Growing with you.")).toBeVisible();

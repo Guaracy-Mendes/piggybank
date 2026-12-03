@@ -7,6 +7,7 @@ import {
   useSession,
   value,
   t,
+  enumWords,
 } from "@piggybank/web-core";
 
 /* WP-41 outcome KPIs (local capacity template): every KPI shows its numerator, denominator and exclusions. Snapshots
@@ -35,7 +36,6 @@ type Snapshot = {
   evidence: string;
   kpis: Kpi[];
 };
-const words = (code: string) => code.toLowerCase().replaceAll("_", " ");
 const pairs = (o?: Record<string, number>) =>
   o
     ? Object.entries(o)
@@ -121,7 +121,7 @@ export function OutcomesView() {
               person: latest.requestedBy,
               created: time(latest.createdAt),
             })}{" "}
-            · <Badge>{words(latest.evidence)}</Badge>
+            · <Badge>{enumWords(latest.evidence)}</Badge>
           </p>
           <div className="table-scroll">
             <table data-testid="kpi-table">
@@ -148,7 +148,7 @@ export function OutcomesView() {
                         : `${k.numerator} / ${k.denominator ?? "—"}`}
                     </td>
                     <td>
-                      {k.value ?? words(k.status)}{" "}
+                      {k.value ?? enumWords(k.status)}{" "}
                       {k.meetsTarget === true && (
                         <Badge tone="good">{t("meets target")}</Badge>
                       )}
@@ -168,10 +168,10 @@ export function OutcomesView() {
                             items: pairs(k.breakdown),
                           }),
                         k.slaBasis &&
-                          t("SLA: {basis}", { basis: words(k.slaBasis) }),
+                          t("SLA: {basis}", { basis: enumWords(k.slaBasis) }),
                         k.deadline &&
                           t("Deadline: {deadline}", {
-                            deadline: words(k.deadline),
+                            deadline: enumWords(k.deadline),
                           }),
                       ]
                         .filter(Boolean)

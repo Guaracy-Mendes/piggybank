@@ -42,6 +42,14 @@ pub fn message(locale: Locale, key: &str) -> String {
         .unwrap_or_else(|| key.to_owned())
 }
 
+/// A catalogue message with `{name}` placeholders filled in (the same format as the front-end catalogues).
+pub fn text(locale: Locale, key: &str, vars: &[(&str, &str)]) -> String {
+    vars.iter()
+        .fold(message(locale, key), |out, (name, value)| {
+            out.replace(&format!("{{{name}}}"), value)
+        })
+}
+
 /// Keys every catalogue must define (checked by tests, so a locale cannot silently fall behind).
 pub fn keys(locale: Locale) -> Vec<String> {
     let mut keys: Vec<_> = catalogues()
