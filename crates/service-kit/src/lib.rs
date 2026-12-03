@@ -4,6 +4,7 @@
 //! - [`locale`]: `Accept-Language` negotiation for pt-BR (default), en and es-MX.
 //! - [`problem`]: RFC 9457 `application/problem+json` responses with localized titles from embedded catalogues.
 //! - [`resilience`]: timeouts, bounded retries for idempotent calls and a circuit breaker.
+pub mod client;
 pub mod envelope;
 pub mod locale;
 pub mod problem;

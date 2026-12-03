@@ -68,6 +68,9 @@ jobs:
       - name: Migrations are locked and expand-only
         run: python3 scripts/migrations.py check
 
+      - name: Kubernetes manifests (generated base, overlays, workload policy)
+        run: python3 scripts/kubernetes.py check
+
       - name: Acceptance manifest
         run: python3 scripts/acceptance.py
 

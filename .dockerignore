@@ -12,3 +12,7 @@ node_modules
 **/*.tfvars
 playwright-report
 test-results
+**/target
+**/dist-ssr
+mock
+apps/mobile

@@ -1,0 +1,45 @@
+# Loopback entry points (kind/cluster.yaml publishes these NodePorts on 127.0.0.1 only).
+apiVersion: v1
+kind: Service
+metadata: { name: gateway, namespace: piggybank }
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  ports: [{ name: http, port: 4180, targetPort: http, nodePort: 30180, protocol: TCP }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: customer-web, namespace: piggybank }
+spec:
+  type: NodePort
+  ports: [{ name: http, port: 4300, targetPort: http, nodePort: 30300, protocol: TCP }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: staff-web, namespace: piggybank }
+spec:
+  type: NodePort
+  ports: [{ name: http, port: 4301, targetPort: http, nodePort: 30301, protocol: TCP }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: iam, namespace: piggybank }
+spec:
+  type: NodePort
+  ports: [{ name: http, port: 18280, targetPort: http, nodePort: 31280, protocol: TCP }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: piggybank }
+spec:
+  type: NodePort
+  ports: [{ name: postgres, port: 5432, targetPort: postgres, nodePort: 31432, protocol: TCP }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rabbitmq, namespace: piggybank }
+spec:
+  type: NodePort
+  ports:
+    - { name: amqp, port: 5672, targetPort: amqp, nodePort: 31672, protocol: TCP }
+    - { name: management, port: 15672, targetPort: management, nodePort: 31673, protocol: TCP }

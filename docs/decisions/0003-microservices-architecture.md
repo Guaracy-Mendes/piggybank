@@ -84,6 +84,9 @@ The product owner also decided four questions on 2026-12-01:
     - Kustomize bases per service, with overlays for a local kind cluster (Podman provider) and the cloud.
     - Probes, PodDisruptionBudgets, HPAs, NetworkPolicies and ServiceAccounts, with Secrets projected by `configuration-service` and service registration by `discovery-service`.
     - The Podman Compose stack stays for fast local work.
+    - The base is generated from one specification (`scripts/kubernetes.py`) so every workload gets the same hardening, and `make kubernetes-check` (in CI) fails on drift or on a workload without its own ServiceAccount, restricted security context, resources, probes, PDB or NetworkPolicy. *(Amended in P7: hand-written per-service bases repeated about 180 near-identical files.)*
+    - The loopback guarantees hold inside the cluster. Tokens keep the issuer `http://127.0.0.1:18280`, and synthetic provider endpoints stay loopback, as the services require. A `platform-agent` native sidecar extends each pod's loopback to the issuer and to the provider simulator that discovery-service registered, and it materializes the session key ring that configuration-service projects as ciphertext. The cloud overlay uses public HTTPS names and turns the issuer forward off. *(Added in P7.)*
+    - Behind the gateway, client addresses come from `X-Forwarded-For` only when the peer is in `BANK_TRUSTED_PROXIES`; the right-most untrusted hop is the client. *(Added in P7.)*
 
 ## Consequences
 

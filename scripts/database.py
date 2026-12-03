@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Provision synthetic local runtime roles; no real provider credentials are involved."""
+"""Provision synthetic local runtime roles; no real provider credentials are involved.
+
+The server is reached by executing psql inside its container: the Compose container by default, or the command in
+BANK_POSTGRES_EXEC (P7: `kubectl ... exec -i postgres-0 -c postgres --` for the kind cluster)."""
+import os
+import shlex
 import subprocess
 
+EXEC = shlex.split(os.environ.get("BANK_POSTGRES_EXEC", "podman exec -i piggybank-postgres-1"))
+
 def psql(database, sql):
-    subprocess.run(["podman","exec","-i","piggybank-postgres-1","psql","-U","dev_admin","-d",database,"-v","ON_ERROR_STOP=1"],input=sql,text=True,check=True,stdout=subprocess.DEVNULL)
+    subprocess.run(EXEC+["psql","-U","dev_admin","-d",database,"-v","ON_ERROR_STOP=1"],input=sql,text=True,check=True,stdout=subprocess.DEVNULL)
+
+def database_exists(name):
+    return subprocess.run(EXEC+["psql","-U","dev_admin","-d","postgres","-At","-c",f"SELECT 1 FROM pg_database WHERE datname='{name}'"],capture_output=True,text=True,check=True).stdout.strip()=="1"
 
 modules = ["platform", "identity", "core", "controls", "journeys", "payments", "finance", "documents", "data", "simulator"]
 statements=[]
@@ -25,11 +35,14 @@ statements.append("""DO $$ BEGIN
     CREATE ROLE iam_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'synthetic-iam-only';
   END IF;
 END $$;""")
+# P7: configuration-service is the system of record for projected configuration; its own database and role.
+statements.append("""DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='configuration_service') THEN
+    CREATE ROLE configuration_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'synthetic-configuration-only';
+  END IF;
+END $$;""")
 psql("piggybank","\n".join(statements))
-exists=subprocess.run(["podman","exec","piggybank-postgres-1","psql","-U","dev_admin","-d","postgres","-At","-c","SELECT 1 FROM pg_database WHERE datname='piggybank_notifications'"],capture_output=True,text=True,check=True).stdout.strip()
-if exists!="1":
-    psql("postgres","CREATE DATABASE piggybank_notifications OWNER notification_service;")
-exists=subprocess.run(["podman","exec","piggybank-postgres-1","psql","-U","dev_admin","-d","postgres","-At","-c","SELECT 1 FROM pg_database WHERE datname='piggybank_iam'"],capture_output=True,text=True,check=True).stdout.strip()
-if exists!="1":
-    psql("postgres","CREATE DATABASE piggybank_iam OWNER iam_service;")
-print("Synthetic module runtime roles and the notification and IAM service databases provisioned; no schema ownership granted.")
+for name, owner in [("piggybank_notifications","notification_service"),("piggybank_iam","iam_service"),("piggybank_configuration","configuration_service")]:
+    if not database_exists(name):
+        psql("postgres",f"CREATE DATABASE {name} OWNER {owner};")
+print("Synthetic module runtime roles and the notification, IAM and configuration service databases provisioned; no schema ownership granted.")

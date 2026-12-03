@@ -30,6 +30,8 @@ struct Bff {
     upstream: String,
     renderer: String,
     client: reqwest::Client,
+    /// P7: proxies in front of this BFF (the gateway) whose `X-Forwarded-For` is believed.
+    trusted: Vec<bank_service_kit::client::Cidr>,
 }
 
 fn trust_from_env() -> anyhow::Result<Trust> {
@@ -126,6 +128,16 @@ async fn forward(State(bff): State<Arc<Bff>>, request: Request) -> Response {
         if forwardable(name) && name != header::ACCEPT_LANGUAGE {
             upstream = upstream.header(name, value);
         }
+    }
+    // P7: the API keys its quota on the caller. The BFF states the caller it resolved (behind the trusted gateway)
+    // instead of passing on whatever chain the browser sent.
+    if let Some(peer) = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+    {
+        let client =
+            bank_service_kit::client::client_address(peer.0.ip(), &parts.headers, &bff.trusted);
+        upstream = upstream.header("x-forwarded-for", client.to_string());
     }
     // P6: the API answers in the portal's language. The saved choice lives in a cookie the API never sees, so the BFF
     // states the resolved language explicitly.
@@ -287,6 +299,7 @@ async fn main() -> anyhow::Result<()> {
             .timeout(Duration::from_secs(10))
             .redirect(reqwest::redirect::Policy::none())
             .build()?,
+        trusted: bank_service_kit::client::trusted_proxies().map_err(anyhow::Error::msg)?,
     });
     let operational = Router::new()
         .route(
@@ -317,9 +330,12 @@ async fn main() -> anyhow::Result<()> {
         }));
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address=%config.bind, channel=trust.name(), "starting backend-for-frontend");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 

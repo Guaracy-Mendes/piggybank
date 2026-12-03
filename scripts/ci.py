@@ -27,6 +27,7 @@ STAGES = [
         ("docs", ["make", "docs"]),
         ("plan-and-models", ["make", "check"]),
         ("migrations", ["python3", "scripts/migrations.py", "check"]),
+        ("kubernetes-manifests", ["python3", "scripts/kubernetes.py", "check"]),
         ("acceptance-manifest", ["python3", "scripts/acceptance.py"]),
         ("mobile-types", ["scripts/mobile.sh", "check"]),
     ]),
@@ -37,6 +38,8 @@ STAGES = [
         ("build", ["scripts/cargo.sh", "build", "--workspace", "--locked"]),
         ("platform-build", ["make", "platform-build"]),
         ("platform-tests", ["scripts/platform.sh", "test", "--locked", "-p", "gateway-service", "-p", "notification-service", "-p", "iam-service"]),
+        # Built and tested apart from iam-service, as in their images, so a crypto feature it enables cannot hide a gap.
+        ("platform-kubernetes-tests", ["scripts/platform.sh", "test", "--locked", "-p", "configuration-service", "-p", "discovery-service", "--lib"]),
     ]),
     ("isolated-runtime", [
         ("config-failure", ["python3", "tests/integration/deployment/config_failure.py"]),

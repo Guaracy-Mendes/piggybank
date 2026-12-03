@@ -120,6 +120,30 @@ test-payments:
 cloud-check:
 	python3 tests/deployment/check.py
 
+# Kubernetes (ADR 0003, P7): generated base, local kind overlay on Podman, cloud overlay template.
+.PHONY: kubernetes kubernetes-check kind-up kind-deploy kind-smoke kind-status kind-down
+kubernetes:
+	python3 scripts/kubernetes.py generate
+
+kubernetes-check:
+	python3 scripts/kubernetes.py check
+
+kind-up:
+	python3 scripts/kubernetes.py up
+
+kind-deploy:
+	python3 scripts/kubernetes.py up --no-build
+
+kind-smoke:
+	python3 scripts/kubernetes.py smoke
+	scripts/npm.sh exec -- playwright test --config playwright.kind.config.ts
+
+kind-status:
+	python3 scripts/kubernetes.py status
+
+kind-down:
+	python3 scripts/kubernetes.py down
+
 .PHONY: ui-sources test-consumer cx-prepare cx-start cx-stop
 ui-sources:
 	python3 scripts/validate_ui_sources.py

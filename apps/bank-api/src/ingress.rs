@@ -15,6 +15,8 @@ pub struct Ingress {
     pool: PgPool,
     limit: i32,
     scope: String,
+    /// P7: proxies whose `X-Forwarded-For` is believed (gateway, BFFs and router pods in Kubernetes).
+    trusted: Vec<bank_service_kit::client::Cidr>,
 }
 impl Ingress {
     pub async fn new() -> Result<Arc<Self>> {
@@ -27,10 +29,12 @@ impl Ingress {
             "BANK_RATE_LIMIT must be between 1 and 1000000"
         );
         let scope = std::env::var("BANK_RATE_SCOPE").unwrap_or_else(|_| "bank-api".into());
+        let trusted = bank_service_kit::client::trusted_proxies().map_err(anyhow::Error::msg)?;
         Ok(Arc::new(Self {
             pool: bank_platform::database::Module::Platform.connect().await?,
             limit,
             scope,
+            trusted,
         }))
     }
     /// Quota counters are advisory: a crash may lose the last few increments of the current minute, which only
@@ -61,10 +65,14 @@ pub async fn boundary(State(state): State<Arc<Ingress>>, request: Request, next:
     let started = std::time::Instant::now();
     let locale = bank_service_kit::envelope::request_locale(request.headers());
     let exempt = request.uri().path().starts_with("/health/");
+    // The quota key is the caller behind any trusted proxies (P7), or the TCP peer when none are configured.
     let ip = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|s| s.0.ip().to_string())
+        .map(|s| {
+            bank_service_kit::client::client_address(s.0.ip(), request.headers(), &state.trusted)
+                .to_string()
+        })
         .unwrap_or_else(|| "internal".into());
     let mut response = async {
         if !exempt {

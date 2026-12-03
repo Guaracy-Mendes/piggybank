@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/platform", "crates/service-kit", "crates/identity", "crates/controls", "crates/adapters", "crates/core", "crates/documents", "crates/journeys", "crates/data", "crates/payments", "crates/rails", "crates/finance", "apps/api-router", "apps/bank-api", "apps/bank-bff", "apps/bank-worker", "apps/provider-simulator"]
+members = ["crates/platform", "crates/service-kit", "crates/identity", "crates/controls", "crates/adapters", "crates/core", "crates/documents", "crates/journeys", "crates/data", "crates/payments", "crates/rails", "crates/finance", "apps/api-router", "apps/bank-api", "apps/bank-bff", "apps/bank-worker", "apps/provider-simulator", "apps/platform-agent"]
 resolver = "3"
 
 [workspace.package]

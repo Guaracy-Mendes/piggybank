@@ -595,4 +595,5 @@ Local evidence under `.local/` (CI runs, screenshots, preview logs, evidence obj
 - [Backup and restore](backup-restore.md).
 - [Native mobile development](mobile-development.md).
 - [Event replay](event-replay.md), [security incidents](security-incident.md) and [on-call](oncall.md).
+- [Kubernetes (local kind and cloud overlay)](kubernetes.md): the same deployables as Kubernetes workloads on a local kind cluster; uses the same loopback ports, so stop this stack first.
 - [Cloud deployment packages](../deployment/README.md): separate, sealed releases for GCP and AWS.

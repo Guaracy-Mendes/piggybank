@@ -1,0 +1,15 @@
+# Keycloak in production mode behind the TLS-terminating ingress (start-dev is local only).
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak, namespace: piggybank }
+spec:
+  template:
+    spec:
+      containers:
+        - name: keycloak
+          args: ["start", "--import-realm", "--optimized=false"]
+          env:
+            - { name: KC_PROXY_HEADERS, value: xforwarded }
+            - { name: KC_HTTP_ENABLED, value: "true" }
+            - { name: KC_CACHE, value: ispn }
+            - { name: KC_CACHE_STACK, value: kubernetes }

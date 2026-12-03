@@ -1,0 +1,77 @@
+# Local kind overlay (ADR 0003, P7): synthetic secrets, loopback NodePorts and operator access to the data stores.
+# Every value here is synthetic and matches the Compose stack's defaults; nothing in this file is a real credential.
+# `platform-jwt` (the workforce realm's signing key) and the projected session-keys Secret are created at deploy
+# time by scripts/kubernetes.py and configuration-service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/part-of: piggybank
+secretGenerator:
+  - name: postgres-admin
+    namespace: piggybank
+    literals: [password=synthetic-admin-only]
+  - name: rabbitmq
+    namespace: piggybank
+    literals:
+      - user=piggybank
+      - password=synthetic-rabbitmq-only
+      - url=amqp://piggybank:synthetic-rabbitmq-only@rabbitmq:5672/%2f
+  - name: keycloak
+    namespace: piggybank
+    literals:
+      - database-password=synthetic-keycloak-only
+      - admin-password=synthetic-keycloak-admin-only
+  - name: database-urls
+    namespace: piggybank
+    literals:
+      - platform=postgres://bank_platform:synthetic-platform-only@postgres:5432/piggybank
+      - identity=postgres://bank_identity:synthetic-identity-only@postgres:5432/piggybank
+      - core=postgres://bank_core:synthetic-core-only@postgres:5432/piggybank
+      - controls=postgres://bank_controls:synthetic-controls-only@postgres:5432/piggybank
+      - journeys=postgres://bank_journeys:synthetic-journeys-only@postgres:5432/piggybank
+      - payments=postgres://bank_payments:synthetic-payments-only@postgres:5432/piggybank
+      - finance=postgres://bank_finance:synthetic-finance-only@postgres:5432/piggybank
+      - documents=postgres://bank_documents:synthetic-documents-only@postgres:5432/piggybank
+      - data=postgres://bank_data:synthetic-data-only@postgres:5432/piggybank
+      - simulator=postgres://bank_simulator:synthetic-simulator-only@postgres:5432/piggybank
+      - migrator=postgres://bank_migrator:synthetic-local-only@postgres:5432/piggybank
+      - iam=postgres://iam_service:synthetic-iam-only@postgres:5432/piggybank_iam
+      - notification=postgres://notification_service:synthetic-notification-only@postgres:5432/piggybank_notifications
+      - configuration=postgres://configuration_service:synthetic-configuration-only@postgres:5432/piggybank_configuration
+  - name: gateway
+    namespace: piggybank
+    literals: [admin-key=synthetic-gateway-admin-only]
+  - name: notification
+    namespace: piggybank
+    literals:
+      - internal-token=synthetic-notification-internal-only
+      - provider-token=synthetic-notification-provider-only
+  - name: provider-keys
+    namespace: piggybank
+    literals:
+      - simulator-key=synthetic-provider-authentication-key-only-2026
+      - rail-signing-key=synthetic-rail-authentication-key-only-2026
+      - rail-b-signing-key=synthetic-rail-b-authentication-key-only-2026
+      - finance-signing-key=synthetic-finance-authentication-key-only-2026
+      - liquidity-signing-key=synthetic-local-liquidity-authentication-key-2026
+      - journey-partner-key=synthetic-journey-partner-key-local-only
+      - atm-network-key=synthetic-atm-network-key-local-only
+      - batch-network-key=synthetic-batch-network-key-local-only
+  - name: platform-agent
+    namespace: piggybank
+    literals: [client-secret=synthetic-platform-agent-only]
+  # Key-encryption key the platform-agent seals and opens configuration values with (kid:base64 of 32 bytes).
+  - name: platform-kek
+    namespace: piggybank
+    literals: [kek=local-kek-1:c3ludGhldGljLWxvY2FsLWtlay1vbmx5LTMyLWJ5dGU=]
+  # Plaintext session key ring for the bootstrap Job only; pods receive it through configuration-service.
+  - name: session-keys-bootstrap
+    namespace: piggybank
+    literals: [session-keys=local-session-1:c3ludGhldGljLXNlc3Npb24ta2V5LW9ubHktMzJieXQ=]
+patches:
+  - path: nodeports.yaml
+  - path: operator-access.yaml

@@ -1,0 +1,26 @@
+# Public HTTPS entry points. The ingress controller is the outermost trusted proxy; it terminates TLS and appends the
+# client address to X-Forwarded-For. Internal names (gateway, portals, iam) are unchanged from the local overlay.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: piggybank
+  namespace: piggybank
+  labels: { app.kubernetes.io/part-of: piggybank }
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [app.piggybank.example, staff.piggybank.example, api.piggybank.example, id.piggybank.example]
+      secretName: piggybank-tls
+  rules:
+    - host: app.piggybank.example
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: customer-web, port: { name: http } } } }]
+    - host: staff.piggybank.example
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: staff-web, port: { name: http } } } }]
+    - host: api.piggybank.example
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: gateway, port: { name: http } } } }]
+    - host: id.piggybank.example
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: iam, port: { name: http } } } }]

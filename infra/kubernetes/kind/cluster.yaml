@@ -1,0 +1,19 @@
+# Local kind cluster for Piggybank (ADR 0003, P7), on rootless Podman (scripts/kind.sh sets the provider).
+# The NodePorts of the local-kind overlay are published on the same loopback ports as the Compose stack, so the
+# issuer address, portal origins, redirect URIs and the operator scripts are unchanged. Loopback only.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: piggybank
+networking:
+  podSubnet: 10.244.0.0/16
+  serviceSubnet: 10.96.0.0/16
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 30180, hostPort: 4180, listenAddress: 127.0.0.1, protocol: TCP }   # gateway
+      - { containerPort: 30300, hostPort: 4300, listenAddress: 127.0.0.1, protocol: TCP }   # customer portal
+      - { containerPort: 30301, hostPort: 4301, listenAddress: 127.0.0.1, protocol: TCP }   # staff portal
+      - { containerPort: 31280, hostPort: 18280, listenAddress: 127.0.0.1, protocol: TCP }  # issuer (iam-service)
+      - { containerPort: 31432, hostPort: 15432, listenAddress: 127.0.0.1, protocol: TCP }  # PostgreSQL (operators)
+      - { containerPort: 31672, hostPort: 14672, listenAddress: 127.0.0.1, protocol: TCP }  # RabbitMQ AMQP
+      - { containerPort: 31673, hostPort: 14673, listenAddress: 127.0.0.1, protocol: TCP }  # RabbitMQ management

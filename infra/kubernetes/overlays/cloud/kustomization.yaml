@@ -1,0 +1,60 @@
+# Cloud overlay (ADR 0003, P7): the forward deployment target that replaces the schema-56 VM package.
+# It is a reviewed template, not a qualified production environment (production remains blocked on DEC-07/12):
+#   - images come from a registry by release tag; the release pipeline pins them by digest (`kustomize edit set image`)
+#   - public HTTPS names (*.piggybank.example placeholders) through an Ingress instead of loopback NodePorts
+#   - two replicas of every stateless workload, Keycloak in production mode behind the proxy
+#   - the application still accepts only BANK_PROFILE=local and loopback-HTTP session cookies: Secure cookies for
+#     public HTTPS names are open work (docs/deployment/README.md, supported deployment and limits)
+#   - no secrets here: the Secrets below are created by the cluster's secret manager (External Secrets, Sealed
+#     Secrets or the provider's CSI driver) with real values: postgres-admin, rabbitmq, keycloak, database-urls,
+#     gateway, notification, provider-keys, platform-agent, platform-kek, session-keys-bootstrap, platform-jwt, and
+#     the TLS certificates piggybank-tls.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ingress.yaml
+images:
+  - { name: localhost/piggybank-runtime, newName: registry.piggybank.example/piggybank/runtime, newTag: "0.1.0" }
+  - { name: localhost/piggybank-portals, newName: registry.piggybank.example/piggybank/portals, newTag: "0.1.0" }
+  - { name: localhost/piggybank-ssr, newName: registry.piggybank.example/piggybank/ssr, newTag: "0.1.0" }
+  - { name: localhost/piggybank-keycloak, newName: registry.piggybank.example/piggybank/keycloak, newTag: "0.1.0" }
+  - { name: localhost/piggybank-iam-service, newName: registry.piggybank.example/platform/iam-service, newTag: "0.1.0" }
+  - { name: localhost/piggybank-gateway-service, newName: registry.piggybank.example/platform/gateway-service, newTag: "0.1.0" }
+  - { name: localhost/piggybank-notification-service, newName: registry.piggybank.example/platform/notification-service, newTag: "0.1.0" }
+  - { name: localhost/piggybank-configuration-service, newName: registry.piggybank.example/platform/configuration-service, newTag: "0.1.0" }
+  - { name: localhost/piggybank-discovery-service, newName: registry.piggybank.example/platform/discovery-service, newTag: "0.1.0" }
+configMapGenerator:
+  - name: piggybank-environment
+    namespace: piggybank
+    behavior: merge
+    literals:
+      - OIDC_ISSUER=https://id.piggybank.example/realms/customers
+      - BANK_ISSUER_BASE=https://id.piggybank.example
+      - BANK_PUBLIC_BASE=https://api.piggybank.example
+      - BANK_CUSTOMER_WEB_ORIGIN=https://app.piggybank.example
+      - BANK_WORKFORCE_WEB_ORIGIN=https://staff.piggybank.example
+      - PLATFORM_TOKEN_ISSUER=https://id.piggybank.example/realms/workforce
+      # Platform tokens are fetched from the issuer's in-cluster Service; the issuer claim stays the public name.
+      - AGENT_TOKEN_URL=http://iam:18280/realms/workforce/protocol/openid-connect/token
+      - AGENT_FORWARD=
+      # The cluster's pod network (set to the provider's pod CIDR): the ingress controller, gateway and BFF hops.
+      - BANK_TRUSTED_PROXIES=10.0.0.0/8
+      - BANK_RATE_LIMIT=600
+      - RUST_LOG=info
+patches:
+  - path: production.yaml
+  # Two replicas of every stateless workload and at least two under the autoscalers.
+  - target: { kind: Deployment, labelSelector: "piggybank.io/tier in (app,edge,platform,identity)" }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 6

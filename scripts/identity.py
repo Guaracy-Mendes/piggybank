@@ -28,6 +28,22 @@ def client(name,trust,public=False,service=False):
         result["secret"]=os.environ.get(f"BANK_{trust.upper()}_CLIENT_SECRET",f"synthetic-{trust}-client-only")
     return result
 
+# P7: the synthetic tenant the platform services (configuration-service, discovery-service) see for Piggybank.
+PLATFORM_TENANT="5f0c2a9e-3b1d-4c7a-9e21-7d4b8a6c1f00"
+
+def platform_agent_client():
+    """P7 platform-agent: a service account whose tokens carry what the library-tools platform services check: their
+    audiences, a tenantId and a top-level roles claim. It holds no Piggybank role and cannot reach banking APIs."""
+    def mapper(name,kind,config):
+        return {"name":name,"protocol":"openid-connect","protocolMapper":kind,"consentRequired":False,"config":dict(config,**{"access.token.claim":"true","id.token.claim":"false"})}
+    return {"clientId":"platform-agent","enabled":True,"protocol":"openid-connect","publicClient":False,"standardFlowEnabled":False,
+            "directAccessGrantsEnabled":False,"serviceAccountsEnabled":True,"attributes":{},
+            "secret":os.environ.get("BANK_PLATFORM_AGENT_SECRET","synthetic-platform-agent-only"),
+            "protocolMappers":[mapper("configuration-audience","oidc-audience-mapper",{"included.custom.audience":"configuration-service"}),
+                               mapper("discovery-audience","oidc-audience-mapper",{"included.custom.audience":"discovery-service"}),
+                               mapper("platform-tenant","oidc-hardcoded-claim-mapper",{"claim.name":"tenantId","claim.value":PLATFORM_TENANT,"jsonType.label":"String"}),
+                               mapper("platform-roles","oidc-hardcoded-claim-mapper",{"claim.name":"roles","claim.value":"[\"ADMIN\"]","jsonType.label":"JSON"})]}
+
 def admin_client(token):
     """WP-28 recovery executor: least-privilege service client (manage/view users in the customers realm only)."""
     secret=os.environ.get("BANK_IDENTITY_ADMIN_SECRET","synthetic-identity-admin-only")
@@ -94,7 +110,7 @@ def provision():
         config.update({"accessTokenLifespan":30,"revokeRefreshToken":True,"refreshTokenMaxReuse":0,"eventsEnabled":True,"adminEventsEnabled":True,"adminEventsDetailsEnabled":False})
         if realm=="customers":config["registrationAllowed"]=registration_enabled()
         call(token,realm,"PUT",config)
-        clients=[client("customer-web","customer"),client("bank-mobile","customer",True)] if realm=="customers" else [client("staff-web","workforce"),client("bank-worker","service",service=True)]
+        clients=[client("customer-web","customer"),client("bank-mobile","customer",True)] if realm=="customers" else [client("staff-web","workforce"),client("bank-worker","service",service=True),platform_agent_client()]
         for payload in clients:
             existing=call(token,realm+"/clients?clientId="+payload["clientId"])
             if existing:

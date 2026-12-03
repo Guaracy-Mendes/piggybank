@@ -20,6 +20,7 @@ Este repositório contém uma proposta de requisitos de produto, modelos C4/UML 
 | [Especificação de arquitetura](docs/ARCHITECTURE.md) | Mapeamento da fonte ao alvo, responsabilidades, contratos de integração, comportamento do razão, eventos, segurança e implantação |
 | [Rastreabilidade e validação](docs/TRACEABILITY.md) | Cada capacidade da fonte, grupo de requisitos, modelo e cenário de aceite ligados entre si |
 | [Catálogo e galeria de diagramas](docs/diagrams/README.md) | Níveis C4 1–4, visões dinâmicas e de implantação e modelos UML detalhados, com prévias SVG |
+| [Runbook de Kubernetes](docs/runbooks/kubernetes.md) (em inglês) | Cluster kind local no Podman e o overlay Kustomize de nuvem: workloads, políticas de rede, serviços de plataforma, implantação e verificações |
 | [Pacotes de implantação GCP e AWS](docs/deployment/README.md) | Runbooks de nuvem passo a passo, Terraform, contêineres, túneis de operador e backup/restauração |
 | [Registro de validação](docs/VALIDATION.md) | Verificações realmente feitas neste pacote de documentação e seus limites |
 

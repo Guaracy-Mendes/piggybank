@@ -3,14 +3,17 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import uuid
 from identity import ROOT,BASE,admin_token,call
 if os.environ.get('BANK_PROFILE','local')!='local':raise SystemExit('Synthetic seed requires the local profile')
 database=os.environ.get('BANK_SEED_DATABASE','piggybank')
 if database!='piggybank' and not re.fullmatch(r'piggybank_http_test_[0-9a-f]{32}',database):raise SystemExit('Seed database must be the local project or its disposable HTTP fixture')
+# psql runs inside the database container: Compose by default, or BANK_POSTGRES_EXEC (the kind pod, P7).
+EXEC=shlex.split(os.environ.get('BANK_POSTGRES_EXEC','podman exec -i piggybank-postgres-1'))
 def sql(statement):
-    return subprocess.check_output(['podman','exec','piggybank-postgres-1','psql','-U','dev_admin','-d',database,'-At','-v','ON_ERROR_STOP=1','-c',statement],text=True).strip()
+    return subprocess.check_output(EXEC+['psql','-U','dev_admin','-d',database,'-At','-v','ON_ERROR_STOP=1','-c',statement],text=True).strip()
 token=admin_token();issuer=BASE+'/realms/workforce';subjects={}
 roles={'reviewer':['product_admin','case_reviewer','finance_adjuster','account_support','payment_inquiry','payment_operator','records_officer','data_steward','assisted_service'],'approver':['product_approver','case_approver','finance_approver','security_approver','payment_approver','records_approver'],'security':['security_admin','operations_replay']}
 for username,grants in roles.items():

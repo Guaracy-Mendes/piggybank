@@ -18,6 +18,7 @@ This repository contains a proposed product requirements baseline, editable C4/U
 | [Architecture specification](docs/ARCHITECTURE.md) | Source-to-target mapping, ownership, integration contracts, ledger behavior, events, security, and deployment |
 | [Traceability and validation](docs/TRACEABILITY.md) | Every source capability, requirement group, model, and acceptance scenario linked together |
 | [Diagram catalog and gallery](docs/diagrams/README.md) | C4 levels 1–4, dynamic and deployment views, plus detailed UML models, with SVG previews |
+| [Kubernetes runbook](docs/runbooks/kubernetes.md) | Local kind cluster on Podman and the cloud Kustomize overlay: workloads, network policy, platform services, bring-up and checks |
 | [GCP and AWS deployment packages](docs/deployment/README.md) | Step-by-step cloud runbooks, Terraform, containers, operator tunnels and matched backup/restore |
 | [Validation record](docs/VALIDATION.md) | Checks actually performed on this documentation package and their limits |
 
