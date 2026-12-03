@@ -19,16 +19,20 @@ pub const SECURITY_CONSUMER: &str = "data-security-v1";
 pub struct Alerts {
     pub pool: PgPool,
 }
+/// The actor as data's SQL records it, the person controls links to it, and the facts the SQL checks for one
+/// statement (`bank.actor_grants`, P5 step 5B): that person and their current unscoped role grants from controls.
 pub(crate) async fn actor_person(
     controls: &Authority,
     actor: &ActorContext,
     trust: TrustContext,
-) -> Result<(Value, Uuid)> {
+) -> Result<(Value, Uuid, String)> {
     ensure!(actor.trust == trust, "Trust context mismatch");
-    Ok((
-        serde_json::to_value(actor)?,
-        controls.person(actor).await?.0,
-    ))
+    let (person, roles) = match trust {
+        TrustContext::Workforce => controls.roles(actor).await?,
+        _ => (controls.person(actor).await?, Vec::new()),
+    };
+    let grants = serde_json::json!({"personId": person.0, "roles": roles}).to_string();
+    Ok((serde_json::to_value(actor)?, person.0, grants))
 }
 impl Alerts {
     pub fn new(pool: PgPool) -> Self {
@@ -147,11 +151,14 @@ impl Alerts {
             .await?)
     }
     pub async fn quality_view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
-        Ok(sqlx::query_scalar("SELECT data.quality_view($1,$2)")
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT data.quality_view($1,$2) FROM actor",
+            )
             .bind(a)
             .bind(p)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn repair(
@@ -160,12 +167,15 @@ impl Alerts {
         actor: &ActorContext,
         batch: Uuid,
     ) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
         Ok(
-            sqlx::query_scalar("SELECT data.repair_projection($1,$2,$3)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT data.repair_projection($1,$2,$3) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(batch)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -177,23 +187,29 @@ impl Alerts {
         alert: Uuid,
         note: &str,
     ) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
         Ok(
-            sqlx::query_scalar("SELECT data.acknowledge_quality_alert($1,$2,$3,$4)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT data.acknowledge_quality_alert($1,$2,$3,$4) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(alert)
                 .bind(note)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
     }
     pub async fn messages(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
-        Ok(sqlx::query_scalar("SELECT data.customer_messages($1,$2)")
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Customer).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT data.customer_messages($1,$2) FROM actor",
+            )
             .bind(a)
             .bind(p)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn set_preference(
@@ -203,23 +219,29 @@ impl Alerts {
         purpose: &str,
         enabled: bool,
     ) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Customer).await?;
         Ok(
-            sqlx::query_scalar("SELECT data.set_notification_preference($1,$2,$3,$4)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT data.set_notification_preference($1,$2,$3,$4) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(purpose)
                 .bind(enabled)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
     }
     pub async fn notifications(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
-        Ok(sqlx::query_scalar("SELECT data.staff_notifications($1,$2)")
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT data.staff_notifications($1,$2) FROM actor",
+            )
             .bind(a)
             .bind(p)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn set_channel(
@@ -230,14 +252,17 @@ impl Alerts {
         available: bool,
         reason: &str,
     ) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
         Ok(
-            sqlx::query_scalar("SELECT data.set_notification_channel($1,$2,$3,$4,$5)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$6,true)) SELECT data.set_notification_channel($1,$2,$3,$4,$5) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(channel)
                 .bind(available)
                 .bind(reason)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )

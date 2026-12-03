@@ -62,7 +62,7 @@ impl Warehouse {
         &self,
         controls: &Authority,
         actor: &ActorContext,
-    ) -> Result<(Value, Uuid)> {
+    ) -> Result<(Value, Uuid, String)> {
         actor_person(controls, actor, TrustContext::Workforce).await
     }
     /// Worker: one incremental pass per dataset; rows younger than `safe_lag_seconds` wait for the next pass.
@@ -75,11 +75,14 @@ impl Warehouse {
         )
     }
     pub async fn view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
-        Ok(sqlx::query_scalar("SELECT analytics.view($1,$2)")
+        let (a, p, g) = self.staff(controls, actor).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT analytics.view($1,$2) FROM actor",
+            )
             .bind(a)
             .bind(p)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn backfill(
@@ -88,14 +91,17 @@ impl Warehouse {
         actor: &ActorContext,
         request: &Backfill,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.backfill($1,$2,$3,$4,$5)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$6,true)) SELECT analytics.backfill($1,$2,$3,$4,$5) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(&request.dataset)
                 .bind(request.from)
                 .bind(request.to)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -106,14 +112,17 @@ impl Warehouse {
         actor: &ActorContext,
         request: &SchemaVersion,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.register_schema($1,$2,$3,$4,$5)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$6,true)) SELECT analytics.register_schema($1,$2,$3,$4,$5) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(&request.dataset)
                 .bind(request.version)
                 .bind(&request.fields)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -125,9 +134,11 @@ impl Warehouse {
         actor: &ActorContext,
         request: &SnapshotRequest,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         let result: Value =
-            sqlx::query_scalar("SELECT analytics.create_snapshot($1,$2,$3,$4,$5,$6,$7)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$8,true)) SELECT analytics.create_snapshot($1,$2,$3,$4,$5,$6,$7) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(&request.transform)
@@ -135,6 +146,7 @@ impl Warehouse {
                 .bind(&request.purpose)
                 .bind(request.from)
                 .bind(request.to)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?;
         if result["outcome"] == "DENIED" {
@@ -150,12 +162,15 @@ impl Warehouse {
         actor: &ActorContext,
         id: Uuid,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
-        Ok(sqlx::query_scalar("SELECT analytics.snapshot($1,$2,$3)")
+        let (a, p, g) = self.staff(controls, actor).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT analytics.snapshot($1,$2,$3) FROM actor",
+            )
             .bind(a)
             .bind(p)
             .bind(id)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     /// Recomputes the snapshot from immutable facts at its stored cuts and records whether the digest matched.
@@ -165,12 +180,15 @@ impl Warehouse {
         actor: &ActorContext,
         id: Uuid,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
-        Ok(sqlx::query_scalar("SELECT analytics.reproduce($1,$2,$3)")
+        let (a, p, g) = self.staff(controls, actor).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT analytics.reproduce($1,$2,$3) FROM actor",
+            )
             .bind(a)
             .bind(p)
             .bind(id)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn trace(
@@ -180,13 +198,16 @@ impl Warehouse {
         id: Uuid,
         row: i32,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
-        Ok(sqlx::query_scalar("SELECT analytics.trace($1,$2,$3,$4)")
+        let (a, p, g) = self.staff(controls, actor).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT analytics.trace($1,$2,$3,$4) FROM actor",
+            )
             .bind(a)
             .bind(p)
             .bind(id)
             .bind(row)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
 }

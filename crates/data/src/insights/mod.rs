@@ -18,11 +18,14 @@ impl Insights {
         Self { pool }
     }
     pub async fn list(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Customer).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.customer_insights($1,$2)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT analytics.customer_insights($1,$2) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -33,12 +36,15 @@ impl Insights {
         actor: &ActorContext,
         insight: Uuid,
     ) -> Result<Value> {
-        let (a, p) = actor_person(controls, actor, TrustContext::Customer).await?;
+        let (a, p, g) = actor_person(controls, actor, TrustContext::Customer).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.dismiss_insight($1,$2,$3)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT analytics.dismiss_insight($1,$2,$3) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(insight)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )

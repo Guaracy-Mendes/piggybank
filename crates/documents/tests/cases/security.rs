@@ -527,11 +527,11 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         1
     );
     // A later preference cannot re-enable a restricted purpose.
-    sqlx::query("SELECT data.set_notification_preference($1,$2,'MARKETING',true)")
-        .bind(serde_json::to_value(&s.alice)?)
-        .bind(alice)
-        .execute(&s.db.migrator)
+    let alerts = bank_data::alerts::Alerts::new(s.db.module(Module::Data).await?);
+    alerts
+        .set_preference(&s.a, &s.alice, "MARKETING", true)
         .await?;
+    alerts.pool.close().await;
     let enabled: bool = sqlx::query_scalar("SELECT data.purpose_enabled($1,'MARKETING')")
         .bind(alice)
         .fetch_one(&s.db.migrator)

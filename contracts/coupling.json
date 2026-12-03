@@ -2,13 +2,68 @@
   "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
   "services": {
     "data": {
+      "analytics.audit": [
+        "controls.append_audit"
+      ],
+      "analytics.candidates": [
+        "core.ledger_accounts"
+      ],
+      "analytics.create_snapshot": [
+        "core.journal_batches",
+        "core.journal_entries",
+        "core.periodic_policy_canonical"
+      ],
+      "analytics.customer_insights": [
+        "controls.person_links",
+        "core.parties"
+      ],
+      "analytics.dismiss_insight": [
+        "controls.person_links",
+        "core.parties"
+      ],
+      "analytics.kpi_compute": [
+        "controls.change_proposals",
+        "core.account_registry",
+        "core.journal_batches",
+        "core.journal_entries",
+        "core.ledger_accounts",
+        "core.opening_revisions",
+        "finance.credit_reconciliation_issues",
+        "finance.credit_reconciliation_runs",
+        "finance.group_reconciliation_issues",
+        "finance.group_reconciliation_runs",
+        "finance.liquidity_action_confirmations",
+        "finance.liquidity_action_decisions",
+        "finance.liquidity_policies",
+        "finance.liquidity_policy_decisions",
+        "finance.reconciliation_issues",
+        "finance.reconciliation_runs",
+        "journeys.history",
+        "journeys.submissions",
+        "payments.intents",
+        "payments.rail_receipts",
+        "payments.route_policy_changes",
+        "payments.route_policy_decisions"
+      ],
+      "analytics.kpi_snapshot": [
+        "core.periodic_policy_canonical"
+      ],
+      "analytics.marketing_permitted": [
+        "controls.person_links",
+        "core.parties"
+      ],
+      "analytics.party_restricted": [
+        "controls.person_links",
+        "core.parties"
+      ],
+      "analytics.restricted": [
+        "controls.person_links",
+        "core.parties"
+      ],
       "data.acknowledge_quality_alert": [
         "controls.case_actions",
         "controls.case_changed",
         "controls.cases"
-      ],
-      "data.customer_messages": [
-        "documents.require_periodic_actor"
       ],
       "data.derive_notifications": [
         "core.account_relationships",
@@ -48,12 +103,6 @@
         "core.journal_batches",
         "core.journal_entries",
         "core.outbox"
-      ],
-      "data.require_staff": [
-        "controls.require_staff"
-      ],
-      "data.set_notification_preference": [
-        "documents.require_periodic_actor"
       ]
     },
     "documents": {
@@ -122,13 +171,22 @@
       "finance.liquidity_audit": [
         "controls.append_audit"
       ],
+      "finance.liquidity_view": [
+        "analytics.liquidity_history"
+      ],
       "finance.record_forecast": [
+        "analytics.liquidity_history",
+        "analytics.warehouse",
+        "analytics.watermarks",
         "controls.cases",
         "controls.open_case",
         "controls.require_staff"
       ],
       "finance.record_liquidity_execution": [
         "core.liquidity_action_receipts"
+      ],
+      "finance.reproduce_forecast": [
+        "analytics.liquidity_history"
       ],
       "finance.require_liquidity": [
         "controls.require_staff"

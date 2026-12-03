@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "contracts/coupling.json"
 SHARED = {"platform"}
 OWNER = {module: service for service, modules in services.OWNED.items() if service != "all" for module in modules}
+# Schemas that are not modules of their own but belong to one: data's warehouse lives in `analytics`.
+OWNER["analytics"] = OWNER["data"]
 SCHEMAS = "|".join(sorted(OWNER))
 FUNCTION = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(%s)\.(\w+)\s*\((.*?)\)\s*RETURNS.*?\$(\w*)\$(.*?)\$\4\$" % SCHEMAS,

@@ -38,15 +38,22 @@ impl Audiences {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-    async fn staff(&self, controls: &Authority, actor: &ActorContext) -> Result<(Value, Uuid)> {
+    async fn staff(
+        &self,
+        controls: &Authority,
+        actor: &ActorContext,
+    ) -> Result<(Value, Uuid, String)> {
         actor_person(controls, actor, TrustContext::Workforce).await
     }
     pub async fn view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
-        Ok(sqlx::query_scalar("SELECT analytics.audience_view($1,$2)")
+        let (a, p, g) = self.staff(controls, actor).await?;
+        Ok(sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT analytics.audience_view($1,$2) FROM actor",
+            )
             .bind(a)
             .bind(p)
-            .fetch_one(&self.pool)
+            .bind(&g)
+                .fetch_one(&self.pool)
             .await?)
     }
     pub async fn build(
@@ -56,13 +63,16 @@ impl Audiences {
         segment: &str,
         version: i32,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         created(
-            sqlx::query_scalar("SELECT analytics.build_audience($1,$2,$3,$4)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT analytics.build_audience($1,$2,$3,$4) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(segment)
                 .bind(version)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -74,13 +84,16 @@ impl Audiences {
         audience: Uuid,
         partner: &str,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         created(
-            sqlx::query_scalar("SELECT analytics.export_audience($1,$2,$3,$4)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT analytics.export_audience($1,$2,$3,$4) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(audience)
                 .bind(partner)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -91,12 +104,15 @@ impl Audiences {
         actor: &ActorContext,
         audience: Uuid,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         created(
-            sqlx::query_scalar("SELECT analytics.outcome_report($1,$2,$3)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT analytics.outcome_report($1,$2,$3) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(audience)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )

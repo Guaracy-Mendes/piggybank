@@ -24,23 +24,29 @@ impl Warehouse {
         actor: &ActorContext,
         window: &KpiWindow,
     ) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.kpi_snapshot($1,$2,$3,$4)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT analytics.kpi_snapshot($1,$2,$3,$4) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
                 .bind(window.from)
                 .bind(window.to)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )
     }
     pub async fn kpi_snapshots(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
-        let (a, p) = self.staff(controls, actor).await?;
+        let (a, p, g) = self.staff(controls, actor).await?;
         Ok(
-            sqlx::query_scalar("SELECT analytics.kpi_snapshot_list($1,$2)")
+            sqlx::query_scalar(
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT analytics.kpi_snapshot_list($1,$2) FROM actor",
+            )
                 .bind(a)
                 .bind(p)
+                .bind(&g)
                 .fetch_one(&self.pool)
                 .await?,
         )

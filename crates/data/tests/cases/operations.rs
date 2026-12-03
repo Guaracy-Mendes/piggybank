@@ -391,6 +391,26 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     let view =
         o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
             .await?;
+    // The SQL checks the grants controls reported for this statement (P5 step 5B): none, another person's, or
+    // grants without an operations role are refused.
+    let steward = o.c.person(&o.steward).await?.0;
+    for grants in [
+        None,
+        Some(
+            serde_json::json!({"personId": uuid::Uuid::new_v4(), "roles": ["operations_supervisor","data_steward"]}),
+        ),
+        Some(serde_json::json!({"personId": steward, "roles": []})),
+    ] {
+        let refused = sqlx::query_scalar::<_, Value>(
+            "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',coalesce($3,''),true)) SELECT data.quality_view($1,$2) FROM actor",
+        )
+        .bind(serde_json::to_value(&o.steward)?)
+        .bind(steward)
+        .bind(grants.map(|g| g.to_string()))
+        .fetch_one(&o.a.pool)
+        .await;
+        assert!(refused.is_err());
+    }
     let open = |code: &str| {
         view["alerts"]
             .as_array()
