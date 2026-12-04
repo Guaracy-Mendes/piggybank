@@ -4,9 +4,10 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use bank_controls::{
-    cases::{CaseKind, Cases, NewCase},
     checks::{Outcome, Purpose},
     entitlements::Action,
+    entitlements::ApprovalRef,
+    payments_port::PaymentCase,
 };
 use bank_core::payments::{ExecutionPermit, InternalInstruction, PaymentPolicy};
 use bank_platform::{
@@ -52,15 +53,17 @@ impl PaymentPolicy for Gates<'_> {
                 .controls
                 .approved_payment_until(
                     actor,
-                    challenge,
-                    instruction.operation_id,
+                    ApprovalRef {
+                        challenge_id: challenge,
+                        operation_id: instruction.operation_id,
+                    },
                     &instruction.details,
                     &authority,
                 )
                 .await?;
             let proof = p
-                .identity
-                .bound_step_up_until(
+                .controls
+                .step_up_until(
                     actor,
                     challenge,
                     instruction.operation_id,
@@ -68,7 +71,7 @@ impl PaymentPolicy for Gates<'_> {
                 )
                 .await?;
             let controls = p
-                .checks
+                .controls
                 .evaluate(
                     instruction.operation_id,
                     Purpose::Payment,
@@ -199,11 +202,14 @@ impl Payments {
         }
         let digest = fingerprint(&q.instruction)?;
         for kind in Purpose::Payment.required() {
-            self.checks
-                .request(&intent.actor, id, *kind, &digest)
+            self.controls
+                .request_check(&intent.actor, id, *kind, &digest)
                 .await?;
         }
-        let gate = self.checks.evaluate(id, Purpose::Payment, &digest).await?;
+        let gate = self
+            .controls
+            .evaluate(id, Purpose::Payment, &digest)
+            .await?;
         match gate.outcome {
             Outcome::Pending => {
                 self.transition(
@@ -317,15 +323,14 @@ impl Payments {
     }
     pub async fn own_exception(&self, id: Uuid) -> Result<()> {
         let intent = self.intent(id).await?;
-        Cases::new(self.controls.pool.clone())
-            .ensure(
+        self.controls
+            .payment_case(
                 &intent.actor,
-                NewCase {
-                    kind: CaseKind::Payment,
+                PaymentCase {
                     origin_id: id,
                     resource_id: id,
-                    evidence_refs: vec![],
-                    customer: Some((intent.actor.issuer.clone(), intent.actor.subject.clone())),
+                    customer_issuer: Some(intent.actor.issuer.clone()),
+                    customer_subject: Some(intent.actor.subject.clone()),
                 },
             )
             .await?;
@@ -395,7 +400,7 @@ impl Payments {
                 0
             };
             let gate = self
-                .checks
+                .controls
                 .evaluate(id, Purpose::Payment, &fingerprint(&q.instruction)?)
                 .await?;
             if q.expires_at <= Utc::now() || matches!(gate.outcome, Outcome::Allow | Outcome::Deny)

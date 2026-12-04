@@ -231,7 +231,6 @@ impl Payments {
         let authority = self.core.authority(account, Action::CreatePayment).await?;
         self.controls
             .approve_payment(
-                &self.identity,
                 actor,
                 ApprovalRef {
                     challenge_id: challenge,

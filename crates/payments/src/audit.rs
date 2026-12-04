@@ -1,6 +1,6 @@
 use crate::Payments;
 use anyhow::Result;
-use bank_controls::audit::{AuditLog, AuditRecord};
+use bank_controls::audit::AuditRecord;
 use bank_platform::domain::ActorContext;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -24,9 +24,7 @@ impl Payments {
         for row in rows {
             let id: Uuid = row.get("id");
             let record: AuditRecord = serde_json::from_value(row.get("record"))?;
-            AuditLog::new(self.controls.pool.clone())
-                .append(id, "payments", &record)
-                .await?;
+            self.audit.append(id, "payments", &record).await?;
             sqlx::query("UPDATE payments.audit_pending SET delivered_at=now() WHERE id=$1 AND delivered_at IS NULL").bind(id).execute(&self.pool).await?;
         }
         Ok(())

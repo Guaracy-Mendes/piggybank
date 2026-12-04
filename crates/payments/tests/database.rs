@@ -74,6 +74,9 @@ impl PaymentPolicy for FinancialPermit {
 struct Fixture {
     db: TestDatabase,
     p: Payments,
+    /// Controls in process, for tests that act on controls directly or record check results.
+    controls: Entitlements,
+    checks: Checks,
     alice: ActorContext,
     bob: ActorContext,
     from: AccountId,
@@ -154,18 +157,27 @@ impl Fixture {
             pool: Some(db.module(Module::Identity).await?),
             public_base: "http://127.0.0.1:4180".into(),
         };
+        let checks = Checks::new(controls.pool.clone())?;
         let p = Payments {
             pool: db.module(Module::Payments).await?,
             core,
-            checks: Checks::new(controls.pool.clone())?,
-            controls,
+            controls: bank_controls::payments_port::PaymentControls::Local {
+                entitlements: controls.clone(),
+                checks: checks.clone(),
+                identity,
+            },
+            entitlements: controls.clone(),
+            audit: bank_controls::audit::AuditPort::Local(bank_controls::audit::AuditLog::new(
+                controls.pool.clone(),
+            )),
             operations: Operations::new(db.module(Module::Platform).await?),
-            identity,
             rail_client: bank_rails::RailClient::local()?,
         };
         Ok(Self {
             db,
             p,
+            controls,
+            checks,
             alice,
             bob,
             from: accounts[0],
@@ -177,7 +189,7 @@ impl Fixture {
         let reference = self
             .p
             .core
-            .receiving_reference(&self.bob, &self.p.controls, self.to)
+            .receiving_reference(&self.bob, &self.controls, self.to)
             .await?;
         let b = self
             .p
@@ -221,7 +233,6 @@ impl Fixture {
         let instruction = self.instruction(status).await?;
         for kind in Purpose::Payment.required() {
             let request = self
-                .p
                 .checks
                 .request(&self.alice, status.id, *kind, &fingerprint(&instruction)?)
                 .await?;
@@ -232,8 +243,7 @@ impl Fixture {
                 expires_at: Utc::now() + Duration::minutes(5),
                 reason_code: "SYNTHETIC_FIXTURE".into(),
             };
-            self.p
-                .checks
+            self.checks
                 .record(&SignedDocument::sign(simulator_key().as_bytes(), &result)?)
                 .await?;
         }
@@ -250,11 +260,11 @@ async fn scoped_approval_controlled_posting_and_lost_ack_recover_one_economic_pa
     let f = Fixture::new().await?;
     let reference =
         f.p.core
-            .receiving_reference(&f.bob, &f.p.controls, f.to)
+            .receiving_reference(&f.bob, &f.controls, f.to)
             .await?;
     assert!(
         f.p.core
-            .receiving_reference(&f.alice, &f.p.controls, f.to)
+            .receiving_reference(&f.alice, &f.controls, f.to)
             .await
             .is_err()
     );
@@ -531,7 +541,7 @@ async fn rail_policy(f: &Fixture) -> Result<(ActorContext, ActorContext)> {
     let maker = actor("maker", TrustContext::Workforce);
     let checker = actor("checker", TrustContext::Workforce);
     for (who, role) in [(&maker, "payment_operator"), (&checker, "payment_approver")] {
-        let person = f.p.controls.person(who).await?;
+        let person = f.controls.person(who).await?;
         sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,$3,now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).bind(role).execute(&f.db.migrator).await?;
     }
     let policy = bank_payments::policy::RailPolicyVersion {
@@ -660,12 +670,12 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
     assert_eq!(attempts, 1);
     let resume = f.p.propose_rail_resume(&maker).await?;
     let alias = actor("same-human-alias", TrustContext::Workforce);
-    let person = f.p.controls.person(&maker).await?;
-    f.p.controls.link_person(&alias, person).await?;
+    let person = f.controls.person(&maker).await?;
+    f.controls.link_person(&alias, person).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'payment_approver',now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).execute(&f.db.migrator).await?;
     assert!(f.p.approve_rail_change(&alias, resume).await.is_err());
     f.p.approve_rail_change(&checker, resume).await?;
-    let checker_person = f.p.controls.person(&checker).await?;
+    let checker_person = f.controls.person(&checker).await?;
     sqlx::query("UPDATE controls.role_grants SET revoked_at=now() WHERE person_id=$1 AND role='payment_approver'").bind(checker_person.0).execute(&f.db.migrator).await?;
     assert!(f.p.apply_rail_change(&maker, resume).await.is_err());
     sqlx::query("UPDATE controls.role_grants SET revoked_at=NULL WHERE person_id=$1 AND role='payment_approver'").bind(checker_person.0).execute(&f.db.migrator).await?;
@@ -969,7 +979,7 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
             .is_err()
     );
     f.p.core
-        .restrict(&f.alice, &f.p.controls, f.from, true, false)
+        .restrict(&f.alice, &f.controls, f.from, true, false)
         .await?;
     f.p.pause_rail(&maker).await?;
     let response = reqwest::Client::new()
@@ -1121,7 +1131,7 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     let f = Fixture::new().await?;
     let reference =
         f.p.core
-            .receiving_reference(&f.bob, &f.p.controls, f.to)
+            .receiving_reference(&f.bob, &f.controls, f.to)
             .await?;
     let inbound = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &inbound)?;
@@ -1329,10 +1339,10 @@ async fn allow_credit(
     e: &bank_rails::CreditEvidence,
 ) -> Result<()> {
     for kind in Purpose::Payment.required() {
-        let request =
-            f.p.checks
-                .request(customer, e.movement_id, *kind, &fingerprint(e)?)
-                .await?;
+        let request = f
+            .checks
+            .request(customer, e.movement_id, *kind, &fingerprint(e)?)
+            .await?;
         let result = CheckResult {
             request,
             outcome: Outcome::Allow,
@@ -1340,7 +1350,7 @@ async fn allow_credit(
             expires_at: Utc::now() + Duration::minutes(5),
             reason_code: "SYNTHETIC_FIXTURE".into(),
         };
-        f.p.checks
+        f.checks
             .record(&SignedDocument::sign(simulator_key().as_bytes(), &result)?)
             .await?;
     }
@@ -1352,7 +1362,7 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
     let f = Fixture::new().await?;
     let reference =
         f.p.core
-            .receiving_reference(&f.alice, &f.p.controls, f.from)
+            .receiving_reference(&f.alice, &f.controls, f.from)
             .await?;
     let e = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &e)?;
@@ -1398,9 +1408,9 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
     assert_eq!(f.p.core.balance(f.from).await?.available, money(100500));
     let bob_reference =
         f.p.core
-            .receiving_reference(&f.bob, &f.p.controls, f.to)
+            .receiving_reference(&f.bob, &f.controls, f.to)
             .await?;
-    f.p.core.close_account(&f.bob, &f.p.controls, f.to).await?;
+    f.p.core.close_account(&f.bob, &f.controls, f.to).await?;
     let closed = incoming(bob_reference, 200);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &closed)?;
     f.p.accept_rail_evidence(&packet).await?;
@@ -1471,7 +1481,7 @@ async fn only_owned_unconfirmed_drafts_can_be_cancelled_without_financial_effect
 }
 
 async fn recovery_operator(f: &Fixture, maker: &ActorContext) -> Result<()> {
-    let person = f.p.controls.person(maker).await?;
+    let person = f.controls.person(maker).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'payment_inquiry',now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).execute(&f.db.migrator).await?;
     sqlx::query("INSERT INTO controls.case_queue_members(queue,person_id,capability) VALUES('payments-operations',$1,'REVIEW')").bind(person.0).execute(&f.db.migrator).await?;
     Ok(())
@@ -1788,7 +1798,7 @@ async fn operator_inquiry_repairs_aged_unknown_false_failure_and_lost_booking_ac
         f.p.recovery_history(&maker, payment.id).await?[0].reason_code,
         "CANCELLATION_TOO_LATE_OR_NOT_REQUIRED"
     );
-    let person = f.p.controls.person(&maker).await?;
+    let person = f.controls.person(&maker).await?;
     sqlx::query("UPDATE controls.role_grants SET revoked_at=now() WHERE person_id=$1 AND role='payment_operator'").bind(person.0).execute(&f.db.migrator).await?;
     assert!(
         f.p.staff_recovery(
@@ -1999,7 +2009,7 @@ async fn payment_create_replay_repairs_committed_intent_before_challenge_ack_wit
     let f = Fixture::new().await?;
     let reference =
         f.p.core
-            .receiving_reference(&f.bob, &f.p.controls, f.to)
+            .receiving_reference(&f.bob, &f.controls, f.to)
             .await?;
     let recipient =
         f.p.add_beneficiary(
@@ -2232,8 +2242,8 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
 
     // 5. Policy governance: independent approver, shadow evidence before activation, rollback without shadow.
     let alias = actor("maker-alias", TrustContext::Workforce);
-    let maker_person = f.p.controls.person(&maker).await?;
-    f.p.controls.link_person(&alias, maker_person).await?;
+    let maker_person = f.controls.person(&maker).await?;
+    f.controls.link_person(&alias, maker_person).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'payment_approver',now()+interval '1 day')").bind(Uuid::new_v4()).bind(maker_person.0).execute(&f.db.migrator).await?;
     let weighted = json!({"strategy":"HEALTH_WEIGHTED","providers":["SYNTHETIC_RAIL_B","SYNTHETIC_RAIL"],"fallbackReasons":[],"maxAttempts":1,
         "health":{"windowMinutes":60,"minSamples":1,"maxUnknownRate":0.5,"maxNonexecutionRate":0.5},"feesMinor":{"SYNTHETIC_RAIL":3,"SYNTHETIC_RAIL_B":2},"promotionMinDecisions":2});
@@ -2337,7 +2347,7 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
         1
     );
     // Routing audit records reach controls' chain as `audit.recorded` events (stream `routing`), each exactly once.
-    let audit = bank_controls::audit::AuditLog::new(f.p.controls.pool.clone());
+    let audit = bank_controls::audit::AuditLog::new(f.controls.pool.clone());
     let events: Vec<serde_json::Value> = sqlx::query_scalar(
         "SELECT document FROM payments.outbox WHERE document->>'eventType'='audit.recorded' ORDER BY created_at,event_id",
     )

@@ -2,9 +2,9 @@
 use crate::{Payments, types::Progress};
 use anyhow::{Result, ensure};
 use bank_controls::{
-    cases::{CaseKind, Cases, NewCase},
     checks::{Outcome, Purpose},
     entitlements::Action,
+    payments_port::PaymentCase,
 };
 use bank_core::{credit::CreditPolicy, payments::ExecutionPermit};
 use bank_platform::{
@@ -52,7 +52,7 @@ impl CreditPolicy for Gates<'_> {
             let digest = fingerprint(e)?;
             let gate = self
                 .0
-                .checks
+                .controls
                 .evaluate(e.movement_id, Purpose::Payment, &digest)
                 .await?;
             ensure!(
@@ -232,9 +232,14 @@ impl Payments {
         }
         let digest = fingerprint(&e)?;
         for kind in Purpose::Payment.required() {
-            self.checks.request(&customer, id, *kind, &digest).await?;
+            self.controls
+                .request_check(&customer, id, *kind, &digest)
+                .await?;
         }
-        let gate = self.checks.evaluate(id, Purpose::Payment, &digest).await?;
+        let gate = self
+            .controls
+            .evaluate(id, Purpose::Payment, &digest)
+            .await?;
         match gate.outcome {
             Outcome::Pending => {
                 self.credit_state(id, "CONTROLS_PENDING", "CURRENT_CONTROLS_PENDING")
@@ -278,15 +283,15 @@ impl Payments {
         let customer = r
             .get::<Option<String>, _>("customer_issuer")
             .zip(r.get::<Option<String>, _>("customer_subject"));
-        Cases::new(self.controls.pool.clone())
-            .ensure(
+        let (customer_issuer, customer_subject) = customer.unzip();
+        self.controls
+            .payment_case(
                 &actor(),
-                NewCase {
-                    kind: CaseKind::Payment,
+                PaymentCase {
                     origin_id: id,
                     resource_id: r.get::<Option<Uuid>, _>("target_account_id").unwrap_or(id),
-                    evidence_refs: vec![],
-                    customer,
+                    customer_issuer,
+                    customer_subject,
                 },
             )
             .await?;
@@ -314,7 +319,7 @@ impl Payments {
             };
             let (ready, version) = self.core.credit_target_ready(account).await?;
             let gate = self
-                .checks
+                .controls
                 .evaluate(id, Purpose::Payment, &fingerprint(&e)?)
                 .await?;
             let original_ready = e.original_payment_id.is_some()

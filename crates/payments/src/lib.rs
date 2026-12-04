@@ -21,8 +21,9 @@ mod submission;
 mod types;
 use anyhow::{Result, ensure};
 use bank_controls::{
-    checks::Checks,
+    audit::AuditPort,
     entitlements::{Action, Entitlements},
+    payments_port::PaymentControls,
 };
 use bank_core::Core;
 use bank_identity::IdentityService;
@@ -47,10 +48,15 @@ impl std::error::Error for ResourceUnavailable {}
 pub struct Payments {
     pub pool: PgPool,
     pub core: Core,
-    pub controls: Entitlements,
-    pub checks: Checks,
+    /// What payments asks of controls (P5 step 8B): people, authorization, approvals and step-up proofs, checks,
+    /// cases and rail change governance. In process or through controls' internal API.
+    pub controls: PaymentControls,
+    /// Only for the ledger's own calls that still take controls in process (the receiving reference); P5 step 8C
+    /// replaces them with the ledger port.
+    pub entitlements: Entitlements,
+    /// Controls' audit log, for the payments stream's relay.
+    pub audit: AuditPort,
     pub operations: Operations,
-    pub identity: IdentityService,
     pub rail_client: bank_rails::RailClient,
 }
 impl Payments {
@@ -140,14 +146,14 @@ impl Payments {
     }
 }
 pub async fn local() -> Result<Arc<Payments>> {
-    let controls = Module::Controls.connect().await?;
+    let service = bank_platform::service::Service::from_env()?;
     Ok(Arc::new(Payments {
         pool: Module::Payments.connect().await?,
         core: Core::new(Module::Core.connect().await?),
-        controls: Entitlements::new(controls.clone()),
-        checks: Checks::new(controls)?,
+        controls: PaymentControls::new(service, IdentityService::new().await?).await?,
+        entitlements: Entitlements::new(Module::Controls.connect().await?),
+        audit: AuditPort::new(service).await?,
         operations: Operations::new(Module::Platform.connect().await?),
-        identity: IdentityService::new().await?,
         rail_client: bank_rails::RailClient::local()?,
     }))
 }

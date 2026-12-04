@@ -97,6 +97,10 @@ pub fn router(identity: IdentityService, payments: Arc<Payments>) -> Router {
         .with_state(Arc::new((identity, payments)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // Controls' and the ledger's answers over their internal APIs (P5 step 8) keep their status.
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<bank_payments::ResourceUnavailable>()
         .is_some()
     {
@@ -151,7 +155,7 @@ async fn receiving(
         return Err(StatusCode::NOT_FOUND);
     }
     s.1.core
-        .receiving_reference(&a.actor, &s.1.controls, AccountId(id))
+        .receiving_reference(&a.actor, &s.1.entitlements, AccountId(id))
         .await
         .map(|r| Json(serde_json::json!({"reference":r})))
         .map_err(error)

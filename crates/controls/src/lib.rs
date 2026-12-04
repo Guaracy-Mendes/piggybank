@@ -9,5 +9,6 @@ pub mod evidence;
 pub mod governance;
 pub mod monitoring;
 pub mod payments;
+pub mod payments_port;
 pub mod port;
 pub mod security;

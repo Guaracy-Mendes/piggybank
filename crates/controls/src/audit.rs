@@ -189,7 +189,7 @@ impl AuditLog {
 
 /// Streams a service that does not hold controls' role may append to through controls' internal API, and read the
 /// events of (P5 step 7B). Each appends exactly the record it holds, with its own id.
-pub const REMOTE_STREAMS: [&str; 1] = ["finance"];
+pub const REMOTE_STREAMS: [&str; 2] = ["finance", "payments"];
 
 impl AuditLog {
     /// An appended event's facts, for a producer's native receipt check: `{id, stream, payload, previousDigest,

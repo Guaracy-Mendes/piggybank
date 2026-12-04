@@ -22,6 +22,10 @@ pub fn router(identity: IdentityService, payments: Arc<Payments>) -> Router {
         .with_state(Arc::new((identity, payments)))
 }
 fn status(e: anyhow::Error) -> StatusCode {
+    // Another owner's answer over its internal API (P5) keeps its status.
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::Database(d)) => match d.code().as_deref() {
             Some("P0002") => StatusCode::NOT_FOUND,

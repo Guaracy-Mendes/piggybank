@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 /// Built by the owning domain from current authoritative records, never deserialized from requests. P5: a decoupled
 /// service receives it from the owner's internal API, authenticated as a first-party service, never from a client.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourceAuthority {
     pub resource_id: Uuid,
@@ -35,7 +35,8 @@ impl ResourceAuthority {
         self.delegates.iter().find(|d| d.person == person)
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ApprovalRef {
     pub challenge_id: Uuid,
     pub operation_id: Uuid,
@@ -143,8 +144,8 @@ pub struct Entitlements {
     pub pool: PgPool,
     clock: Arc<dyn Clock>,
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Challenge {
     pub id: Uuid,
     pub operation_id: Uuid,

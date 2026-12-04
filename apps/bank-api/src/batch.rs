@@ -32,6 +32,10 @@ pub fn router(identity: IdentityService, payments: Arc<Payments>) -> Router {
         .with_state(Arc::new((identity, payments)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // Another owner's answer over its internal API (P5) keeps its status.
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<InvalidSignature>().is_some() {
         return StatusCode::UNAUTHORIZED;
     }

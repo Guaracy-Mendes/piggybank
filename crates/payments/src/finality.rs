@@ -117,15 +117,14 @@ impl Payments {
             Self::audit_in(&mut tx, &actor, "rail.evidence-quarantined", quarantine).await?;
         }
         tx.commit().await?;
-        bank_controls::cases::Cases::new(self.controls.pool.clone())
-            .ensure(
+        self.controls
+            .payment_case(
                 &actor,
-                bank_controls::cases::NewCase {
-                    kind: bank_controls::cases::CaseKind::Payment,
+                bank_controls::payments_port::PaymentCase {
                     origin_id: quarantine,
                     resource_id: id.unwrap_or(quarantine),
-                    evidence_refs: vec![],
-                    customer: None,
+                    customer_issuer: None,
+                    customer_subject: None,
                 },
             )
             .await?;

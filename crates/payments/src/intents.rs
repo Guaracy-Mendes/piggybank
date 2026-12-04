@@ -221,7 +221,6 @@ impl Payments {
             .await?;
         self.controls
             .approve_payment(
-                &self.identity,
                 actor,
                 ApprovalRef {
                     challenge_id: challenge,
@@ -340,7 +339,7 @@ impl Payments {
         let cancellation = self.cancellation_summary(id).await?;
         let ready = if state == "DRAFT" {
             if let Some(challenge) = challenge {
-                self.identity
+                self.controls
                     .step_up_ready(
                         &actor,
                         challenge,

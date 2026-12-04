@@ -1462,6 +1462,553 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/payment-inquiry": {
+      "get": {
+        "operationId": "internalControlsPaymentInquiry",
+        "summary": "Whether the staff actor may inquire into payments",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/payment-challenges": {
+      "post": {
+        "operationId": "internalControlsPaymentChallenge",
+        "summary": "The customer's approval challenge for a payment (created once per operation)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "operationId",
+                  "details",
+                  "authority",
+                  "correlationId"
+                ],
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "details": {
+                    "type": "object",
+                    "description": "`PaymentDetails`: payer account, beneficiary, amount, fee, requested date, rail and quote."
+                  },
+                  "authority": {
+                    "type": "object",
+                    "description": "The ledger's `ResourceAuthority` for the payer account."
+                  },
+                  "correlationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "`Challenge`: id, operation, customer, intent digest, nonce and expiry."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "404": {
+            "description": "No such challenge, proof or record"
+          },
+          "409": {
+            "description": "Refused (authority, scope, expiry or identity link)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/payment-approvals": {
+      "post": {
+        "operationId": "internalControlsPaymentApproval",
+        "summary": "Approves a challenge with the customer's step-up proof, which controls consumes",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "approval",
+                  "details",
+                  "authority",
+                  "correlationId"
+                ],
+                "properties": {
+                  "approval": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "challengeId",
+                      "operationId"
+                    ],
+                    "properties": {
+                      "challengeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
+                  "details": {
+                    "type": "object",
+                    "description": "`PaymentDetails`: payer account, beneficiary, amount, fee, requested date, rail and quote."
+                  },
+                  "authority": {
+                    "type": "object",
+                    "description": "The ledger's `ResourceAuthority` for the payer account."
+                  },
+                  "correlationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "404": {
+            "description": "No such challenge, proof or record"
+          },
+          "409": {
+            "description": "Refused (authority, scope, expiry or identity link)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/payment-approvals/validity": {
+      "post": {
+        "operationId": "internalControlsPaymentApprovalValidity",
+        "summary": "Until when an approved challenge still authorizes this payment",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "approval",
+                  "details",
+                  "authority"
+                ],
+                "properties": {
+                  "approval": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "challengeId",
+                      "operationId"
+                    ],
+                    "properties": {
+                      "challengeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
+                  "details": {
+                    "type": "object",
+                    "description": "`PaymentDetails`: payer account, beneficiary, amount, fee, requested date, rail and quote."
+                  },
+                  "authority": {
+                    "type": "object",
+                    "description": "The ledger's `ResourceAuthority` for the payer account."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "until"
+                  ],
+                  "properties": {
+                    "until": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "404": {
+            "description": "No such challenge, proof or record"
+          },
+          "409": {
+            "description": "Refused (authority, scope, expiry or identity link)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/step-ups/readiness": {
+      "post": {
+        "operationId": "internalControlsStepUpReadiness",
+        "summary": "Whether the customer holds an unexpired step-up proof for this challenge and intent",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challengeId",
+                  "operationId",
+                  "digest"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ready"
+                  ],
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/step-ups/binding": {
+      "post": {
+        "operationId": "internalControlsStepUpBinding",
+        "summary": "Until when the step-up proof this operation consumed stays valid",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challengeId",
+                  "operationId",
+                  "digest"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "until"
+                  ],
+                  "properties": {
+                    "until": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "404": {
+            "description": "No such challenge, proof or record"
+          },
+          "409": {
+            "description": "Refused (authority, scope, expiry or identity link)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/payment-cases": {
+      "post": {
+        "operationId": "internalControlsPaymentCase",
+        "summary": "Opens (or finds) the payment case for an origin",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "originId",
+                  "resourceId"
+                ],
+                "properties": {
+                  "originId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "customerIssuer": {
+                    "type": "string"
+                  },
+                  "customerSubject": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "caseId"
+                  ],
+                  "properties": {
+                    "caseId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "409": {
+            "description": "Customer case scope mismatch or conflicting case"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -2,7 +2,7 @@
 //! It has no command that releases funds or edits journals.
 use crate::Payments;
 use anyhow::{Result, ensure};
-use bank_controls::cases::{CaseKind, Cases, NewCase};
+use bank_controls::payments_port::PaymentCase;
 use bank_platform::domain::{ActorContext, TrustContext, fingerprint};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -229,15 +229,16 @@ impl Payments {
         }
         tx.commit().await?;
         if row.get::<Option<Uuid>, _>("case_id").is_none() {
-            let case = Cases::new(self.controls.pool.clone())
-                .ensure(
+            let (customer_issuer, customer_subject) = customer.unzip();
+            let case = self
+                .controls
+                .payment_case(
                     &actor(),
-                    NewCase {
-                        kind: CaseKind::Payment,
+                    PaymentCase {
                         origin_id: id,
                         resource_id: payment,
-                        evidence_refs: vec![],
-                        customer,
+                        customer_issuer,
+                        customer_subject,
                     },
                 )
                 .await?;

@@ -154,11 +154,11 @@ impl Payments {
                 .await?;
                 let digest = fingerprint(&q.instruction)?;
                 for kind in Purpose::Payment.required() {
-                    self.checks
-                        .request(&intent.actor, id, *kind, &digest)
+                    self.controls
+                        .request_check(&intent.actor, id, *kind, &digest)
                         .await?;
                 }
-                self.checks.evaluate(id, Purpose::Payment, &digest).await
+                self.controls.evaluate(id, Purpose::Payment, &digest).await
             }
             .await;
             let gate = match validation {

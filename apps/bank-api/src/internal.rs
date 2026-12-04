@@ -19,6 +19,10 @@ use bank_controls::{
     entitlements::{Action, Entitlements},
     evidence::EvidenceService,
     governance::ChangeKind,
+    payments_port::{
+        ApprovalRequest, ChallengeRequest, PaymentCase, PaymentControls, Ready, StepUpRequest,
+        Until, ValidityRequest, payment_status,
+    },
     port::{
         Authorization, AuthorizationRequest, CaseRef, CheckOrder, ControlsPort, EvidenceContent,
         EvidenceUpload, GateRequest, PersonLink, SupportCase,
@@ -1290,6 +1294,31 @@ pub fn controls(
         )
         .route("/internal/v1/controls/finance-access", get(finance_access))
         .route(
+            "/internal/v1/controls/payment-inquiry",
+            get(payment_inquiry),
+        )
+        .route(
+            "/internal/v1/controls/payment-challenges",
+            post(payment_challenge),
+        )
+        .route(
+            "/internal/v1/controls/payment-approvals",
+            post(payment_approval),
+        )
+        .route(
+            "/internal/v1/controls/payment-approvals/validity",
+            post(payment_approval_validity),
+        )
+        .route(
+            "/internal/v1/controls/step-ups/readiness",
+            post(step_up_readiness),
+        )
+        .route(
+            "/internal/v1/controls/step-ups/binding",
+            post(step_up_binding),
+        )
+        .route("/internal/v1/controls/payment-cases", post(payment_case))
+        .route(
             "/internal/v1/controls/people/{id}/finance-checker",
             get(finance_checker),
         )
@@ -1377,6 +1406,157 @@ async fn change_approval(
 #[serde(deny_unknown_fields)]
 struct AccessQuery {
     access: String,
+}
+
+// ----- what payments asks of controls (P5 step 8B) -----
+
+/// Controls' payment endpoints answer refusals as payments' public routes do (404, 409, 503).
+fn payment_reply<T: serde::Serialize>(result: anyhow::Result<T>) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => StatusCode::from_u16(payment_status(&error))
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            .into_response(),
+    }
+}
+
+fn payment_port(s: &ControlsState) -> anyhow::Result<PaymentControls> {
+    Ok(PaymentControls::Local {
+        entitlements: s.1.clone(),
+        checks: Checks::new(s.1.pool.clone())?,
+        identity: s.0.clone(),
+    })
+}
+
+async fn payment_inquiry(State(s): State<ControlsState>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        s.1.payment_inquiry_authorized(&actor)
+            .await
+            .map(|allowed| Authorization { allowed }),
+    )
+}
+
+async fn payment_challenge(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<ChallengeRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        s.1.challenge(
+            &actor,
+            b.operation_id,
+            &b.details,
+            &b.authority,
+            b.correlation_id,
+        )
+        .await,
+    )
+}
+
+async fn payment_approval(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<ApprovalRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let approved = async {
+        payment_port(&s)?
+            .approve_payment(
+                &actor,
+                b.approval,
+                &b.details,
+                &b.authority,
+                b.correlation_id,
+            )
+            .await
+    }
+    .await;
+    match approved {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => payment_reply::<()>(Err(error)),
+    }
+}
+
+async fn payment_approval_validity(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<ValidityRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        s.1.approved_payment_until(
+            &actor,
+            b.approval.challenge_id,
+            b.approval.operation_id,
+            &b.details,
+            &b.authority,
+        )
+        .await
+        .map(|until| Until { until }),
+    )
+}
+
+async fn step_up_readiness(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<StepUpRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        s.0.step_up_ready(&actor, b.challenge_id, b.operation_id, &b.digest)
+            .await
+            .map(|ready| Ready { ready }),
+    )
+}
+
+async fn step_up_binding(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<StepUpRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        s.0.bound_step_up_until(&actor, b.challenge_id, b.operation_id, &b.digest)
+            .await
+            .map(|until| Until { until }),
+    )
+}
+
+async fn payment_case(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<PaymentCase>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    payment_reply(
+        bank_controls::cases::Cases::new(s.1.pool.clone())
+            .ensure(&actor, b.new_case())
+            .await
+            .map(|case_id| CaseRef { case_id }),
+    )
 }
 
 async fn finance_access(

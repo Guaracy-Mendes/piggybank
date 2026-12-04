@@ -26,7 +26,7 @@ impl Payments {
             actor.trust == TrustContext::Workforce,
             "Workforce context required"
         );
-        let (person, roles) = self.controls.current_roles(actor).await?;
+        let (person, roles) = self.controls.roles(actor).await?;
         Ok((
             serde_json::to_value(actor)?,
             person.0,
