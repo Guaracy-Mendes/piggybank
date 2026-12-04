@@ -385,6 +385,36 @@
           }
         }
       }
+    },
+    "/internal/v1/payments/quality-facts": {
+      "get": {
+        "operationId": "internalPaymentsQualityFacts",
+        "summary": "Open rail submissions and reconciliation breaks (100 oldest each) that data's quality scan checks",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payments quality facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

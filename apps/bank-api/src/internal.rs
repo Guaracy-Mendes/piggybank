@@ -89,6 +89,11 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             "/internal/v1/ledger/parties/{id}/contact",
             get(party_contact),
         )
+        .route("/internal/v1/ledger/quality-facts", get(quality_facts))
+        .route(
+            "/internal/v1/ledger/journal-batches/{id}/repair-source",
+            get(repair_source),
+        )
         .route(
             "/internal/v1/ledger/product-versions/{id}",
             get(product_version),
@@ -233,6 +238,44 @@ async fn periodic_status(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QualityQuery {
+    since: chrono::DateTime<chrono::Utc>,
+    #[serde(default)]
+    accounts: String,
+}
+
+/// What data's quality checks compare with its projections (P5 step 5E).
+async fn quality_facts(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Query(q): Query<QualityQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let accounts: Result<Vec<Uuid>, _> = q
+        .accounts
+        .split(',')
+        .filter(|a| !a.is_empty())
+        .map(Uuid::parse_str)
+        .collect();
+    match accounts {
+        Ok(accounts) if accounts.len() <= 100 => {
+            reply(s.1.quality_facts(&q.since.to_rfc3339(), &accounts).await)
+        }
+        _ => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+async fn repair_source(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.journal_repair_source(id).await)
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SourceQuery {
     period_start: NaiveDate,
@@ -348,6 +391,7 @@ pub fn payments(identity: IdentityService, payments: Arc<bank_payments::Payments
             "/internal/v1/payments/partner/beneficiaries",
             get(beneficiaries),
         )
+        .route("/internal/v1/payments/quality-facts", get(payments_quality))
         .route("/internal/v1/payments/partner/quotes", post(quote))
         .route("/internal/v1/payments/partner/payments", post(draft))
         .route(
@@ -365,6 +409,19 @@ fn payment_failure(error: anyhow::Error) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     failure(error)
+}
+
+/// Open submissions and reconciliation breaks, for data's quality checks (P5 step 5E).
+async fn payments_quality(State(s): State<Payments>, h: HeaderMap) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        sqlx::query_scalar::<_, Value>("SELECT payments.quality_facts()")
+            .fetch_one(&s.1.pool)
+            .await
+            .map_err(anyhow::Error::from),
+    )
 }
 
 async fn beneficiaries(State(s): State<Payments>, h: HeaderMap) -> Response {
@@ -560,12 +617,12 @@ async fn change_execution(
             .map(|proof| proof.view()),
     )
 }
-
+// ===================== Operations (every service; controls composes them, data checks outboxes) =====================
 // ===================== Operations (every service but controls, which composes) =====================
 
 type OperationsState = Arc<(IdentityService, Service)>;
 
-/// A service's own operations facts and trace parts (`bank_platform::facts`), for controls' report and traces.
+/// A service's own operations facts and trace parts (`bank_platform::facts`), for controls' report and traces and data's quality scan.
 pub fn operations(identity: IdentityService, service: Service) -> Router {
     let router = match service {
         Service::Onboarding => Router::new()
@@ -619,7 +676,17 @@ pub fn operations(identity: IdentityService, service: Service) -> Router {
                 "/internal/v1/finance/operations/trace/{id}",
                 get(operations_trace),
             ),
-        Service::Controls | Service::All => Router::new(),
+        // Controls composes the report, but data's quality checks read every module's outbox facts (P5 step 5E).
+        Service::Controls => Router::new()
+            .route(
+                "/internal/v1/controls/operations/facts",
+                get(operations_facts),
+            )
+            .route(
+                "/internal/v1/controls/operations/trace/{id}",
+                get(operations_trace),
+            ),
+        Service::All => Router::new(),
     };
     router.with_state(Arc::new((identity, service)))
 }

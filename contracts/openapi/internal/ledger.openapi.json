@@ -1446,6 +1446,108 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/quality-facts": {
+      "get": {
+        "operationId": "internalLedgerQualityFacts",
+        "summary": "Journal facts data's quality scan checks against its projections: batches touching the given registry accounts since a time (at most 5000, oldest first), the newest journal time and the registered accounts",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "accounts",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated account ids, at most 100",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quality facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityFacts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/journal-batches/{id}/repair-source": {
+      "get": {
+        "operationId": "internalLedgerJournalRepairSource",
+        "summary": "A journal batch's entries and origin event, the source data repairs its projections from (null when unknown)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repair source or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JournalRepairSource"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1677,6 +1779,104 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "QualityFacts": {
+        "type": "object",
+        "required": [
+          "batches"
+        ],
+        "properties": {
+          "batches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "batchId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "operationId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "postingKind": {
+                  "type": "string"
+                },
+                "postedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "eventPublished": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "newestJournalAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "registeredAccounts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "JournalRepairSource": {
+        "type": "object",
+        "required": [
+          "batchId",
+          "entries"
+        ],
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "postingKind": {
+            "type": "string"
+          },
+          "originalBatchId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "deltaMinor": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "originEvent": {
+            "type": "object",
+            "additionalProperties": true
           }
         }
       }

@@ -6,7 +6,7 @@ use bank_core::{
     Core,
     accounts::{ActivationEvidence, OpeningPolicy, OpeningRequest},
 };
-use bank_data::{Data, alerts::Alerts};
+use bank_data::{Data, alerts::Alerts, quality::QualitySources};
 use bank_platform::{
     database::Module,
     domain::{
@@ -38,6 +38,7 @@ struct O {
     accounts: Vec<AccountId>,
     parties: Vec<PartyId>,
     clearing: AccountId,
+    q: QualitySources,
 }
 fn actor(subject: &str, trust: TrustContext) -> ActorContext {
     ActorContext {
@@ -177,6 +178,23 @@ impl O {
         sqlx::query("UPDATE data.quality_thresholds SET seconds=0")
             .execute(&db.migrator)
             .await?;
+        // The owners' facts in process, each with its own role (P5 step 5E).
+        let mut watched = Vec::new();
+        for module in [
+            Module::Platform,
+            Module::Identity,
+            Module::Core,
+            Module::Controls,
+            Module::Journeys,
+            Module::Payments,
+            Module::Finance,
+            Module::Documents,
+            Module::Data,
+            Module::Simulator,
+        ] {
+            watched.push((module, db.module(module).await?));
+        }
+        let q = QualitySources::local(core.clone(), db.module(Module::Payments).await?, watched);
         Ok(Self {
             db,
             core,
@@ -193,6 +211,7 @@ impl O {
             accounts,
             parties,
             clearing,
+            q,
         })
     }
     async fn fund(&self, n: usize, minor: i64) -> Result<Uuid> {
@@ -386,10 +405,10 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     // Project everything except journal and account facts: journal batches are missing from the read model.
     o.project(&["journal.batch-posted", "account.changed"])
         .await?;
-    let scan = o.a.quality_scan().await?;
+    let scan = o.a.quality_scan(&o.q).await?;
     assert!(scan["opened"].as_i64().unwrap() >= 3);
     let view =
-        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
             .await?;
     // The SQL checks the grants controls reported for this statement (P5 step 5B): none, another person's, or
     // grants without an operations role are refused.
@@ -402,14 +421,19 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         Some(serde_json::json!({"personId": steward, "roles": []})),
     ] {
         let refused = sqlx::query_scalar::<_, Value>(
-            "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',coalesce($3,''),true)) SELECT data.quality_view($1,$2) FROM actor",
+            "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',coalesce($3,''),true)) SELECT data.quality_view($1,$2,'{\"ledger\":{\"batches\":[]}}'::jsonb) FROM actor",
         )
         .bind(serde_json::to_value(&o.steward)?)
         .bind(steward)
         .bind(grants.map(|g| g.to_string()))
         .fetch_one(&o.a.pool)
         .await;
-        assert!(refused.is_err());
+        let refused = refused.unwrap_err().to_string();
+        assert!(
+            refused.contains("Current canonical identity required")
+                || refused.contains("Current operations role required"),
+            "{refused}"
+        );
     }
     let open = |code: &str| {
         view["alerts"]
@@ -437,7 +461,7 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     // case events may legitimately open an UNDELIVERED_EVENTS alert for the controls outbox.)
     let defects = "SELECT count(*) FROM data.quality_alerts WHERE check_code<>'UNDELIVERED_EVENTS'";
     let before_rescan = o.count(defects).await?;
-    o.a.quality_scan().await?;
+    o.a.quality_scan(&o.q).await?;
     assert_eq!(o.count(defects).await?, before_rescan);
     assert_eq!(
         o.count("SELECT count(*) FROM controls.cases WHERE kind='DATA'")
@@ -451,16 +475,16 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .fetch_one(&o.db.migrator)
         .await?;
     assert!(
-        o.a.repair(&Authority::from(o.c.clone()), &o.reviewer, batch)
+        o.a.repair(&Authority::from(o.c.clone()), &o.reviewer, batch, &o.q)
             .await
             .is_err()
     );
     let repaired =
-        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch)
+        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch, &o.q)
             .await?;
     assert_eq!(repaired["rowsInserted"], 2);
     assert_eq!(
-        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch)
+        o.a.repair(&Authority::from(o.c.clone()), &o.steward, batch, &o.q)
             .await?["rowsInserted"],
         0
     );
@@ -485,9 +509,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .await?;
     assert_eq!(before, after);
     // The repaired transaction lacks its account view: a broken reference, cleared by replaying account facts.
-    o.a.quality_scan().await?;
+    o.a.quality_scan(&o.q).await?;
     let view =
-        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
             .await?;
     assert!(
         view["alerts"]
@@ -511,9 +535,9 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     )
     .execute(&o.db.migrator)
     .await?;
-    o.a.quality_scan().await?;
+    o.a.quality_scan(&o.q).await?;
     let view =
-        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
             .await?;
     assert_eq!(view["freshness"]["status"], "CURRENT");
     assert!(
@@ -558,7 +582,7 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .unwrap();
     forged.data = json!({"batchId":forged.aggregate_id,"operationId":Uuid::new_v4()});
     assert!(!o.data.consume(&forged).await?);
-    assert_eq!(o.a.quality_scan().await?["opened"], 1);
+    assert_eq!(o.a.quality_scan(&o.q).await?["opened"], 1);
     // Fixed-snapshot operations report reconciles to the underlying counts.
     let snapshot =
         o.m.snapshot(&o.c, &o.reviewer, async || o.facts().await)
@@ -791,9 +815,9 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
     .fetch_one(&o.db.migrator)
     .await?;
     assert_eq!(failed, "FAILED");
-    o.a.quality_scan().await?;
+    o.a.quality_scan(&o.q).await?;
     let view =
-        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward)
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
             .await?;
     let alert = view["alerts"]
         .as_array()
@@ -833,7 +857,7 @@ async fn critical_alerts_page_the_primary_escalate_to_the_secondary_and_need_the
         .await?;
     // A projection gap (high severity) is a critical source.
     o.fund(0, 1000).await?;
-    o.a.quality_scan().await?;
+    o.a.quality_scan(&o.q).await?;
     let opened = o.page_tick().await?;
     assert!(opened["opened"].as_i64().unwrap() >= 1);
     assert_eq!(o.page_tick().await?["opened"], 0);

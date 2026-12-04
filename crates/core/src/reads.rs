@@ -36,6 +36,24 @@ impl Core {
             .fetch_one(&self.pool)
             .await?)
     }
+    /// Customer-account journal batches since `since` (oldest first, bounded) and which of `accounts` are
+    /// registered: what data's quality checks compare with its projections (P5 step 5E).
+    pub async fn quality_facts(&self, since: &str, accounts: &[Uuid]) -> Result<Value> {
+        Ok(
+            sqlx::query_scalar("SELECT core.quality_facts($1::timestamptz,$2)")
+                .bind(since)
+                .bind(accounts)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+    /// A posted batch's entries and its durable event, from which data repairs its projection.
+    pub async fn journal_repair_source(&self, batch: Uuid) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.journal_repair_source($1)")
+            .bind(batch)
+            .fetch_one(&self.pool)
+            .await?)
+    }
     /// Who owns an account and when it opened.
     pub async fn account_registration(&self, account: Uuid) -> Result<Value> {
         Ok(sqlx::query_scalar("SELECT core.account_registration($1)")
@@ -109,6 +127,36 @@ impl LedgerReads {
             Self::Remote(_) => {
                 self.get(format!(
                     "/internal/v1/ledger/accounts/{account}/registration"
+                ))
+                .await
+            }
+        }
+    }
+
+    pub async fn quality_facts(&self, since: &str, accounts: &[Uuid]) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.quality_facts(since, accounts).await,
+            Self::Remote(client) => {
+                let list = accounts
+                    .iter()
+                    .map(Uuid::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                // An RFC 3339 instant: only '+' needs escaping in a query.
+                let since = since.replace('+', "%2B");
+                let path =
+                    format!("/internal/v1/ledger/quality-facts?since={since}&accounts={list}");
+                client.get(Service::Ledger, &path, None).await
+            }
+        }
+    }
+
+    pub async fn journal_repair_source(&self, batch: Uuid) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.journal_repair_source(batch).await,
+            Self::Remote(_) => {
+                self.get(format!(
+                    "/internal/v1/ledger/journal-batches/{batch}/repair-source"
                 ))
                 .await
             }

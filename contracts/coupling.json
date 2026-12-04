@@ -45,28 +45,11 @@
         "controls.case_changed",
         "controls.cases"
       ],
-      "data.quality_findings": [
-        "core.account_registry",
-        "core.journal_batches",
-        "core.journal_entries",
-        "core.outbox",
-        "payments.intents",
-        "payments.rail_submissions",
-        "payments.reconciliation_breaks"
-      ],
       "data.quality_scan": [
         "controls.open_case"
       ],
       "data.quality_view": [
-        "controls.cases",
-        "core.account_registry",
-        "core.journal_batches",
-        "core.journal_entries"
-      ],
-      "data.repair_projection": [
-        "core.journal_batches",
-        "core.journal_entries",
-        "core.outbox"
+        "controls.cases"
       ]
     },
     "documents": {

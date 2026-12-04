@@ -4,6 +4,7 @@ pub mod analytics;
 pub mod audience;
 pub mod insights;
 pub mod outcomes;
+pub mod quality;
 use anyhow::{Result, ensure};
 use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
 use bank_core::inquiry::Records;

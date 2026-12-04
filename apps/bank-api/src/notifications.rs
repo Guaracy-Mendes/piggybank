@@ -14,8 +14,18 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Alerts, Authority)>;
-pub fn router(identity: IdentityService, alerts: Alerts, controls: Authority) -> Router {
+type App = Arc<(
+    IdentityService,
+    Alerts,
+    Authority,
+    bank_data::quality::QualitySources,
+)>;
+pub fn router(
+    identity: IdentityService,
+    alerts: Alerts,
+    controls: Authority,
+    sources: bank_data::quality::QualitySources,
+) -> Router {
     Router::new()
         .route("/api/v1/staff/data-quality", get(quality))
         .route("/api/v1/staff/data-quality/repairs", post(repair))
@@ -27,7 +37,7 @@ pub fn router(identity: IdentityService, alerts: Alerts, controls: Authority) ->
         .route("/api/v1/staff/notifications/channels", post(channel))
         .route("/api/v1/notifications", get(messages))
         .route("/api/v1/notifications/preferences", post(preference))
-        .with_state(Arc::new((identity, alerts, controls)))
+        .with_state(Arc::new((identity, alerts, controls, sources)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
     // An owner's refusal through its internal API keeps its status (P5).
@@ -85,7 +95,7 @@ struct Preference {
 
 async fn quality(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, StatusCode> {
     let actor = staff(&a, &h, false).await?;
-    json(a.1.quality_view(&a.2, &actor).await)
+    json(a.1.quality_view(&a.2, &actor, &a.3).await)
 }
 
 async fn repair(
@@ -94,7 +104,7 @@ async fn repair(
     Json(r): Json<Repair>,
 ) -> Result<Json<Value>, StatusCode> {
     let actor = staff(&a, &h, true).await?;
-    json(a.1.repair(&a.2, &actor, r.batch_id).await)
+    json(a.1.repair(&a.2, &actor, r.batch_id, &a.3).await)
 }
 
 async fn acknowledge(

@@ -224,8 +224,14 @@ impl Alerts {
         Ok(sqlx::query_scalar(sql).fetch_one(&self.pool).await?)
     }
     /// Worker: open owned alerts/cases for current findings and clear resolved ones.
-    pub async fn quality_scan(&self) -> Result<Value> {
-        self.scalar("SELECT data.quality_scan()").await
+    /// Opens and clears alerts by comparing the owners' facts with data's projections (P5 step 5E).
+    pub async fn quality_scan(&self, sources: &crate::quality::QualitySources) -> Result<Value> {
+        let candidates = self.scalar("SELECT data.quality_candidates()").await?;
+        let facts = sources.facts(&candidates).await?;
+        Ok(sqlx::query_scalar("SELECT data.quality_scan($1)")
+            .bind(facts)
+            .fetch_one(&self.pool)
+            .await?)
     }
     /// Worker: queue deduplicated notifications from durable sources. Returns the number queued.
     pub async fn derive(&self, limit: i32) -> Result<i32> {
@@ -241,35 +247,46 @@ impl Alerts {
             .fetch_one(&self.pool)
             .await?)
     }
-    pub async fn quality_view(&self, controls: &Authority, actor: &ActorContext) -> Result<Value> {
+    /// The quality view: freshness from the ledger's facts, alerts and repairs from data's tables.
+    pub async fn quality_view(
+        &self,
+        controls: &Authority,
+        actor: &ActorContext,
+        sources: &crate::quality::QualitySources,
+    ) -> Result<Value> {
         let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
+        let candidates = self.scalar("SELECT data.quality_candidates()").await?;
+        let facts = serde_json::json!({"ledger": sources.ledger(&candidates).await?});
         Ok(sqlx::query_scalar(
-                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$3,true)) SELECT data.quality_view($1,$2) FROM actor",
-            )
-            .bind(a)
-            .bind(p)
-            .bind(&g)
-                .fetch_one(&self.pool)
-            .await?)
+            "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT data.quality_view($1,$2,$3) FROM actor",
+        )
+        .bind(a)
+        .bind(p)
+        .bind(facts)
+        .bind(&g)
+        .fetch_one(&self.pool)
+        .await?)
     }
+    /// Rebuilds a batch's projected rows from the ledger's repair source; never writes balances.
     pub async fn repair(
         &self,
         controls: &Authority,
         actor: &ActorContext,
         batch: Uuid,
+        sources: &crate::quality::QualitySources,
     ) -> Result<Value> {
         let (a, p, g) = actor_person(controls, actor, TrustContext::Workforce).await?;
-        Ok(
-            sqlx::query_scalar(
-                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$4,true)) SELECT data.repair_projection($1,$2,$3) FROM actor",
-            )
-                .bind(a)
-                .bind(p)
-                .bind(batch)
-                .bind(&g)
-                .fetch_one(&self.pool)
-                .await?,
+        let source = sources.repair_source(batch).await?;
+        Ok(sqlx::query_scalar(
+            "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$5,true)) SELECT data.repair_projection($1,$2,$3,$4) FROM actor",
         )
+        .bind(a)
+        .bind(p)
+        .bind(batch)
+        .bind(source)
+        .bind(&g)
+        .fetch_one(&self.pool)
+        .await?)
     }
     pub async fn acknowledge(
         &self,

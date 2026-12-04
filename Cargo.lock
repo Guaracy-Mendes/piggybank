@@ -475,6 +475,7 @@ dependencies = [
  "bank-adapters",
  "bank-controls",
  "bank-core",
+ "bank-identity",
  "bank-platform",
  "chrono",
  "futures-util",

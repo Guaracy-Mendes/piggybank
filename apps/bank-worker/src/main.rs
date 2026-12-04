@@ -837,6 +837,7 @@ async fn monitoring_work(
 async fn operations_work(
     alerts: bank_data::alerts::Alerts,
     warehouse: bank_data::analytics::Warehouse,
+    sources: bank_data::quality::QualitySources,
     mut stop: watch::Receiver<bool>,
 ) {
     let mut pass: u64 = 0;
@@ -850,7 +851,7 @@ async fn operations_work(
                 "notification work awaits recovery"
             );
         }
-        if pass.is_multiple_of(6) && alerts.quality_scan().await.is_err() {
+        if pass.is_multiple_of(6) && alerts.quality_scan(&sources).await.is_err() {
             tracing::warn!(
                 code = "DATA_QUALITY_PENDING",
                 "data-quality scan awaits recovery"
@@ -1058,6 +1059,7 @@ async fn main() -> anyhow::Result<()> {
         tasks.spawn(operations_work(
             bank_data::alerts::Alerts::new(pool.clone()),
             bank_data::analytics::Warehouse::new(pool.clone()),
+            bank_data::quality::QualitySources::new(service).await?,
             receiver.clone(),
         ));
         let (alerts, security_broker, security_stop) = (

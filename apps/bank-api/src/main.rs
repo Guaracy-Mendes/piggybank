@@ -66,7 +66,7 @@ async fn main() -> anyhow::Result<()> {
     };
     let core = async || anyhow::Ok(bank_core::Core::new(Module::Core.connect().await?));
     let mut app = health::router(config, service.deployable()).merge(metrics::router(service));
-    // Every service but controls serves its operations facts and trace parts; controls composes them.
+    // Every service serves its operations facts and trace parts: controls composes the report and traces, data checks outboxes.
     for owner in Service::DOMAIN {
         if service.runs(owner) {
             app = app
@@ -190,6 +190,7 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_data::alerts::Alerts::new(Module::Data.connect().await?),
                 controls.clone(),
+                bank_data::quality::QualitySources::new(service).await?,
             ))
             .merge(internal::data(
                 identity.clone(),
