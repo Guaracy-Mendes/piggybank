@@ -42,7 +42,7 @@ async fn preview_review_native_renderer_matches_original_daily_and_exact_monthly
     let terms = reviews(&f).await?;
     let disclosure = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, policy)
+        .periodic_disclosure(&f.authority, &actor, account, policy)
         .await?;
     let before:Value=sqlx::query_scalar("SELECT jsonb_build_object('journals',(SELECT count(*) FROM core.journal_batches),'positions',(SELECT jsonb_agg(jsonb_build_array(id,booked,held,version) ORDER BY id) FROM core.ledger_accounts))").fetch_one(&f.db.migrator).await?;
     let first = terms
@@ -90,7 +90,7 @@ async fn preview_review_native_renderer_matches_original_daily_and_exact_monthly
         .await?;
     let rendered = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, monthly.id)
+        .periodic_disclosure(&f.authority, &actor, account, monthly.id)
         .await?;
     let mut tx = f.core.pool.begin().await?;
     sqlx::query("SET LOCAL DateStyle='German, DMY'")
@@ -143,7 +143,7 @@ async fn preview_review_concurrent_keys_and_canonical_aliases_recover_one_origin
     let terms = reviews(&f).await?;
     let input = review_input(
         &f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .digest,
     );
@@ -245,7 +245,7 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
     let terms = reviews(&f).await?;
     let input = review_input(
         &f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .digest,
     );
@@ -344,7 +344,7 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
     let terms = reviews(&f).await?;
     let disclosure = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, policy)
+        .periodic_disclosure(&f.authority, &actor, account, policy)
         .await?;
     let input = review_input(&disclosure.digest);
     let key = Uuid::new_v4();
@@ -366,7 +366,7 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
         .await?;
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await
             .is_err()
     );
@@ -426,7 +426,7 @@ async fn preview_review_rechecks_owner_after_a_real_native_request_lock_wait() -
     let terms = reviews(&f).await?;
     let input = review_input(
         &f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .digest,
     );
@@ -468,7 +468,7 @@ async fn preview_review_archive_and_private_attribution_are_immutable_and_indepe
     let terms = reviews(&f).await?;
     let input = review_input(
         &f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .digest,
     );
@@ -526,17 +526,17 @@ async fn customer_reads_exact_approved_material_and_private_approval_people_neve
     let before:Value=sqlx::query_scalar("SELECT jsonb_build_object('journals',(SELECT count(*) FROM core.journal_batches),'positions',(SELECT jsonb_agg(jsonb_build_array(id,booked,held,version) ORDER BY id) FROM core.ledger_accounts))").fetch_one(&f.core.pool).await?;
     let list = f
         .core
-        .periodic_disclosures(&f.controls, &actor, account)
+        .periodic_disclosures(&f.authority, &actor, account)
         .await?;
     assert_eq!(list.items.len(), 1);
     assert_eq!(list.items[0].material.policy.id, policy);
     let first = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, policy)
+        .periodic_disclosure(&f.authority, &actor, account, policy)
         .await?;
     let second = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, policy)
+        .periodic_disclosure(&f.authority, &actor, account, policy)
         .await?;
     assert_eq!(first.digest, second.digest);
     assert_eq!(first.digest, list.items[0].digest);
@@ -566,7 +566,7 @@ async fn foreign_staff_service_unknown_and_revoked_ownership_cannot_read_custome
     for who in [&foreign, &f.maker, &f.checker] {
         assert!(
             f.core
-                .periodic_disclosure(&f.controls, who, account, policy)
+                .periodic_disclosure(&f.authority, who, account, policy)
                 .await
                 .is_err()
         );
@@ -575,19 +575,19 @@ async fn foreign_staff_service_unknown_and_revoked_ownership_cannot_read_custome
     service.trust = TrustContext::Service;
     assert!(
         f.core
-            .periodic_disclosures(&f.controls, &service, account)
+            .periodic_disclosures(&f.authority, &service, account)
             .await
             .is_err()
     );
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, Uuid::new_v4())
+            .periodic_disclosure(&f.authority, &actor, account, Uuid::new_v4())
             .await
             .is_err()
     );
     assert!(
         f.core
-            .periodic_disclosures(&f.controls, &actor, AccountId::new())
+            .periodic_disclosures(&f.authority, &actor, AccountId::new())
             .await
             .is_err()
     );
@@ -604,7 +604,7 @@ async fn foreign_staff_service_unknown_and_revoked_ownership_cannot_read_custome
     sqlx::query("UPDATE core.account_relationships SET revoked_at=clock_timestamp() WHERE account_id=$1 AND kind='OWNER'").bind(account.0).execute(&f.db.migrator).await?;
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await
             .is_err()
     );
@@ -634,7 +634,7 @@ async fn mismatched_product_and_unpublished_material_are_hidden_and_tampered_nat
         .await?;
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, draft.id)
+            .periodic_disclosure(&f.authority, &actor, account, draft.id)
             .await
             .is_err()
     );
@@ -653,7 +653,7 @@ async fn mismatched_product_and_unpublished_material_are_hidden_and_tampered_nat
         .await?;
     f.controls.approve_change(&f.checker, proposal).await?;
     f.core
-        .publish_product(&f.controls, &f.maker, proposal, &other_product)
+        .publish_product(&f.authority, &f.maker, proposal, &other_product)
         .await?;
     let mut other_policy = original_policy;
     other_policy.id = Uuid::new_v4();
@@ -672,7 +672,7 @@ async fn mismatched_product_and_unpublished_material_are_hidden_and_tampered_nat
         .await?;
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, other_policy.id)
+            .periodic_disclosure(&f.authority, &actor, account, other_policy.id)
             .await
             .is_err()
     );
@@ -685,7 +685,7 @@ async fn mismatched_product_and_unpublished_material_are_hidden_and_tampered_nat
         .await?;
     assert!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await
             .is_err()
     );
@@ -708,7 +708,7 @@ async fn one_hundred_current_or_upcoming_rules_are_complete_and_one_hundred_one_
         if n == 100 {
             assert_eq!(
                 f.core
-                    .periodic_disclosures(&f.controls, &actor, account)
+                    .periodic_disclosures(&f.authority, &actor, account)
                     .await?
                     .items
                     .len(),
@@ -733,14 +733,14 @@ async fn one_hundred_current_or_upcoming_rules_are_complete_and_one_hundred_one_
     }
     let e = f
         .core
-        .periodic_disclosures(&f.controls, &actor, account)
+        .periodic_disclosures(&f.authority, &actor, account)
         .await
         .err()
         .unwrap();
     assert!(e.downcast_ref::<DisclosureLimit>().is_some());
     assert_eq!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .material
             .policy
@@ -757,7 +757,7 @@ async fn upcoming_version_and_ended_rule_do_not_rewrite_a_saved_disclosure() -> 
     let actor = customer(&f, account).await?;
     let old = f
         .core
-        .periodic_disclosure(&f.controls, &actor, account, policy)
+        .periodic_disclosure(&f.authority, &actor, account, policy)
         .await?;
     let mut next = old.material.policy.clone();
     next.id = Uuid::new_v4();
@@ -790,7 +790,7 @@ async fn upcoming_version_and_ended_rule_do_not_rewrite_a_saved_disclosure() -> 
     }
     let page = f
         .core
-        .periodic_disclosures(&f.controls, &actor, account)
+        .periodic_disclosures(&f.authority, &actor, account)
         .await?;
     assert_eq!(page.items.len(), 2);
     assert!(
@@ -801,7 +801,7 @@ async fn upcoming_version_and_ended_rule_do_not_rewrite_a_saved_disclosure() -> 
     assert!(!page.items.iter().any(|d| d.material.policy.id == ended.id));
     assert_eq!(
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, ended.id)
+            .periodic_disclosure(&f.authority, &actor, account, ended.id)
             .await?
             .availability,
         "ENDED_PREVIEW"
@@ -809,7 +809,7 @@ async fn upcoming_version_and_ended_rule_do_not_rewrite_a_saved_disclosure() -> 
     assert_eq!(
         old.digest,
         f.core
-            .periodic_disclosure(&f.controls, &actor, account, policy)
+            .periodic_disclosure(&f.authority, &actor, account, policy)
             .await?
             .digest
     );

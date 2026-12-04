@@ -4,9 +4,10 @@
 //! internal API (`/internal/v1/controls/...`). Controls applies the same checks either way.
 use crate::{
     cases::{CaseKind, Cases, NewCase},
+    checks::{Checks, GateSummary, Purpose},
     entitlements::{Action, Entitlements, ResourceAuthority},
     governance::{ApprovedChange, ChangeKind, ChangeRecord},
-    port::{Authorization, AuthorizationRequest},
+    port::{Authorization, AuthorizationRequest, CaseRef, GateRequest, SupportCase},
 };
 use anyhow::{Result, ensure};
 use bank_identity::internal::ServiceClient;
@@ -135,6 +136,59 @@ impl Authority {
                     )
                     .await?;
                 Ok(answer.allowed)
+            }
+        }
+    }
+
+    /// The combined gate of `purpose`'s required checks for this input (P5 step 9E).
+    pub async fn gate(
+        &self,
+        resource: Uuid,
+        purpose: Purpose,
+        input_digest: &str,
+    ) -> Result<GateSummary> {
+        match self {
+            Authority::Local(controls) => {
+                Checks::new(controls.pool.clone())?
+                    .evaluate(resource, purpose, input_digest)
+                    .await
+            }
+            Authority::Remote(client) => {
+                let body = GateRequest {
+                    resource_id: resource,
+                    purpose,
+                    input_digest: input_digest.into(),
+                };
+                client
+                    .post(
+                        Service::Controls,
+                        "/internal/v1/controls/gates",
+                        None,
+                        &body,
+                    )
+                    .await
+            }
+        }
+    }
+
+    /// The support case for a customer's request on `case.resource_id` (created once per origin), as `actor`.
+    pub async fn support_case(&self, actor: &ActorContext, case: SupportCase) -> Result<Uuid> {
+        match self {
+            Authority::Local(controls) => {
+                Cases::new(controls.pool.clone())
+                    .ensure(actor, case.new_case())
+                    .await
+            }
+            Authority::Remote(client) => {
+                let made: CaseRef = client
+                    .post(
+                        Service::Controls,
+                        "/internal/v1/controls/support-cases",
+                        Some(actor),
+                        &case,
+                    )
+                    .await?;
+                Ok(made.case_id)
             }
         }
     }

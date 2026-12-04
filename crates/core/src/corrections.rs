@@ -4,7 +4,7 @@ use crate::{
     finance::{FinanceRecords, FinancialBatch},
 };
 use anyhow::{Result, ensure};
-use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
+use bank_controls::governance::ChangeKind;
 use bank_platform::domain::{ActorContext, Currency, fingerprint};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -263,7 +263,7 @@ impl CorrectionCommands {
     }
     pub async fn execute(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         proposal: Uuid,
         details: &CorrectionDetails,
@@ -273,7 +273,9 @@ impl CorrectionCommands {
             "Synthetic financial corrections are local only"
         );
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance maker authority required"
         );
         let maker = controls.person(actor).await?.0;
@@ -303,7 +305,7 @@ impl CorrectionCommands {
         ensure!(maker == approved_maker, CorrectionConflict);
         let mut tx = self.pool.begin().await?;
         // P5 step 9B: controls' approval record and both people's standing, for this transaction.
-        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let authority = controls.clone();
         let change = Some((proposal, ChangeKind::FinanceCorrection));
         crate::approval_facts::report(&mut tx, &authority, change, &[maker, checker]).await?;
         let row = sqlx::query("SELECT * FROM core.execute_finance_correction($1,$2,$3,$4,$5)")

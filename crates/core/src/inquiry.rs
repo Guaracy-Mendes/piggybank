@@ -1,6 +1,6 @@
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Entitlements};
+use bank_controls::entitlements::Action;
 use bank_platform::domain::{AccountId, ActorContext, Currency, Money, PartyId};
 use chrono::{DateTime, NaiveDate, Utc};
 use futures_util::future::BoxFuture;
@@ -165,7 +165,7 @@ impl Core {
     pub async fn history(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         account: AccountId,
         range: (NaiveDate, NaiveDate),
         limit: i64,

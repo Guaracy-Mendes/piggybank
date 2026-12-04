@@ -137,7 +137,7 @@ impl Fixture {
             core: Arc::new(core.clone()),
             ledger: bank_core::finance_port::FinanceLedger::Local {
                 core: core.clone(),
-                controls: controls.clone(),
+                controls: controls.clone().into(),
                 consents: bank_core::consent_facts::ConsentFacts::Local(
                     db.module(Module::Documents).await?,
                 ),

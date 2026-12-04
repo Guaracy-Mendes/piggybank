@@ -367,7 +367,7 @@ async fn lost_audit_ack_is_repaired_after_cursor_passes_fifty_damaged_artifacts(
         .core
         .periodic_bases()
         .capture(
-            &f.controls,
+            &f.authority,
             &f.maker,
             Uuid::new_v4(),
             &input(policy, account),
@@ -403,7 +403,16 @@ async fn capture_authority_expiring_during_key_lock_wait_cannot_save_an_observat
     let controls = f.controls.clone();
     let maker = f.maker.clone();
     let request = input(policy, account);
-    let task = tokio::spawn(async move { records.capture(&controls, &maker, key, &request).await });
+    let task = tokio::spawn(async move {
+        records
+            .capture(
+                &bank_controls::authority::Authority::Local(controls.clone()),
+                &maker,
+                key,
+                &request,
+            )
+            .await
+    });
     let core = f.db.module(Module::Core).await?;
     let mut waiting = false;
     for _ in 0..100 {

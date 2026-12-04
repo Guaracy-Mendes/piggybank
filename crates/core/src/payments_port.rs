@@ -21,7 +21,10 @@ use crate::{
     reconciliation::ExternalPosition,
 };
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Entitlements, ResourceAuthority};
+use bank_controls::{
+    authority::Authority,
+    entitlements::{Action, ResourceAuthority},
+};
 use bank_identity::internal::ServiceClient;
 use bank_platform::{
     authenticity::SignedDocument,
@@ -37,7 +40,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub enum PaymentLedger {
-    Local { core: Core, controls: Entitlements },
+    Local { core: Core, controls: Authority },
     Remote(ServiceClient),
 }
 
@@ -189,7 +192,7 @@ impl PaymentLedger {
         Ok(if service.may_use(Module::Core) {
             Self::Local {
                 core: Core::new(Module::Core.connect().await?),
-                controls: Entitlements::new(Module::Controls.connect().await?),
+                controls: Authority::new(service).await?,
             }
         } else {
             Self::Remote(ServiceClient::new()?)

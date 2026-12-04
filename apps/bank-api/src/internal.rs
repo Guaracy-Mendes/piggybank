@@ -93,20 +93,18 @@ fn done(result: anyhow::Result<()>) -> Response {
 
 // ===================== Ledger =====================
 
-type Ledger = Arc<(IdentityService, Core, Entitlements)>;
+type Ledger = Arc<(IdentityService, Core, Authority)>;
 
 pub fn ledger(
     identity: IdentityService,
     core: Core,
-    controls: Entitlements,
-    checks: Checks,
+    controls: Authority,
     consents: bank_core::consent_facts::ConsentFacts,
 ) -> Router {
     // What onboarding's journeys ask of the ledger (P5 step 6D): the ledger port, in process behind these endpoints.
     let port = LedgerPort::Local {
         core: core.clone(),
         controls: controls.clone(),
-        checks,
     };
     let journeys = Router::new()
         .route("/internal/v1/ledger/profile", get(ledger_profile))
@@ -212,7 +210,7 @@ type FinanceLedgerState = Arc<(IdentityService, FinanceLedger)>;
 fn finance_ledger(
     identity: IdentityService,
     core: Core,
-    controls: Entitlements,
+    controls: Authority,
     consents: bank_core::consent_facts::ConsentFacts,
 ) -> Router {
     Router::new()
@@ -633,7 +631,7 @@ async fn fl_liquidity_action(
 
 type PaymentLedgerState = Arc<(IdentityService, PaymentLedger)>;
 
-fn payment_ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+fn payment_ledger(identity: IdentityService, core: Core, controls: Authority) -> Router {
     Router::new()
         .route(
             "/internal/v1/ledger/payments/accounts/{id}/receiving-reference",

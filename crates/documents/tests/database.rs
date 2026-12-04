@@ -72,8 +72,13 @@ async fn exact_terms_and_acceptance_remain_bound_immutable_and_current() -> anyh
         )
         .await?;
     controls.approve_change(&checker, proposal).await?;
-    core.publish_product(&controls, &maker, proposal, &product)
-        .await?;
+    core.publish_product(
+        &bank_controls::authority::Authority::Local(controls.clone()),
+        &maker,
+        proposal,
+        &product,
+    )
+    .await?;
     let draft=TermsDraft{id:Uuid::new_v4(),product_version_id:product.id,version:1,title:"Synthetic demonstration terms".into(),text:"Synthetic demonstration only. TST has no monetary value.\nExact UTF-8 version one: café.".into(),label:"SYNTHETIC".into(),effective_from:product.effective_from,effective_until:product.effective_until};
     let proposal = controls
         .propose_change(

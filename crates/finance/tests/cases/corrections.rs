@@ -90,7 +90,7 @@ async fn exact_independent_native_correction_recovers_registration_execution_ack
     let native = f
         .core
         .finance_corrections()
-        .execute(&f.controls, &f.maker, a.id, &a.details)
+        .execute(&f.authority, &f.maker, a.id, &a.details)
         .await?;
     let seen = f.f.correction_request(&f.maker, a.id).await?;
     assert_eq!(seen.state, "EXECUTED");
@@ -173,7 +173,7 @@ async fn scope_rejects_payments_reversals_changed_legs_and_wrong_approval_purpos
     assert!(
         f.core
             .finance_corrections()
-            .execute(&f.controls, &f.maker, wrong, &p.details)
+            .execute(&f.authority, &f.maker, wrong, &p.details)
             .await
             .is_err()
     );
@@ -477,7 +477,12 @@ async fn approval_expiring_during_original_source_lock_wait_cannot_book_a_correc
     let command = details.clone();
     let task = tokio::spawn(async move {
         commands
-            .execute(&controls, &maker, execution, &command)
+            .execute(
+                &bank_controls::authority::Authority::Local(controls.clone()),
+                &maker,
+                execution,
+                &command,
+            )
             .await
     });
     let core = f.db.module(Module::Core).await?;

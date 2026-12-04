@@ -1,7 +1,7 @@
 //! Core payment execution port: same-ledger posting, fee and daily budget are atomic.
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Entitlements};
+use bank_controls::entitlements::Action;
 use bank_platform::domain::{AccountId, ActorContext, PaymentDetails, TrustContext, fingerprint};
 use chrono::{DateTime, Utc};
 use futures_util::future::BoxFuture;
@@ -39,7 +39,7 @@ impl Core {
     pub async fn receiving_reference(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         account: AccountId,
     ) -> Result<String> {
         ensure!(

@@ -1,9 +1,6 @@
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::{
-    checks::{Checks, Outcome, Purpose},
-    entitlements::Entitlements,
-};
+use bank_controls::checks::{Outcome, Purpose};
 use bank_platform::{
     database::Module,
     domain::{ActorContext, EventEnvelope, EventId, PartyId, TrustContext, fingerprint},
@@ -45,7 +42,7 @@ impl Core {
     pub async fn profile(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
     ) -> Result<CustomerProfile> {
         ensure!(
             actor.trust == TrustContext::Customer,
@@ -64,8 +61,7 @@ impl Core {
     pub async fn apply_contact(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
-        checks: &Checks,
+        controls: &bank_controls::authority::Authority,
         id: Uuid,
         input: &ContactInput,
     ) -> Result<i64> {
@@ -74,8 +70,8 @@ impl Core {
             profile.party_id == input.party_id,
             "Contact owner scope mismatch"
         );
-        let gate = checks
-            .evaluate(id, Purpose::Onboarding, &input.digest()?)
+        let gate = controls
+            .gate(id, Purpose::Onboarding, &input.digest()?)
             .await?;
         ensure!(
             gate.outcome == Outcome::Allow,
@@ -93,7 +89,7 @@ impl Core {
     pub async fn contact_result(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         id: Uuid,
     ) -> Result<Option<i64>> {
         let profile = self.profile(actor, controls).await?;

@@ -155,6 +155,7 @@ async fn ledger_balances_holds_and_postings_remain_atomic() -> anyhow::Result<()
     use bank_platform::domain::{ActorContext, TrustContext};
     let controls_pool = db.module(Module::Controls).await?;
     let controls = Entitlements::new(controls_pool.clone());
+    let authority = bank_controls::authority::Authority::Local(controls.clone());
     let actor = |subject: &str| ActorContext {
         issuer: "urn:core-fixture".into(),
         subject: subject.into(),
@@ -198,7 +199,7 @@ async fn ledger_balances_holds_and_postings_remain_atomic() -> anyhow::Result<()
         .approved_change(&maker, proposal, ChangeKind::Correction, batch, &details)
         .await?;
     assert!(
-        core.reverse(Uuid::new_v4(), funded, &controls, &maker, proposal)
+        core.reverse(Uuid::new_v4(), funded, &authority, &maker, proposal)
             .await
             .is_err()
     );
@@ -209,15 +210,15 @@ async fn ledger_balances_holds_and_postings_remain_atomic() -> anyhow::Result<()
         .await?;
     let correction = Uuid::new_v4();
     let reversed = core
-        .reverse(correction, batch, &controls, &maker, proposal)
+        .reverse(correction, batch, &authority, &maker, proposal)
         .await?;
     assert_eq!(
         reversed,
-        core.reverse(correction, batch, &controls, &maker, proposal)
+        core.reverse(correction, batch, &authority, &maker, proposal)
             .await?
     );
     assert!(
-        core.reverse(Uuid::new_v4(), batch, &controls, &maker, proposal)
+        core.reverse(Uuid::new_v4(), batch, &authority, &maker, proposal)
             .await
             .is_err()
     );
@@ -242,7 +243,7 @@ async fn ledger_balances_holds_and_postings_remain_atomic() -> anyhow::Result<()
             .is_err()
     );
     assert!(
-        core.reverse(correction, batch, &controls, &maker, proposal)
+        core.reverse(correction, batch, &authority, &maker, proposal)
             .await
             .is_err()
     );
@@ -263,6 +264,7 @@ async fn published_product_pricing_is_versioned_and_independently_approved() -> 
     let controls_pool = db.module(Module::Controls).await?;
     let core = Core::new(pool.clone());
     let controls = Entitlements::new(controls_pool.clone());
+    let authority = bank_controls::authority::Authority::Local(controls.clone());
     let actor = |subject: &str| ActorContext {
         issuer: "urn:product-fixture".into(),
         subject: subject.into(),
@@ -327,15 +329,15 @@ async fn published_product_pricing_is_versioned_and_independently_approved() -> 
         )
         .await?;
     assert!(
-        core.publish_product(&controls, &maker, id, &product)
+        core.publish_product(&authority, &maker, id, &product)
             .await
             .is_err()
     );
     assert!(controls.approve_change(&alias, id).await.is_err());
     controls.approve_change(&checker, id).await?;
-    core.publish_product(&controls, &maker, id, &product)
+    core.publish_product(&authority, &maker, id, &product)
         .await?;
-    core.publish_product(&controls, &maker, id, &product)
+    core.publish_product(&authority, &maker, id, &product)
         .await?;
     assert_eq!(core.products(date(2026)).await?.len(), 1);
     assert!(core.products(date(2027)).await?.is_empty());
@@ -355,7 +357,7 @@ async fn published_product_pricing_is_versioned_and_independently_approved() -> 
         )
         .await?;
     controls.approve_change(&checker, proposal).await?;
-    core.publish_product(&controls, &maker, proposal, &next)
+    core.publish_product(&authority, &maker, proposal, &next)
         .await?;
     assert_eq!(
         core.product(product.id).await?.fee(money(5))?.minor_units(),
@@ -381,14 +383,14 @@ async fn published_product_pricing_is_versioned_and_independently_approved() -> 
         .await?;
     controls.approve_change(&checker, proposal).await?;
     assert!(
-        core.publish_product(&controls, &maker, proposal, &overlap)
+        core.publish_product(&authority, &maker, proposal, &overlap)
             .await
             .is_err()
     );
     let mut changed = product.clone();
     changed.flat_fee = money(100);
     assert!(
-        core.publish_product(&controls, &maker, id, &changed)
+        core.publish_product(&authority, &maker, id, &changed)
             .await
             .is_err()
     );
@@ -446,6 +448,7 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
     let core = Core::new(pool.clone());
     let cp = db.module(Module::Controls).await?;
     let controls = Entitlements::new(cp.clone());
+    let ctl = bank_controls::authority::Authority::Local(controls.clone());
     let actor = |subject: &str| ActorContext {
         issuer: "urn:account-fixture".into(),
         subject: subject.into(),
@@ -560,11 +563,7 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
     let obligation = Uuid::new_v4();
     core.obligation(obligation, account, "UNSETTLED_PAYMENT", false)
         .await?;
-    assert!(
-        core.close_account(&alice, &controls, account)
-            .await
-            .is_err()
-    );
+    assert!(core.close_account(&alice, &ctl, account).await.is_err());
     core.obligation(obligation, account, "UNSETTLED_PAYMENT", true)
         .await?;
     let clearing = AccountId::new();
@@ -572,11 +571,7 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
     let funded = core
         .fund_synthetic(Uuid::new_v4(), account, clearing, money(100))
         .await?;
-    assert!(
-        core.close_account(&alice, &controls, account)
-            .await
-            .is_err()
-    );
+    assert!(core.close_account(&alice, &ctl, account).await.is_err());
     // A selected snapshot retains its exact movement set across later commits.
     core.fund_synthetic(Uuid::new_v4(), account, clearing, money(1))
         .await?;
@@ -586,18 +581,16 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
         Utc::now().date_naive() - Duration::days(1),
         Utc::now().date_naive() + Duration::days(1),
     );
-    let first = core
-        .history(&alice, &controls, account, range, 1, None)
-        .await?;
+    let first = core.history(&alice, &ctl, account, range, 1, None).await?;
     assert_eq!(first.total, 3);
     let snapshot = first.next.unwrap();
     core.fund_synthetic(Uuid::new_v4(), account, clearing, money(3))
         .await?;
     let second = core
-        .history(&alice, &controls, account, range, 1, Some(snapshot))
+        .history(&alice, &ctl, account, range, 1, Some(snapshot))
         .await?;
     let third = core
-        .history(&alice, &controls, account, range, 1, second.next)
+        .history(&alice, &ctl, account, range, 1, second.next)
         .await?;
     assert!(third.next.is_none());
     let ids = std::collections::HashSet::from([
@@ -607,33 +600,28 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
     ]);
     assert_eq!(ids.len(), 3);
     assert_eq!(
-        core.history(&alice, &controls, account, range, 100, None)
+        core.history(&alice, &ctl, account, range, 100, None)
             .await?
             .total,
         4
     );
     assert!(
-        core.history(&bob, &controls, account, range, 1, Some(snapshot))
+        core.history(&bob, &ctl, account, range, 1, Some(snapshot))
             .await
             .is_err()
     );
     let hold = Uuid::new_v4();
     core.reserve(hold, account, money(10)).await?;
-    assert!(
-        core.close_account(&alice, &controls, account)
-            .await
-            .is_err()
-    );
+    assert!(core.close_account(&alice, &ctl, account).await.is_err());
     core.release(hold).await?;
-    core.restrict(&alice, &controls, account, true, false)
-        .await?;
+    core.restrict(&alice, &ctl, account, true, false).await?;
     assert!(
         core.reserve(Uuid::new_v4(), account, money(1))
             .await
             .is_err()
     );
     assert!(
-        core.restrict(&alice, &controls, account, false, false)
+        core.restrict(&alice, &ctl, account, false, false)
             .await
             .is_err()
     );
@@ -643,7 +631,7 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
         .execute(&db.migrator)
         .await?;
     assert!(
-        core.restrict(&alice, &controls, account, true, false)
+        core.restrict(&alice, &ctl, account, true, false)
             .await
             .is_err()
     );
@@ -656,9 +644,9 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
     .await?;
     let remaining = core.balance(account).await?.booked.minor_units();
     sqlx::query("SELECT * FROM core.post($1,'FIXTURE_RECONCILIATION',$2,NULL,$3)").bind(Uuid::new_v4()).bind(serde_json::json!([{"accountId":account,"delta":-remaining},{"accountId":clearing,"delta":remaining}])).bind(funded).execute(&db.migrator).await?;
-    assert!(core.close_account(&bob, &controls, account).await.is_err());
-    core.close_account(&alice, &controls, account).await?;
-    core.close_account(&alice, &controls, account).await?;
+    assert!(core.close_account(&bob, &ctl, account).await.is_err());
+    core.close_account(&alice, &ctl, account).await?;
+    core.close_account(&alice, &ctl, account).await?;
     assert_eq!(core.accounts_for(person).await?[0].state, "CLOSED");
     assert!(
         core.obligation(Uuid::new_v4(), account, "LATE_INBOUND", false)

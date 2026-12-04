@@ -358,7 +358,7 @@ async fn daily_accrual_closes_native_booked_prefix_prevents_backdating_and_has_l
         .core
         .periodic_commands()
         .post(
-            &f.controls,
+            &f.authority,
             &f.maker,
             id,
             start,
@@ -403,7 +403,7 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
         .core
         .periodic_commands()
         .post(
-            &f.controls,
+            &f.authority,
             &f.maker,
             id,
             start,
@@ -421,7 +421,12 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
     );
     f.core
         .periodic_commands()
-        .stop(&f.controls, &f.maker, id, "Stop future periodic processing")
+        .stop(
+            &f.authority,
+            &f.maker,
+            id,
+            "Stop future periodic processing",
+        )
         .await?;
     clock(&f, start + Duration::days(2)).await?;
     assert!(f.core.periodic_commands().next_due(id).await?.is_none());
@@ -429,7 +434,7 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
         f.core
             .periodic_commands()
             .post(
-                &f.controls,
+                &f.authority,
                 &f.maker,
                 id,
                 start + Duration::days(1),
@@ -448,7 +453,7 @@ async fn rehashed_finalization_amount_cannot_authorize_a_different_financial_eff
     let r = f
         .core
         .periodic_commands()
-        .finalize(&f.controls, &f.maker, id, start)
+        .finalize(&f.authority, &f.maker, id, start)
         .await?;
     let before = f.core.balance(account).await?;
     sqlx::query("ALTER TABLE core.periodic_finalizations DISABLE TRIGGER USER")
@@ -463,7 +468,7 @@ async fn rehashed_finalization_amount_cannot_authorize_a_different_financial_eff
         f.core
             .periodic_commands()
             .post(
-                &f.controls,
+                &f.authority,
                 &f.maker,
                 id,
                 start,

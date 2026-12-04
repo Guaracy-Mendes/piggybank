@@ -252,7 +252,7 @@ impl Core {
         &self,
         operation: Uuid,
         original: Uuid,
-        controls: &bank_controls::entitlements::Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &bank_platform::domain::ActorContext,
         proposal: Uuid,
     ) -> Result<Uuid> {
@@ -268,7 +268,7 @@ impl Core {
         let (maker, checker) = approval.people();
         let mut tx = self.pool.begin().await?;
         // P5 step 9B: controls' approval record and both people's standing, for this transaction.
-        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let authority = controls.clone();
         approval_facts::approval(
             &mut tx,
             &authority,

@@ -27,7 +27,7 @@ use crate::{
     payment_accounting::PaymentAccountingSnapshot,
 };
 use anyhow::Result;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_identity::internal::ServiceClient;
 use bank_platform::{
     database::Module,
@@ -45,7 +45,7 @@ use uuid::Uuid;
 pub enum FinanceLedger {
     Local {
         core: Core,
-        controls: Entitlements,
+        controls: Authority,
         /// Documents' consent facts for periodic activations (P5 step 9C).
         consents: ConsentFacts,
     },
@@ -191,7 +191,7 @@ impl FinanceLedger {
         Ok(if service.may_use(Module::Core) {
             Self::Local {
                 core: Core::new(Module::Core.connect().await?),
-                controls: Entitlements::new(Module::Controls.connect().await?),
+                controls: Authority::new(service).await?,
                 consents: ConsentFacts::new(service).await?,
             }
         } else {
@@ -543,14 +543,7 @@ impl FinanceLedger {
         match self {
             Self::Local { core, controls, .. } => {
                 core.finance_corrections()
-                    .execute_liquidity_action(
-                        &bank_controls::authority::Authority::Local(controls.clone()),
-                        details,
-                        digest,
-                        maker,
-                        checker,
-                        approval,
-                    )
+                    .execute_liquidity_action(controls, details, digest, maker, checker, approval)
                     .await
             }
             Self::Remote(client) => {

@@ -2,7 +2,6 @@
 use super::{Calculation, PeriodicPolicy, PreviewInput};
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::Entitlements;
 use bank_platform::domain::{ActorContext, Currency, Money, PartyId, TrustContext, fingerprint};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -256,13 +255,15 @@ impl BasisSummary {
 impl BasisRecords {
     pub async fn capture(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         key: Uuid,
         input: &BasisInput,
     ) -> Result<BasisArchive> {
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance capture authority required"
         );
         ensure!(
@@ -284,7 +285,7 @@ impl BasisRecords {
             .bind(person)
             .execute(&mut *tx)
             .await?;
-        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let authority = controls.clone();
         crate::approval_facts::people(&mut tx, &authority, &[person]).await?;
         let id: Uuid =
             match sqlx::query_scalar("SELECT core.capture_periodic_basis($1,$2,$3,$4,$5,$6)")

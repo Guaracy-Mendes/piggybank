@@ -1,6 +1,6 @@
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Delegate, Entitlements, ResourceAuthority};
+use bank_controls::entitlements::{Action, Delegate, ResourceAuthority};
 use bank_platform::{
     database::Module,
     domain::{AccountId, ActorContext, EventEnvelope, EventId, PartyId, fingerprint},
@@ -285,7 +285,7 @@ impl Core {
     pub async fn restrict(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         account: AccountId,
         debit: bool,
         credit: bool,
@@ -312,7 +312,7 @@ impl Core {
     pub async fn close_account(
         &self,
         actor: &ActorContext,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         account: AccountId,
     ) -> Result<()> {
         let authority = self.authority(account, Action::ServiceAccount).await?;

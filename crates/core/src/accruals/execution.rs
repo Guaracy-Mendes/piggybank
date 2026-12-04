@@ -5,7 +5,6 @@
 //! transaction, and an activation re-checks controls' answers once it holds its locks.
 use crate::{Core, approval_facts, consent_facts::ConsentFacts};
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::Entitlements;
 use bank_controls::{authority::Authority, governance::ChangeKind};
 use bank_platform::domain::{ActorContext, Currency, Money, fingerprint};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -99,18 +98,20 @@ impl PeriodicCommands {
     /// Activates the approved enrollment. `charts` are finance's chart versions (finance presents them).
     pub async fn activate(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         consents: &ConsentFacts,
         actor: &ActorContext,
         d: &ActivationDetails,
         charts: &Value,
     ) -> Result<ActivationReceipt> {
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance maker required"
         );
         let person = controls.person(actor).await?.0;
-        let authority = Authority::Local(controls.clone());
+        let authority = controls.clone();
         let facts = consents.require(d.consent_id).await?;
         let existed: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM core.periodic_activations WHERE id=$1)",
@@ -159,25 +160,20 @@ impl PeriodicCommands {
     }
     pub async fn stop(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         id: Uuid,
         reason: &str,
     ) -> Result<ActivationReceipt> {
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance maker required"
         );
         let person = controls.person(actor).await?.0;
         let mut tx = self.pool.begin().await?;
-        Self::staff(
-            &mut tx,
-            &Authority::Local(controls.clone()),
-            actor,
-            person,
-            &[],
-        )
-        .await?;
+        Self::staff(&mut tx, controls, actor, person, &[]).await?;
         sqlx::query("SELECT core.stop_periodic_activation($1,$2,$3,$4)")
             .bind(id)
             .bind(serde_json::to_value(actor)?)
@@ -248,25 +244,20 @@ impl PeriodicCommands {
     }
     pub async fn finalize(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         id: Uuid,
         start: NaiveDate,
     ) -> Result<PeriodReceipt> {
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance maker required"
         );
         let person = controls.person(actor).await?.0;
         let mut tx = self.pool.begin().await?;
-        Self::staff(
-            &mut tx,
-            &Authority::Local(controls.clone()),
-            actor,
-            person,
-            &[],
-        )
-        .await?;
+        Self::staff(&mut tx, controls, actor, person, &[]).await?;
         sqlx::query("SELECT core.finalize_periodic_period($1,$2,$3,$4)")
             .bind(id)
             .bind(start)
@@ -282,7 +273,7 @@ impl PeriodicCommands {
     /// Finalizes and posts the period. `charts` are finance's chart versions (finance presents them).
     pub async fn post(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         id: Uuid,
         start: NaiveDate,
@@ -292,14 +283,7 @@ impl PeriodicCommands {
         let period_id: Uuid = serde_json::from_value(r.period["id"].clone())?;
         let person = controls.person(actor).await?.0;
         let mut tx = self.pool.begin().await?;
-        Self::staff(
-            &mut tx,
-            &Authority::Local(controls.clone()),
-            actor,
-            person,
-            &[],
-        )
-        .await?;
+        Self::staff(&mut tx, controls, actor, person, &[]).await?;
         approval_facts::set(&mut tx, "bank.finance_charts", charts).await?;
         sqlx::query("SELECT core.post_periodic_period($1,$2,$3)")
             .bind(period_id)

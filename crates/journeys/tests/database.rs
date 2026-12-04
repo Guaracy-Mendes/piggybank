@@ -37,8 +37,7 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         pool: pool.clone(),
         ledger: LedgerPort::Local {
             core: core.clone(),
-            controls: controls.clone(),
-            checks: checks.clone(),
+            controls: controls.clone().into(),
         },
         controls_port: ControlsPort::Local {
             entitlements: controls.clone(),
@@ -101,8 +100,13 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         )
         .await?;
     controls.approve_change(&checker, proposal).await?;
-    core.publish_product(&controls, &maker, proposal, &product)
-        .await?;
+    core.publish_product(
+        &bank_controls::authority::Authority::Local(controls.clone()),
+        &maker,
+        proposal,
+        &product,
+    )
+    .await?;
     let draft = TermsDraft {
         id: Uuid::new_v4(),
         product_version_id: product.id,
@@ -673,7 +677,12 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         1
     );
     // A contact change is a separate verified, versioned workflow; it cannot rewrite legal identity.
-    let before = core.profile(&customer, &controls).await?;
+    let before = core
+        .profile(
+            &customer,
+            &bank_controls::authority::Authority::Local(controls.clone()),
+        )
+        .await?;
     assert!(before.email.is_none());
     let change = journeys
         .propose_contact(
@@ -686,7 +695,15 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         journeys.process_contact(change.id).await?,
         Progress::Pending
     ));
-    assert!(core.profile(&customer, &controls).await?.email.is_none());
+    assert!(
+        core.profile(
+            &customer,
+            &bank_controls::authority::Authority::Local(controls.clone())
+        )
+        .await?
+        .email
+        .is_none()
+    );
     finish_checks(&checks, &cp, change.id, false).await?;
     assert!(
         matches!(journeys.process_contact(change.id).await?,Progress::Done{state,..} if state=="CONTACT_VERIFIED")
@@ -713,7 +730,12 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
             .is_err()
     );
     assert!(journeys.contact_status(&foreign, change.id).await.is_err());
-    let current = core.profile(&customer, &controls).await?;
+    let current = core
+        .profile(
+            &customer,
+            &bank_controls::authority::Authority::Local(controls.clone()),
+        )
+        .await?;
     assert_eq!(current.email.as_deref(), Some("verified@example.invalid"));
     assert_eq!(current.version, before.version + 1);
     let winner = journeys
@@ -734,7 +756,13 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         }
     ));
     assert_eq!(
-        core.profile(&customer, &controls).await?.email.as_deref(),
+        core.profile(
+            &customer,
+            &bank_controls::authority::Authority::Local(controls.clone())
+        )
+        .await?
+        .email
+        .as_deref(),
         Some("winner@example.invalid")
     );
     assert_eq!(

@@ -3,7 +3,7 @@
 use super::{Calculation, PeriodicInputError, PeriodicPolicy};
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Entitlements};
+use bank_controls::entitlements::Action;
 use bank_platform::domain::{AccountId, ActorContext, TrustContext, fingerprint};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -170,7 +170,7 @@ fn render(
 impl Core {
     pub async fn periodic_account_product(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         account: AccountId,
     ) -> Result<Uuid> {
@@ -191,7 +191,7 @@ impl Core {
     }
     pub async fn periodic_disclosures(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         account: AccountId,
     ) -> Result<DisclosurePage> {
@@ -220,7 +220,7 @@ impl Core {
     }
     pub async fn periodic_disclosure(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         account: AccountId,
         policy: Uuid,

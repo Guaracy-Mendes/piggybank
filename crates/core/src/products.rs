@@ -1,6 +1,6 @@
 use crate::Core;
 use anyhow::{Result, ensure};
-use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
+use bank_controls::governance::ChangeKind;
 use bank_platform::{
     database::Module,
     domain::{ActorContext, EventEnvelope, EventId, Money},
@@ -83,7 +83,7 @@ impl ProductVersion {
 impl Core {
     pub async fn publish_product(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         proposal: Uuid,
         product: &ProductVersion,

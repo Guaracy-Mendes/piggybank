@@ -7,7 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::{Action, Entitlements};
+use bank_controls::{authority::Authority, entitlements::Action};
 use bank_core::{
     Balance, Core,
     accounts::AccountSummary,
@@ -20,7 +20,7 @@ use chrono::NaiveDate;
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Core, Entitlements)>;
+type App = Arc<(IdentityService, Core, Authority)>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct HistoryQuery {
@@ -34,7 +34,7 @@ struct HistoryQuery {
 fn page_limit() -> i64 {
     50
 }
-pub fn router(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+pub fn router(identity: IdentityService, core: Core, controls: Authority) -> Router {
     Router::new()
         .route("/api/v1/products", get(products))
         .route("/api/v1/accounts", get(accounts))
@@ -258,18 +258,14 @@ async fn service_request(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| Uuid::parse_str(v).ok())
         .ok_or(StatusCode::BAD_REQUEST)?;
-    let source = bank_controls::cases::NewCase {
-        kind: bank_controls::cases::CaseKind::Support,
+    let case = bank_controls::port::SupportCase {
         origin_id: origin,
         resource_id: id,
-        evidence_refs: vec![],
-        customer: Some((
-            identity.actor.issuer.clone(),
-            identity.actor.subject.clone(),
-        )),
+        customer_issuer: identity.actor.issuer.clone(),
+        customer_subject: identity.actor.subject.clone(),
     };
-    bank_controls::cases::Cases::new(app.2.pool.clone())
-        .ensure(&identity.actor, source)
+    app.2
+        .support_case(&identity.actor, case)
         .await
         .map(|id| (StatusCode::CREATED, Json(serde_json::json!({"caseId":id}))))
         .map_err(error)

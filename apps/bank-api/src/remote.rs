@@ -5,7 +5,10 @@
 //! return the same values, so the routes do not know which one served them. The owner keeps every authorization and
 //! invariant: a facade only carries the request.
 use anyhow::Result;
-use bank_controls::entitlements::{Action, Entitlements, ResourceAuthority};
+use bank_controls::{
+    authority::Authority,
+    entitlements::{Action, ResourceAuthority},
+};
 use bank_core::{Core, accounts::AccountSummary, inquiry::HistoryCursor, products::ProductVersion};
 use bank_documents::{Terms, TermsDraft};
 use bank_identity::internal::ServiceClient;
@@ -22,17 +25,17 @@ use uuid::Uuid;
 /// The ledger (Core): accounts, authority, balances, history, restrictions and product versions.
 #[derive(Clone)]
 pub enum Ledger {
-    Local { core: Core, controls: Entitlements },
+    Local { core: Core, controls: Authority },
     Remote(ServiceClient),
 }
 
 impl Ledger {
-    /// In process only where this process may hold the ledger's role, and then (never decoupled) controls' too.
+    /// In process only where this process may hold the ledger's role; controls in process where it may hold controls'.
     pub async fn new(service: Service) -> Result<Self> {
         Ok(if service.may_use(Module::Core) {
             Ledger::Local {
                 core: Core::new(Module::Core.connect().await?),
-                controls: Entitlements::new(Module::Controls.connect().await?),
+                controls: Authority::new(service).await?,
             }
         } else {
             Ledger::Remote(ServiceClient::new()?)
@@ -310,7 +313,7 @@ pub enum TermsPublisher {
     Local {
         terms: Terms,
         core: Core,
-        controls: Entitlements,
+        controls: Authority,
     },
     Remote(ServiceClient),
 }
@@ -322,7 +325,7 @@ impl TermsPublisher {
                 TermsPublisher::Local {
                     terms: Terms::new(Module::Documents.connect().await?),
                     core: Core::new(Module::Core.connect().await?),
-                    controls: Entitlements::new(Module::Controls.connect().await?),
+                    controls: Authority::new(service).await?,
                 }
             } else {
                 TermsPublisher::Remote(ServiceClient::new()?)
@@ -345,7 +348,7 @@ impl TermsPublisher {
                 terms
                     .publish(
                         async |id| core.product(id).await,
-                        &controls.clone().into(),
+                        controls,
                         actor,
                         proposal,
                         draft,

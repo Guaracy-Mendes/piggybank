@@ -85,7 +85,7 @@ impl PaymentFixture {
             .await?;
         f.controls.approve_change(&f.checker, proposal).await?;
         f.core
-            .publish_product(&f.controls, &f.maker, proposal, &product)
+            .publish_product(&f.authority, &f.maker, proposal, &product)
             .await?;
         let mut accounts = vec![];
         for name in ["customer-a", "customer-b"] {

@@ -43,7 +43,7 @@ pub(super) async fn setup(f: &Fixture) -> Result<PolicyInput> {
         .await?;
     f.controls.approve_change(&f.checker, proposal).await?;
     f.core
-        .publish_product(&f.controls, &f.maker, proposal, &product)
+        .publish_product(&f.authority, &f.maker, proposal, &product)
         .await?;
     Ok(PolicyInput {
         policy: PeriodicPolicy {
@@ -145,7 +145,7 @@ async fn durable_registration_canonical_independence_and_core_receipt_replay() -
     let native = f
         .core
         .periodic_policies()
-        .publish(&f.controls, &f.maker, a.id, &input.policy)
+        .publish(&f.authority, &f.maker, a.id, &input.policy)
         .await?;
     let saved = f.f.periodic_policy_request(&f.maker, a.id).await?;
     assert_eq!(saved.state, "PUBLISHED");
@@ -291,7 +291,7 @@ async fn publication_rechecks_current_roles_queues_and_exact_proposal_kind() -> 
     assert!(
         f.core
             .periodic_policies()
-            .publish(&f.controls, &f.maker, wrong, &input.policy)
+            .publish(&f.authority, &f.maker, wrong, &input.policy)
             .await
             .is_err()
     );
@@ -300,7 +300,7 @@ async fn publication_rechecks_current_roles_queues_and_exact_proposal_kind() -> 
     assert!(
         f.core
             .periodic_policies()
-            .publish(&f.controls, &f.maker, p.id, &changed)
+            .publish(&f.authority, &f.maker, p.id, &changed)
             .await
             .is_err()
     );
@@ -478,7 +478,7 @@ async fn native_function_binds_exact_document_and_expired_authority_cannot_publi
     assert!(
         f.core
             .periodic_policies()
-            .publish(&f.controls, &f.maker, p.id, &input.policy)
+            .publish(&f.authority, &f.maker, p.id, &input.policy)
             .await
             .is_err()
     );
@@ -529,10 +529,16 @@ async fn publication_rechecks_expiry_after_waiting_for_the_native_rule_lock() ->
         let controls = f.controls.clone();
         let maker = f.maker.clone();
         let policy = input.policy.clone();
-        let task =
-            tokio::spawn(
-                async move { registry.publish(&controls, &maker, proposal, &policy).await },
-            );
+        let task = tokio::spawn(async move {
+            registry
+                .publish(
+                    &bank_controls::authority::Authority::Local(controls.clone()),
+                    &maker,
+                    proposal,
+                    &policy,
+                )
+                .await
+        });
         let mut waiting = false;
         for _ in 0..100 {
             waiting=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))").fetch_one(&f.db.migrator).await?;

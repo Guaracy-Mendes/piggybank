@@ -124,8 +124,13 @@ impl Fixture {
             )
             .await?;
         controls.approve_change(&checker, proposal).await?;
-        core.publish_product(&controls, &maker, proposal, &product)
-            .await?;
+        core.publish_product(
+            &bank_controls::authority::Authority::Local(controls.clone()),
+            &maker,
+            proposal,
+            &product,
+        )
+        .await?;
         let mut accounts = vec![];
         for who in [&alice, &bob] {
             let app = Uuid::new_v4();
@@ -164,7 +169,7 @@ impl Fixture {
             pool: db.module(Module::Payments).await?,
             ledger: bank_core::payments_port::PaymentLedger::Local {
                 core: core.clone(),
-                controls: controls.clone(),
+                controls: controls.clone().into(),
             },
             controls: bank_controls::payments_port::PaymentControls::Local {
                 entitlements: controls.clone(),
@@ -193,7 +198,11 @@ impl Fixture {
     async fn draft(&self, amount: i64) -> Result<PaymentStatus> {
         let reference = self
             .core
-            .receiving_reference(&self.bob, &self.controls, self.to)
+            .receiving_reference(
+                &self.bob,
+                &bank_controls::authority::Authority::Local(self.controls.clone()),
+                self.to,
+            )
             .await?;
         let b = self
             .p
@@ -264,11 +273,19 @@ async fn scoped_approval_controlled_posting_and_lost_ack_recover_one_economic_pa
     let f = Fixture::new().await?;
     let reference = f
         .core
-        .receiving_reference(&f.bob, &f.controls, f.to)
+        .receiving_reference(
+            &f.bob,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.to,
+        )
         .await?;
     assert!(
         f.core
-            .receiving_reference(&f.alice, &f.controls, f.to)
+            .receiving_reference(
+                &f.alice,
+                &bank_controls::authority::Authority::Local(f.controls.clone()),
+                f.to
+            )
             .await
             .is_err()
     );
@@ -971,7 +988,13 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
             .is_err()
     );
     f.core
-        .restrict(&f.alice, &f.controls, f.from, true, false)
+        .restrict(
+            &f.alice,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.from,
+            true,
+            false,
+        )
         .await?;
     f.p.pause_rail(&maker).await?;
     let response = reqwest::Client::new()
@@ -1123,7 +1146,11 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     let f = Fixture::new().await?;
     let reference = f
         .core
-        .receiving_reference(&f.bob, &f.controls, f.to)
+        .receiving_reference(
+            &f.bob,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.to,
+        )
         .await?;
     let inbound = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &inbound)?;
@@ -1347,7 +1374,11 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
     let f = Fixture::new().await?;
     let reference = f
         .core
-        .receiving_reference(&f.alice, &f.controls, f.from)
+        .receiving_reference(
+            &f.alice,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.from,
+        )
         .await?;
     let e = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &e)?;
@@ -1393,9 +1424,19 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
     assert_eq!(f.core.balance(f.from).await?.available, money(100500));
     let bob_reference = f
         .core
-        .receiving_reference(&f.bob, &f.controls, f.to)
+        .receiving_reference(
+            &f.bob,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.to,
+        )
         .await?;
-    f.core.close_account(&f.bob, &f.controls, f.to).await?;
+    f.core
+        .close_account(
+            &f.bob,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.to,
+        )
+        .await?;
     let closed = incoming(bob_reference, 200);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &closed)?;
     f.p.accept_rail_evidence(&packet).await?;
@@ -1994,7 +2035,11 @@ async fn payment_create_replay_repairs_committed_intent_before_challenge_ack_wit
     let f = Fixture::new().await?;
     let reference = f
         .core
-        .receiving_reference(&f.bob, &f.controls, f.to)
+        .receiving_reference(
+            &f.bob,
+            &bank_controls::authority::Authority::Local(f.controls.clone()),
+            f.to,
+        )
         .await?;
     let recipient =
         f.p.add_beneficiary(

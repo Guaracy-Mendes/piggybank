@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::authority::Authority;
 use bank_core::Core;
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::{ActorContext, PartyId};
@@ -18,11 +18,11 @@ use uuid::Uuid;
 struct AppState {
     identity: IdentityService,
     core: Core,
-    controls: Entitlements,
+    controls: Authority,
 }
 type App = Arc<AppState>;
 
-pub fn router(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+pub fn router(identity: IdentityService, core: Core, controls: Authority) -> Router {
     Router::new()
         .route(
             "/api/v1/delegations",

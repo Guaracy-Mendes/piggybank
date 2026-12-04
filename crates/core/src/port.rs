@@ -16,8 +16,8 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use bank_controls::{
-    checks::Checks,
-    entitlements::{Action, Entitlements, ResourceAuthority},
+    authority::Authority,
+    entitlements::{Action, ResourceAuthority},
 };
 use bank_identity::internal::ServiceClient;
 use bank_platform::{
@@ -31,11 +31,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub enum LedgerPort {
-    Local {
-        core: Core,
-        controls: Entitlements,
-        checks: Checks,
-    },
+    Local { core: Core, controls: Authority },
     Remote(ServiceClient),
 }
 
@@ -108,11 +104,9 @@ impl OpeningPolicy for PresentedEvidence {
 impl LedgerPort {
     pub async fn new(service: Service) -> Result<Self> {
         Ok(if service.may_use(Module::Core) {
-            let controls = Module::Controls.connect().await?;
             Self::Local {
                 core: Core::new(Module::Core.connect().await?),
-                controls: Entitlements::new(controls.clone()),
-                checks: Checks::new(controls)?,
+                controls: Authority::new(service).await?,
             }
         } else {
             Self::Remote(ServiceClient::new()?)
@@ -168,11 +162,7 @@ impl LedgerPort {
         input: &ContactInput,
     ) -> Result<i64> {
         match self {
-            Self::Local {
-                core,
-                controls,
-                checks,
-            } => core.apply_contact(actor, controls, checks, id, input).await,
+            Self::Local { core, controls } => core.apply_contact(actor, controls, id, input).await,
             Self::Remote(client) => {
                 let path = format!("/internal/v1/ledger/contact-changes/{id}");
                 let result: ContactResult = client

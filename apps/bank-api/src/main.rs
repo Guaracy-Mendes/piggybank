@@ -44,8 +44,9 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(address = %config.bind, service = service.deployable(), "starting synthetic local runtime");
     let identity = bank_identity::IdentityService::new().await?;
-    // Services not yet decoupled read the controls catalogue in process; decoupled ones ask controls' internal API
-    // (`bank_controls::authority::Authority`). Pools are shared per role, so this connects at most once.
+    // Controls reads its own catalogue in process; every other service asks controls' internal API
+    // (`bank_controls::authority::Authority`, in process only in the co-located deployment). Pools are shared per
+    // role, so this connects at most once.
     let controls = async || anyhow::Ok(Entitlements::new(Module::Controls.connect().await?));
     let gateway = ingress::Ingress::new().await?;
     // P5 (ADR 0003): BANK_SERVICE selects one domain service's routes (default `all`, the co-located deployment).
@@ -133,7 +134,8 @@ async fn main() -> anyhow::Result<()> {
             ));
     }
     if service.runs(Service::Ledger) {
-        let controls = controls().await?;
+        // P5 step 9E: controls in process only where this process may hold controls' role.
+        let controls = bank_controls::authority::Authority::new(service).await?;
         let core = core().await?;
         app = app
             .merge(accounts::router(
@@ -155,7 +157,6 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 core,
                 controls.clone(),
-                bank_controls::checks::Checks::new(Module::Controls.connect().await?)?,
                 bank_core::consent_facts::ConsentFacts::new(service).await?,
             ));
     }

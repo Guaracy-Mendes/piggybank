@@ -4,7 +4,7 @@ pub mod disclosures;
 pub mod execution;
 use crate::{Core, products::ProductVersion};
 use anyhow::{Result, ensure};
-use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
+use bank_controls::governance::ChangeKind;
 use bank_platform::domain::{ActorContext, Money, fingerprint};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -337,14 +337,16 @@ impl PolicyRegistry {
     }
     pub async fn publish(
         &self,
-        controls: &Entitlements,
+        controls: &bank_controls::authority::Authority,
         actor: &ActorContext,
         proposal: Uuid,
         policy: &PeriodicPolicy,
     ) -> Result<PublishedPolicy> {
         self.validate_product(policy).await?;
         ensure!(
-            controls.finance_authorized(actor, true).await?,
+            controls
+                .finance_access(actor, bank_controls::authority::FinanceAccess::Write)
+                .await?,
             "Current Finance maker authority required"
         );
         let maker = controls.person(actor).await?.0;
@@ -370,7 +372,7 @@ impl PolicyRegistry {
         ensure!(approved_maker == maker, PeriodicConflict);
         // P5 step 9B: controls' approval record and both people's standing, for this transaction.
         let mut tx = self.pool.begin().await?;
-        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let authority = controls.clone();
         let change = Some((proposal, ChangeKind::PeriodicPolicy));
         crate::approval_facts::report(&mut tx, &authority, change, &[maker, checker]).await?;
         let created: bool =
