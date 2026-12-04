@@ -15,6 +15,12 @@ snapshot. Data stewards and Finance or product approvers can compute snapshots. 
 yet are excluded and counted, never counted as failures or successes. A KPI with no denominator is reported as
 `NO_DENOMINATOR`, never as met.
 
+Since P5 step 5H, each owner counts its own records for the window: onboarding (applications), the ledger (opening
+requests and journal batches), payments (payment outcomes and route-policy decisions), finance (reconciliation
+differences and liquidity decisions) and controls (change proposals). Each reports them with `<schema>.kpi_facts`,
+served as `POST /internal/v1/<owner>/kpi-facts`. data merges the parts and builds the snapshot from them. A missing
+part, or facts more than five minutes old, is refused.
+
 | KPI | Numerator / denominator | Exclusions and breakdown |
 | --- | --- | --- |
 | KPI-01 | Applications decided (approved or declined) within 24 h of first submission / applications first submitted in the window | Excludes applications still inside their 24 h. Breakdown: manual review, abandoned (expired), undecided after 24 h. |

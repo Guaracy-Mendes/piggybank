@@ -71,7 +71,8 @@ async fn main() -> anyhow::Result<()> {
         if service.runs(owner) {
             app = app
                 .merge(internal::operations(identity.clone(), owner))
-                .merge(internal::personal_data(identity.clone(), owner));
+                .merge(internal::personal_data(identity.clone(), owner))
+                .merge(internal::kpi_facts(identity.clone(), owner));
         }
     }
     if service.runs(Service::Controls) {
@@ -180,6 +181,7 @@ async fn main() -> anyhow::Result<()> {
                 bank_data::analytics::Warehouse::new(Module::Data.connect().await?),
                 controls.clone(),
                 bank_core::reads::LedgerReads::new(service).await?,
+                bank_data::outcomes::KpiSources::new(service)?,
             ))
             .merge(audiences::router(
                 identity.clone(),

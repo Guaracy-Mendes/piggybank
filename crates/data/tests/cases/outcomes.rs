@@ -1,6 +1,7 @@
 use crate::analytics::{close, world};
 use bank_controls::authority::Authority;
-use bank_data::outcomes::KpiWindow;
+use bank_data::outcomes::{KpiSources, KpiWindow};
+use bank_platform::facts::KPI;
 use chrono::{Duration, Utc};
 use serde_json::Value;
 
@@ -17,14 +18,25 @@ fn kpi<'a>(snapshot: &'a Value, code: &str) -> &'a Value {
 async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labelled_local()
 -> anyhow::Result<()> {
     let w = world().await?;
+    // Each owner reports its own KPI facts (P5 step 5H).
+    let mut pools = Vec::new();
+    for module in KPI {
+        pools.push((module, w.db.module(module).await?));
+    }
+    let sources = KpiSources::Pools(pools);
     let window = KpiWindow {
         from: Utc::now() - Duration::days(1),
         to: Utc::now() + Duration::hours(1),
     };
     // Only reporting roles may compute KPIs; windows are bounded.
     let denied =
-        w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.analyst, &window)
-            .await;
+        w.wh.kpi_snapshot(
+            &Authority::from(w.controls.clone()),
+            &sources,
+            &w.analyst,
+            &window,
+        )
+        .await;
     assert!(format!("{:#}", denied.unwrap_err()).contains("role"));
     let wide = KpiWindow {
         from: Utc::now() - Duration::days(120),
@@ -33,16 +45,26 @@ async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labe
     assert!(
         format!(
             "{:#}",
-            w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.steward, &wide)
-                .await
-                .unwrap_err()
+            w.wh.kpi_snapshot(
+                &Authority::from(w.controls.clone()),
+                &sources,
+                &w.steward,
+                &wide
+            )
+            .await
+            .unwrap_err()
         )
         .contains("at most 93 days")
     );
 
     let s =
-        w.wh.kpi_snapshot(&Authority::from(w.controls.clone()), &w.steward, &window)
-            .await?;
+        w.wh.kpi_snapshot(
+            &Authority::from(w.controls.clone()),
+            &sources,
+            &w.steward,
+            &window,
+        )
+        .await?;
     assert_eq!(s["definitionsVersion"], "kpi-v1");
     assert_eq!(s["evidence"], "LOCAL_SYNTHETIC_NOT_PRODUCTION_OUTCOMES");
     assert_eq!(s["targetsRatification"], "PENDING_DEC-07_DEC-12");
@@ -92,6 +114,21 @@ async fn kpi_snapshots_state_numerators_denominators_and_exclusions_and_are_labe
             .execute(&w.data_pool)
             .await
             .is_err()
+    );
+    // The composition needs every owner's facts; a missing part is refused, never assumed zero.
+    let mut partial = sources.facts(&window, Utc::now()).await?;
+    partial.as_object_mut().unwrap().remove("reconciliation");
+    let refused = sqlx::query("SELECT analytics.kpi_compute($1,$2,now(),$3)")
+        .bind(window.from)
+        .bind(window.to)
+        .bind(&partial)
+        .execute(m)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("KPI facts of every owner required"),
+        "{refused}"
     );
     close(w).await
 }

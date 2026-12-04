@@ -10,19 +10,26 @@ use bank_controls::authority::Authority;
 use bank_core::reads::LedgerReads;
 use bank_data::{
     analytics::{Backfill, Denied, SchemaVersion, SnapshotRequest, Warehouse},
-    outcomes::KpiWindow,
+    outcomes::{KpiSources, KpiWindow},
 };
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::ActorContext;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Warehouse, Authority, LedgerReads)>;
+type App = Arc<(
+    IdentityService,
+    Warehouse,
+    Authority,
+    LedgerReads,
+    KpiSources,
+)>;
 pub fn router(
     identity: IdentityService,
     warehouse: Warehouse,
     controls: Authority,
     ledger: LedgerReads,
+    kpis: KpiSources,
 ) -> Router {
     Router::new()
         .route("/api/v1/staff/analytics", get(view))
@@ -42,7 +49,7 @@ pub fn router(
             "/api/v1/staff/analytics/snapshots/{id}/rows/{row}/trace",
             get(trace),
         )
-        .with_state(Arc::new((identity, warehouse, controls, ledger)))
+        .with_state(Arc::new((identity, warehouse, controls, ledger, kpis)))
 }
 fn status(e: &anyhow::Error) -> StatusCode {
     // An owner's refusal through its internal API keeps its status (P5).
@@ -104,7 +111,7 @@ async fn trace(State(a): State<App>, h: HeaderMap, Path((id, row)): Path<(Uuid, 
 /// WP-41: KPI-01..08 from local synthetic records, labelled as such; targets await DEC-07/DEC-12.
 async fn kpi_snapshot(State(a): State<App>, h: HeaderMap, Json(b): Json<KpiWindow>) -> Reply {
     let actor = staff(&a, &h, true).await?;
-    respond(a.1.kpi_snapshot(&a.2, &actor, &b).await)
+    respond(a.1.kpi_snapshot(&a.2, &a.4, &actor, &b).await)
 }
 async fn kpi_list(State(a): State<App>, h: HeaderMap) -> Reply {
     let actor = staff(&a, &h, false).await?;

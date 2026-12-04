@@ -406,6 +406,48 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/kpi-facts": {
+      "post": {
+        "operationId": "internalControlsKpiFacts",
+        "summary": "This service's own outcome KPI counts for a window (data composes KPI snapshots from every owner's part)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KpiWindow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KPI facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KpiFacts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid window"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -551,6 +593,35 @@
             }
           }
         }
+      },
+      "KpiWindow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "at"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time the facts are computed for"
+          }
+        }
+      },
+      "KpiFacts": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Counts by section (onboarding, accounts, journal, payments, reconciliation, makerChecker); each service reports only its own sections."
       }
     }
   }

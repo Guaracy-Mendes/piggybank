@@ -1,35 +1,6 @@
 {
   "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
   "services": {
-    "data": {
-      "analytics.kpi_compute": [
-        "controls.change_proposals",
-        "core.account_registry",
-        "core.journal_batches",
-        "core.journal_entries",
-        "core.ledger_accounts",
-        "core.opening_revisions",
-        "finance.credit_reconciliation_issues",
-        "finance.credit_reconciliation_runs",
-        "finance.group_reconciliation_issues",
-        "finance.group_reconciliation_runs",
-        "finance.liquidity_action_confirmations",
-        "finance.liquidity_action_decisions",
-        "finance.liquidity_policies",
-        "finance.liquidity_policy_decisions",
-        "finance.reconciliation_issues",
-        "finance.reconciliation_runs",
-        "journeys.history",
-        "journeys.submissions",
-        "payments.intents",
-        "payments.rail_receipts",
-        "payments.route_policy_changes",
-        "payments.route_policy_decisions"
-      ],
-      "analytics.kpi_snapshot": [
-        "core.periodic_policy_canonical"
-      ]
-    },
     "documents": {
       "documents.acknowledge_periodic_preview": [
         "controls.person_links",

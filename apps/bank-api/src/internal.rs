@@ -756,6 +756,50 @@ pub fn personal_data(identity: IdentityService, service: Service) -> Router {
     router.with_state(Arc::new((identity, service)))
 }
 
+/// A service's own outcome KPI facts for a window (`bank_platform::facts::service_kpi_facts`, P5 step 5H), for data's
+/// KPI snapshots. Only services that own a KPI module serve it.
+pub fn kpi_facts(identity: IdentityService, service: Service) -> Router {
+    let router = match service {
+        Service::Controls => {
+            Router::new().route("/internal/v1/controls/kpi-facts", post(kpi_facts_part))
+        }
+        Service::Onboarding => {
+            Router::new().route("/internal/v1/onboarding/kpi-facts", post(kpi_facts_part))
+        }
+        Service::Ledger => {
+            Router::new().route("/internal/v1/ledger/kpi-facts", post(kpi_facts_part))
+        }
+        Service::Payments => {
+            Router::new().route("/internal/v1/payments/kpi-facts", post(kpi_facts_part))
+        }
+        Service::Finance => {
+            Router::new().route("/internal/v1/finance/kpi-facts", post(kpi_facts_part))
+        }
+        _ => Router::new(),
+    };
+    router.with_state(Arc::new((identity, service)))
+}
+
+async fn kpi_facts_part(
+    State(s): State<OperationsState>,
+    h: HeaderMap,
+    Json(window): Json<Value>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let valid = ["from", "to", "at"].iter().all(|k| {
+        window
+            .get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|v| chrono::DateTime::parse_from_rfc3339(v).is_ok())
+    }) && window.as_object().is_some_and(|w| w.len() == 3);
+    if !valid {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    reply(bank_platform::facts::service_kpi_facts(s.1, &window).await)
+}
+
 async fn personal_data_part(
     State(s): State<OperationsState>,
     h: HeaderMap,

@@ -4,7 +4,8 @@
 //! are composed from them instead of one function reading every schema.
 //!
 //! The same holds for a person's data export (P5 step 4C): each module that keeps personal data reports its own part
-//! (`<schema>.personal_data(subject)`), and documents composes the export from the parts.
+//! (`<schema>.personal_data(subject)`), and documents composes the export from the parts. Outcome KPIs likewise
+//! (P5 step 5H): each owner counts its own records (`<schema>.kpi_facts(window)`), and data composes the KPIs.
 use crate::{database::Module, service::Service};
 use anyhow::Result;
 use serde_json::{Map, Value};
@@ -66,6 +67,36 @@ pub async fn service_personal_data(service: Service, subject: &Value) -> Result<
         }
     }
     Ok(parts)
+}
+
+/// Modules that report outcome KPI facts (P5 step 5H): each counts its own records for a window `{from, to, at}`
+/// (`<schema>.kpi_facts(window)`), and data composes the KPIs from the merge.
+pub const KPI: [Module; 5] = [
+    Module::Controls,
+    Module::Core,
+    Module::Journeys,
+    Module::Payments,
+    Module::Finance,
+];
+
+/// One module's KPI facts, read with that module's own role.
+pub async fn module_kpi_facts(pool: &PgPool, module: Module, window: &Value) -> Result<Value> {
+    let sql = sqlx::AssertSqlSafe(format!("SELECT {}.kpi_facts($1)", module.name()));
+    Ok(sqlx::query_scalar(sql).bind(window).fetch_one(pool).await?)
+}
+
+/// The merged KPI facts of the modules a service owns.
+pub async fn service_kpi_facts(service: Service, window: &Value) -> Result<Value> {
+    let mut facts = Value::Object(Map::new());
+    for module in service.modules() {
+        if KPI.contains(&module) {
+            merge(
+                &mut facts,
+                module_kpi_facts(&module.connect().await?, module, window).await?,
+            );
+        }
+    }
+    Ok(facts)
 }
 
 /// Deep merge of JSON objects: nested objects merge key by key, anything else is replaced.

@@ -481,6 +481,25 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
             "{refused}"
         );
     }
+    // Incomplete owner facts are refused, never read as empty.
+    for (sql, facts) in [
+        (
+            "SELECT data.quality_scan($1)",
+            json!({"ledger": {"batches": [], "registeredAccounts": []}, "outbox": {}}),
+        ),
+        ("SELECT data.quality_scan($1)", json!({})),
+    ] {
+        let refused = sqlx::query(sql)
+            .bind(&facts)
+            .execute(&o.db.migrator)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("Owner quality facts required"),
+            "{refused}"
+        );
+    }
     let open = |code: &str| {
         view["alerts"]
             .as_array()

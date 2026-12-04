@@ -15,8 +15,8 @@ Data module role `bank_data`.
   - no table privileges in `analytics`;
   - no usage on the `core` schema, so no Core table and no Core function is reachable.
 - **Function bodies.** No function body writes a Core table. A database test checks this on every function. Since P5
-  step 5G, snapshots, ingestion and audit reach no other schema; only the outcome KPIs still read other services'
-  tables (step 5H).
+  steps 5G and 5H, no warehouse function reaches another service's schema: snapshots, ingestion, audit and outcome
+  KPIs use data's own tables and the facts the owners report.
 - **Sources.** The warehouse reads three sources:
   - the Data projections of Core events (`data.transaction_views`, `data.account_views`), and the ledger account kinds
     data keeps from the ledger's journal reads (`data.account_kinds`);
