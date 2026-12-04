@@ -145,7 +145,7 @@ async fn main() -> anyhow::Result<()> {
             .merge(consumer::router(
                 identity.clone(),
                 core.clone(),
-                controls.clone(),
+                bank_controls::ledger_port::LedgerControls::new(service, identity.clone()).await?,
             ))
             .merge(periodic_offers::router(
                 identity.clone(),

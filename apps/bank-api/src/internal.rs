@@ -19,6 +19,7 @@ use bank_controls::{
     entitlements::{Action, Entitlements},
     evidence::EvidenceService,
     governance::ChangeKind,
+    ledger_port::{IntentChallenge, StepUpBinding},
     payments_port::{
         ApprovalRequest, ChallengeRequest, PaymentCase, PaymentControls, Ready, StepUpRequest,
         Until, ValidityRequest, payment_status,
@@ -1776,6 +1777,14 @@ pub fn controls(
             "/internal/v1/controls/step-ups/binding",
             post(step_up_binding),
         )
+        .route(
+            "/internal/v1/controls/step-ups/consumption",
+            post(step_up_consumption),
+        )
+        .route(
+            "/internal/v1/controls/intent-challenges",
+            post(intent_challenge),
+        )
         .route("/internal/v1/controls/payment-cases", post(payment_case))
         .route(
             "/internal/v1/controls/people/{id}/finance-checker",
@@ -1998,6 +2007,40 @@ async fn step_up_binding(
         s.0.bound_step_up_until(&actor, b.challenge_id, b.operation_id, &b.digest)
             .await
             .map(|until| Until { until }),
+    )
+}
+
+// ----- what the ledger asks of controls (P5 step 9A) -----
+// Refusals answer as the ledger's consumer routes do (`classify`).
+
+async fn step_up_consumption(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<StepUpRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.0.bind_step_up(&actor, b.challenge_id, b.operation_id, &b.digest)
+            .await
+            .map(|until| StepUpBinding { until }),
+    )
+}
+
+async fn intent_challenge(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(b): Json<IntentChallenge>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.intent_challenge(&actor, b.id, b.operation_id, &b.intent_digest, b.expires_at)
+            .await,
     )
 }
 

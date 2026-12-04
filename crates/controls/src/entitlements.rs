@@ -541,6 +541,49 @@ impl Entitlements {
         let row=sqlx::query("SELECT id FROM controls.approval_challenges WHERE operation_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4").bind(operation).bind(&actor.issuer).bind(&actor.subject).bind(&digest).fetch_optional(&self.pool).await?.ok_or_else(||anyhow::anyhow!("Approval operation fingerprint conflict"))?;
         self.pending_challenge(actor, row.get("id")).await
     }
+    /// Registers the customer's approval challenge `id` for another owner's operation and intent digest (the ledger's
+    /// consumer authorizations, P5 step 9A), for at most three minutes. Idempotent: a repeated registration returns the
+    /// same challenge; one that reuses the id or operation for another customer or intent is refused.
+    pub async fn intent_challenge(
+        &self,
+        actor: &ActorContext,
+        id: Uuid,
+        operation: Uuid,
+        digest: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<Challenge> {
+        ensure!(
+            actor.trust == TrustContext::Customer,
+            "Customer channel required"
+        );
+        ensure!(
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "Intent digest required"
+        );
+        let now = self.clock.now();
+        let expires_at = expires_at.min(now + Duration::minutes(3));
+        ensure!(expires_at > now, "Challenge expired");
+        let person = self.person(actor).await?;
+        let mut bytes = [0u8; 32];
+        getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Entropy unavailable"))?;
+        let nonce = fingerprint(&(id, &actor.issuer, &actor.subject, digest, bytes))?;
+        sqlx::query("INSERT INTO controls.approval_challenges(id,operation_id,issuer,subject,person_id,intent_digest,nonce,state,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING',$8) ON CONFLICT DO NOTHING")
+            .bind(id).bind(operation).bind(&actor.issuer).bind(&actor.subject).bind(person.0).bind(digest).bind(&nonce).bind(expires_at).execute(&self.pool).await?;
+        let row=sqlx::query("SELECT * FROM controls.approval_challenges WHERE id=$1 AND operation_id=$2 AND issuer=$3 AND subject=$4 AND person_id=$5 AND intent_digest=$6")
+            .bind(id).bind(operation).bind(&actor.issuer).bind(&actor.subject).bind(person.0).bind(digest).fetch_optional(&self.pool).await?.ok_or_else(||anyhow::anyhow!("Approval challenge scope conflict"))?;
+        Ok(Challenge {
+            id,
+            operation_id: operation,
+            issuer: row.get("issuer"),
+            subject: row.get("subject"),
+            intent_digest: row.get("intent_digest"),
+            nonce: row.get("nonce"),
+            expires_at: row.get("expires_at"),
+        })
+    }
     pub async fn pending_challenge(&self, actor: &ActorContext, id: Uuid) -> Result<Challenge> {
         let row=sqlx::query("SELECT * FROM controls.approval_challenges WHERE id=$1 AND issuer=$2 AND subject=$3 AND state='PENDING' AND expires_at>$4")
             .bind(id).bind(&actor.issuer).bind(&actor.subject).bind(self.clock.now()).fetch_one(&self.pool).await?;

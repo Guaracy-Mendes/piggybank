@@ -1,6 +1,7 @@
 use anyhow::Result;
-use bank_controls::entitlements::Entitlements;
+use bank_controls::{entitlements::Entitlements, ledger_port::LedgerControls};
 use bank_core::Core;
+use bank_identity::{IdentityService, oidc::Verifier};
 use bank_platform::{
     database::Module,
     domain::{AccountId, ActorContext, Currency, Money, TrustContext},
@@ -11,7 +12,8 @@ use uuid::Uuid;
 struct F {
     db: TestDatabase,
     core: Core,
-    c: Entitlements,
+    c: LedgerControls,
+    controls: Entitlements,
     a: ActorContext,
     b: ActorContext,
     account: Uuid,
@@ -22,7 +24,15 @@ impl F {
     }
     async fn from_db(db: TestDatabase) -> Result<Self> {
         let core = Core::new(db.module(Module::Core).await?);
-        let c = Entitlements::new(db.module(Module::Controls).await?);
+        let controls = Entitlements::new(db.module(Module::Controls).await?);
+        let c = LedgerControls::Local {
+            entitlements: controls.clone(),
+            identity: IdentityService {
+                verifier: Verifier::new()?,
+                pool: Some(db.module(Module::Identity).await?),
+                public_base: "http://127.0.0.1:4180".into(),
+            },
+        };
         let actor = |s: &str| ActorContext {
             issuer: "urn:consumer-fixture".into(),
             subject: s.into(),
@@ -74,6 +84,7 @@ impl F {
             db,
             core,
             c,
+            controls,
             a,
             b,
             account,
@@ -91,7 +102,7 @@ impl F {
     }
     async fn close(self) -> Result<()> {
         self.core.pool.close().await;
-        self.c.pool.close().await;
+        self.controls.pool.close().await;
         self.db.close().await
     }
 }
@@ -156,12 +167,41 @@ async fn brokerage_requires_exact_step_up_and_native_fill_replays_once() -> Resu
     )
     .await?;
     let q=f.core.wealth_quote(&f.c,&f.a,&json!({"symbol":"AAPL","side":"BUY","orderType":"MARKET","mode":"AMOUNT","amountMinor":"10000","timeInForce":"DAY"})).await?;
+    // P5 step 9A: the ledger registered the authorization's challenge with controls, for this operation and intent.
+    let id: Uuid = serde_json::from_value(q["id"].clone())?;
+    let challenge: (Uuid, String) = sqlx::query_as("SELECT id,intent_digest FROM controls.approval_challenges WHERE operation_id=$1 AND state='PENDING'")
+        .bind(id).fetch_one(&f.db.migrator).await?;
+    assert_eq!(
+        q["approvalUrl"],
+        format!("/auth/customer/step-up/{}", challenge.0)
+    );
+    assert_eq!(q["digest"], challenge.1);
     assert!(
         f.cmd("TRADE_EXECUTE", json!({"authorizationId":q["id"]}))
             .await
             .is_err()
     );
+    assert_eq!(
+        f.core.consumer_authorization(&f.c, &f.a, id).await?["approvalReady"],
+        false
+    );
     f.approve(&q).await?;
+    assert_eq!(
+        f.core.consumer_authorization(&f.c, &f.a, id).await?["approvalReady"],
+        true
+    );
+    // A step-up fact is honoured only for its own operation, challenge and intent, and only while it is valid.
+    let person = f.c.person(&f.a).await?.0;
+    for fact in [
+        json!({"operationId":Uuid::new_v4(),"challengeId":challenge.0,"digest":challenge.1,"state":"BOUND","until":"2999-01-01T00:00:00Z"}),
+        json!({"operationId":id,"challengeId":challenge.0,"digest":challenge.1,"state":"READY"}),
+        json!({"operationId":id,"challengeId":challenge.0,"digest":challenge.1,"state":"BOUND","until":"2000-01-01T00:00:00Z"}),
+    ] {
+        let forged = sqlx::query_scalar::<_, Value>("WITH facts AS MATERIALIZED (SELECT set_config('bank.step_up',$1,true)) SELECT core.wealth_command($2,$3,$4,'TRADE_EXECUTE',$5) FROM facts")
+            .bind(fact.to_string()).bind(serde_json::to_value(&f.a)?).bind(person).bind(Uuid::new_v4()).bind(json!({"authorizationId":id}))
+            .fetch_one(&f.core.pool).await;
+        assert!(forged.is_err(), "{fact}");
+    }
     let key = Uuid::new_v4();
     let input = json!({"authorizationId":q["id"]});
     let (a, b) = tokio::join!(
@@ -685,6 +725,44 @@ async fn recurring(f: &F, day: &str, amount: &str) -> Result<Value> {
     f.cmd("SCHEDULE_CREATE", json!({"authorizationId":q["id"]}))
         .await
 }
+/// `recurring` through the version-59 SQL, which read controls' links, challenges and proofs itself (before P5 step 9A).
+async fn legacy_recurring(f: &F, day: &str, amount: &str) -> Result<Value> {
+    let actor = serde_json::to_value(&f.a)?;
+    let person = f.controls.person(&f.a).await?.0;
+    // The workspace routes schedules to the wealth command, as `Core::consumer_command` does.
+    let command = |call: &'static str, action: &'static str, input: Value| {
+        let actor = actor.clone();
+        async move {
+            sqlx::query_scalar::<_, Value>(call)
+                .bind(actor)
+                .bind(person)
+                .bind(Uuid::new_v4())
+                .bind(action)
+                .bind(input)
+                .fetch_one(&f.core.pool)
+                .await
+        }
+    };
+    let v = command(
+        "SELECT core.consumer_command($1,$2,$3,$4,$5)",
+        "VAULT_CREATE",
+        json!({"name":"Recurring goal","targetMinor":"50000"}),
+    )
+    .await?;
+    let q: Value = sqlx::query_scalar("SELECT core.consumer_review($1,$2,'SCHEDULE_CREATE',$3)")
+        .bind(&actor)
+        .bind(person)
+        .bind(json!({"kind":"SAVE","accountId":f.account,"vaultId":v["id"],"amountMinor":amount,"frequency":"DAILY","nextRun":day}))
+        .fetch_one(&f.core.pool)
+        .await?;
+    f.approve(&q).await?;
+    Ok(command(
+        "SELECT core.wealth_command($1,$2,$3,$4,$5)",
+        "SCHEDULE_CREATE",
+        json!({"authorizationId":q["id"]}),
+    )
+    .await?)
+}
 async fn utc_day(f: &F, plus: i32) -> Result<String> {
     Ok(
         sqlx::query_scalar("SELECT ((clock_timestamp() AT TIME ZONE 'UTC')::date+$1)::text")
@@ -871,7 +949,7 @@ async fn forward_upgrade_keeps_original_runs_and_monthly_anchors_survive_short_a
 -> Result<()> {
     let f = F::from_db(TestDatabase::at_version(59).await?).await?;
     let day = utc_day(&f, 0).await?;
-    recurring(&f, &day, "500").await?;
+    legacy_recurring(&f, &day, "500").await?;
     f.core.consumer_tick().await?;
     let before: Value =
         sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(r)) FROM core.consumer_schedule_runs r")

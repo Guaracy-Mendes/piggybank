@@ -178,6 +178,18 @@ impl IdentityService {
         );
         Ok(())
     }
+    /// Binds the customer's current step-up proof for this challenge and intent to `operation` (idempotent for the same
+    /// operation) and returns until when it stays valid; `None` when there is no such current proof.
+    pub async fn bind_step_up(
+        &self,
+        actor: &bank_platform::domain::ActorContext,
+        challenge: uuid::Uuid,
+        operation: uuid::Uuid,
+        digest: &str,
+    ) -> anyhow::Result<Option<chrono::DateTime<chrono::Utc>>> {
+        Ok(sqlx::query_scalar("UPDATE identity.step_up_proofs SET use_operation_id=$5 WHERE challenge_id=$1 AND issuer=$2 AND subject=$3 AND intent_digest=$4 AND expires_at>clock_timestamp() AND (use_operation_id IS NULL OR use_operation_id=$5) RETURNING expires_at")
+            .bind(challenge).bind(&actor.issuer).bind(&actor.subject).bind(digest).bind(operation).fetch_optional(self.db()?).await?)
+    }
     pub async fn step_up_ready(
         &self,
         actor: &bank_platform::domain::ActorContext,

@@ -63,24 +63,6 @@
         "controls.person_links",
         "controls.role_grants"
       ],
-      "core.consumer_actor": [
-        "documents.require_periodic_actor"
-      ],
-      "core.consumer_approval": [
-        "identity.step_up_proofs"
-      ],
-      "core.consumer_authorization": [
-        "identity.step_up_proofs"
-      ],
-      "core.consumer_authorize": [
-        "controls.approval_challenges"
-      ],
-      "core.delegate_reference": [
-        "controls.utc_text"
-      ],
-      "core.delegation_json": [
-        "controls.utc_text"
-      ],
       "core.execute_finance_correction": [
         "controls.case_queue_members",
         "controls.change_proposals",

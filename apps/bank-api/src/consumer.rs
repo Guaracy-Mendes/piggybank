@@ -4,21 +4,21 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
+use bank_controls::ledger_port::LedgerControls;
 use bank_core::Core;
 use bank_identity::{IdentityService, Trust};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Core, Entitlements)>;
+type App = Arc<(IdentityService, Core, LedgerControls)>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Command {
     action: String,
     input: Value,
 }
-pub fn router(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+pub fn router(identity: IdentityService, core: Core, controls: LedgerControls) -> Router {
     Router::new()
         .route("/api/v1/consumer", get(snapshot))
         .route("/api/v1/consumer/commands", post(command))
@@ -64,6 +64,9 @@ async fn integration(
         .map_err(|_| StatusCode::UNAUTHORIZED)
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(d)) => match d.code().as_deref() {

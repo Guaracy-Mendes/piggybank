@@ -7,6 +7,7 @@ pub mod checks;
 pub mod entitlements;
 pub mod evidence;
 pub mod governance;
+pub mod ledger_port;
 pub mod monitoring;
 pub mod payments;
 pub mod payments_port;
