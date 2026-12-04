@@ -138,6 +138,7 @@ impl Fixture {
                 db.module(Module::Payments).await?,
             ),
             controls,
+            liquidity: bank_data::liquidity::LiquidityFacts::Local(db.module(Module::Data).await?),
             operations: Operations::new(db.module(Module::Platform).await?),
             client: GlClient::new(&base)?,
         };

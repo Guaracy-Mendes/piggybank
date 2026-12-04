@@ -52,7 +52,18 @@ pub fn subscriptions() -> Vec<Subscription> {
         },
         Subscription {
             consumer: bank_controls::audit::AUDIT_CONSUMER,
-            bindings: vec![(Module::Data, "audit.recorded")],
+            bindings: vec![
+                (Module::Data, "audit.recorded"),
+                (Module::Finance, "audit.recorded"),
+            ],
+        },
+        Subscription {
+            consumer: bank_controls::monitoring::FINANCE_CASES_CONSUMER,
+            bindings: vec![(Module::Finance, "liquidity-case.requested")],
+        },
+        Subscription {
+            consumer: bank_finance::forecasting::CASES_CONSUMER,
+            bindings: vec![(Module::Controls, "case.changed")],
         },
     ]
 }

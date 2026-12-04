@@ -55,37 +55,11 @@
       "finance.confirm_audit_delivery": [
         "controls.audit_events"
       ],
-      "finance.digest": [
-        "core.periodic_policy_canonical"
-      ],
-      "finance.forecast_document": [
-        "controls.cases"
-      ],
       "finance.guard_audit_pending": [
         "controls.audit_events"
       ],
-      "finance.liquidity_audit": [
-        "controls.append_audit"
-      ],
-      "finance.liquidity_view": [
-        "analytics.liquidity_history"
-      ],
-      "finance.record_forecast": [
-        "analytics.liquidity_history",
-        "analytics.warehouse",
-        "analytics.watermarks",
-        "controls.cases",
-        "controls.open_case",
-        "controls.require_staff"
-      ],
       "finance.record_liquidity_execution": [
         "core.liquidity_action_receipts"
-      ],
-      "finance.reproduce_forecast": [
-        "analytics.liquidity_history"
-      ],
-      "finance.require_liquidity": [
-        "controls.require_staff"
       ]
     },
     "ledger": {

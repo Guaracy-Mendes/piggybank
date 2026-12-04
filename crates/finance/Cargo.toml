@@ -11,6 +11,7 @@ bank-core.workspace=true
 bank-payments.workspace=true
 bank-rails.workspace=true
 bank-controls.workspace=true
+bank-data.workspace=true
 chrono.workspace=true
 futures-util.workspace=true
 reqwest.workspace=true

@@ -17,6 +17,8 @@ pub const MONITORING_CONSUMER: &str = "controls-monitoring-v1";
 
 /// controls' queue for data's quality alerts: their cases are opened and closed here (P5 step 5F).
 pub const DATA_QUALITY_CONSUMER: &str = "controls-data-quality-v1";
+/// Finance's liquidity escalations ask controls to open their cases (P5 step 7A).
+pub const FINANCE_CASES_CONSUMER: &str = "controls-finance-cases-v1";
 
 #[derive(Clone)]
 pub struct Monitoring {
@@ -303,5 +305,43 @@ impl Monitoring {
     async fn refuse(&self, store: &EventStore, event: &EventEnvelope, code: &str) -> Result<bool> {
         store.quarantine(DATA_QUALITY_CONSUMER, event, code).await?;
         Ok(false)
+    }
+    /// Applies finance's `liquidity-case.requested`: opens the escalation case with the id finance chose, exactly once
+    /// per event. Anything else is quarantined.
+    pub async fn liquidity_case(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Controls);
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let id = |name: &str| field(name).and_then(|v| Uuid::parse_str(v).ok());
+        let registered = event.schema_version == 1
+            && event.producer == "finance"
+            && event.event_type == "liquidity-case.requested";
+        let facts = (
+            id("caseId").filter(|case| *case == event.aggregate_id),
+            id("originId"),
+            field("queue"),
+            field("nextAction"),
+            field("severity"),
+        );
+        let (true, (Some(case), Some(origin), Some(queue), Some(next), Some(severity))) =
+            (registered, facts)
+        else {
+            store
+                .quarantine(FINANCE_CASES_CONSUMER, event, "UNREGISTERED_FINANCE_CASE")
+                .await?;
+            return Ok(false);
+        };
+        let Some(mut consumption) = store.begin(FINANCE_CASES_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT controls.open_liquidity_case($1,$2,$3,$4,$5)")
+            .bind(case)
+            .bind(origin)
+            .bind(queue)
+            .bind(next)
+            .bind(severity)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
     }
 }

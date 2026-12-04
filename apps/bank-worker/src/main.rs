@@ -255,6 +255,10 @@ async fn controls_reaction(
                             .data_quality(&event)
                             .await
                             .map(|_| ()),
+                        10 => bank_controls::monitoring::Monitoring::new(pool)
+                            .liquidity_case(&event)
+                            .await
+                            .map(|_| ()),
                         _ => bank_controls::audit::AuditLog::new(pool)
                             .recorded(&event)
                             .await
@@ -262,6 +266,37 @@ async fn controls_reaction(
                     },
                     _ => {
                         EventStore::new(pool, Module::Controls)
+                            .quarantine_raw(consumer, &payload)
+                            .await
+                    }
+                }
+            }
+        },
+    )
+    .await
+}
+/// finance: controls' states of its liquidity escalation cases.
+async fn finance_cases(
+    finance: std::sync::Arc<bank_finance::Finance>,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(11);
+    let consumer = subscription.consumer;
+    consume(
+        broker,
+        subscription,
+        stop,
+        "FINANCE_REACTION_RETRY",
+        |payload| {
+            let finance = finance.clone();
+            async move {
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event) if event.validate().is_ok() => {
+                        finance.case_changed(&event).await.map(|_| ())
+                    }
+                    _ => {
+                        EventStore::new(finance.pool.clone(), Module::Finance)
                             .quarantine_raw(consumer, &payload)
                             .await
                     }
@@ -992,6 +1027,17 @@ async fn main() -> anyhow::Result<()> {
     }
     if let Some(finance) = &finance {
         tasks.spawn(finance_work(finance.clone(), receiver.clone()));
+        let (finance, cases_broker, cases_stop) =
+            (finance.clone(), broker.clone(), receiver.clone());
+        tasks.spawn(async move {
+            while finance_cases(finance.clone(), cases_broker.clone(), cases_stop.clone())
+                .await
+                .is_err()
+                && !*cases_stop.borrow()
+            {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
     }
     if service.runs(Service::Ledger) {
         tasks.spawn(ledger_work(receiver.clone()));
@@ -1011,7 +1057,7 @@ async fn main() -> anyhow::Result<()> {
             QualityReads::new(service).await?,
             receiver.clone(),
         ));
-        for index in [7, 9] {
+        for index in [7, 9, 10] {
             let (pool, reaction_broker, reaction_stop) =
                 (controls.clone(), broker.clone(), receiver.clone());
             tasks.spawn(async move {

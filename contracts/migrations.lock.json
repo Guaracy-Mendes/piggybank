@@ -96,6 +96,7 @@
     "0093_data_quality_cases.sql": "9b7f4b564efc844eb8afa7fdc96d3bbdcc5f94f7a628303201bad284ee4e71d03c12ef18c381cc965647e9aa8e7be154",
     "0094_data_warehouse_sources.sql": "b6698d00f0ecc96c9bb4b997ab22f9ef4dc01c90ff41e7284da775de5d08c70b66e7a7f7af6c24b5400885acda278e68",
     "0095_data_kpi_facts.sql": "7b1bc5149cec48baeb22bbc0761bb31e4a0c9c2cb871c7e0046346ad475507718bb8596002fd4514cc61c152cae8930f",
-    "0096_data_fact_checks.sql": "4c549d4bd69ab42c1eb7cbb58b51c64dbdd1fd42f9bd7026f82eee19bc44c883e1fc3d3fc8deb0fcc158b831bcd8adde"
+    "0096_data_fact_checks.sql": "4c549d4bd69ab42c1eb7cbb58b51c64dbdd1fd42f9bd7026f82eee19bc44c883e1fc3d3fc8deb0fcc158b831bcd8adde",
+    "0097_finance_liquidity_facts.sql": "a055f69dd5c05a415e64c4c98b7da429b1ebb52e61e13ce4d6f2c6786653a10968cca26baddca90cee3dd84bee9e35e4"
   }
 }

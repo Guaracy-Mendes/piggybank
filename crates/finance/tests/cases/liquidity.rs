@@ -1,5 +1,36 @@
 use super::*;
+use bank_platform::domain::EventEnvelope;
 use serde_json::Value;
+
+/// What the worker's consumers do (P5 step 7A): controls opens the cases finance requested and appends its audit
+/// records; finance keeps controls' case states. Exactly once per event, so relaying again is harmless.
+async fn relay(f: &Fixture) -> Result<()> {
+    let monitoring = bank_controls::monitoring::Monitoring::new(f.f.controls.pool.clone());
+    let audit = bank_controls::audit::AuditLog::new(f.f.controls.pool.clone());
+    let events: Vec<Value> = sqlx::query_scalar(
+        "SELECT document FROM finance.outbox WHERE document->>'eventType' IN ('liquidity-case.requested','audit.recorded') ORDER BY created_at,event_id",
+    )
+    .fetch_all(&f.db.migrator)
+    .await?;
+    for document in events {
+        let event: EventEnvelope = serde_json::from_value(document)?;
+        let applied = if event.event_type == "audit.recorded" {
+            audit.recorded(&event).await?
+        } else {
+            monitoring.liquidity_case(&event).await?
+        };
+        assert!(applied, "{}", event.event_type);
+    }
+    let changes: Vec<Value> = sqlx::query_scalar(
+        "SELECT document FROM controls.outbox WHERE document->>'eventType'='case.changed' ORDER BY created_at,event_id",
+    )
+    .fetch_all(&f.db.migrator)
+    .await?;
+    for document in changes {
+        f.f.case_changed(&serde_json::from_value(document)?).await?;
+    }
+    Ok(())
+}
 
 fn evidence(
     version: i64,
@@ -88,6 +119,14 @@ async fn liquidity_forecasts_restrict_on_breach_escalate_reproduce_and_automate_
     assert_eq!(
         second["escalation"]["caseId"],
         first["escalation"]["caseId"]
+    );
+    // The case is requested by event: PENDING (and so reused) until controls opens it.
+    assert_eq!(first["escalation"]["caseState"], "PENDING");
+    relay(&f).await?;
+    let id = Uuid::parse_str(first["id"].as_str().unwrap())?;
+    assert_eq!(
+        f.f.forecast(&f.maker, id).await?["escalation"]["caseState"],
+        "OPEN"
     );
     let case: (String, String, String) =
         sqlx::query_as("SELECT kind,queue,severity FROM controls.cases WHERE id=$1")
@@ -347,6 +386,7 @@ async fn liquidity_forecasts_restrict_on_breach_escalate_reproduce_and_automate_
             .await
             .is_err()
     );
+    relay(&f).await?;
     let audited: i64 =
         sqlx::query_scalar("SELECT count(*) FROM controls.audit_events WHERE stream='liquidity'")
             .fetch_one(&f.db.migrator)

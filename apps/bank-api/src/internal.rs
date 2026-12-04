@@ -1199,12 +1199,35 @@ async fn personal_data_part(
 type Data = Arc<(IdentityService, bank_data::alerts::Alerts)>;
 
 pub fn data(identity: IdentityService, alerts: bank_data::alerts::Alerts) -> Router {
+    let liquidity = bank_data::liquidity::LiquidityFacts::Local(alerts.pool.clone());
     Router::new()
         .route(
             "/internal/v1/data/quality/open-alerts",
             get(open_quality_alerts),
         )
-        .with_state(Arc::new((identity, alerts)))
+        .with_state(Arc::new((identity.clone(), alerts)))
+        .merge(
+            Router::new()
+                .route("/internal/v1/data/liquidity-facts", post(liquidity_facts))
+                .with_state(Arc::new((identity, liquidity))),
+        )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LiquidityRequests {
+    requests: Value,
+}
+
+async fn liquidity_facts(
+    State(s): State<Arc<(IdentityService, bank_data::liquidity::LiquidityFacts)>>,
+    h: HeaderMap,
+    Json(body): Json<LiquidityRequests>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.facts(&body.requests).await)
 }
 
 async fn open_quality_alerts(State(s): State<Data>, h: HeaderMap) -> Response {

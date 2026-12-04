@@ -958,3 +958,29 @@ async fn analytical_principals_cannot_post_or_mutate_core_balances() -> anyhow::
     );
     close(w).await
 }
+
+#[tokio::test]
+async fn liquidity_facts_answer_each_bounded_request_in_one_snapshot() -> anyhow::Result<()> {
+    let w = world().await?;
+    let facts = bank_data::liquidity::LiquidityFacts::Local(w.data_pool.clone());
+    let request =
+        serde_json::json!({"businessDate": "2026-01-15", "days": 3, "kinds": ["EXTERNAL_PAYMENT"]});
+    let answer = facts
+        .facts(&serde_json::json!([request.clone(), request]))
+        .await?;
+    let histories = answer["histories"].as_array().unwrap();
+    assert_eq!(histories.len(), 2);
+    assert_eq!(histories[0]["days"], 3);
+    assert_eq!(histories[0]["series"].as_array().unwrap().len(), 3);
+    assert_eq!(histories[0]["factCut"], histories[1]["factCut"]);
+    assert!(answer["observedAt"].is_string() && answer["watermark"].is_object());
+    // Unbounded or malformed requests are refused.
+    assert!(facts.facts(&serde_json::json!([])).await.is_err());
+    assert!(
+        facts
+            .facts(&serde_json::json!([{"businessDate": "2026-01-15", "days": 0, "kinds": []}]))
+            .await
+            .is_err()
+    );
+    close(w).await
+}

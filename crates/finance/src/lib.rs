@@ -42,6 +42,8 @@ pub struct Finance {
     pub corrections: bank_core::corrections::CorrectionCommands,
     pub payments: bank_payments::finance::FinanceReader,
     pub controls: Entitlements,
+    /// Outflow history and the warehouse watermark for liquidity forecasting (data's facts, P5 step 7A).
+    pub liquidity: bank_data::liquidity::LiquidityFacts,
     pub operations: Operations,
     pub client: client::GlClient,
 }
@@ -66,6 +68,10 @@ pub async fn local() -> anyhow::Result<Arc<Finance>> {
         corrections: Core::new(Module::Core.connect().await?).finance_corrections(),
         payments: bank_payments::finance::FinanceReader::new(Module::Payments.connect().await?),
         controls: Entitlements::new(Module::Controls.connect().await?),
+        liquidity: bank_data::liquidity::LiquidityFacts::new(
+            bank_platform::service::Service::from_env()?,
+        )
+        .await?,
         operations: Operations::new(Module::Platform.connect().await?),
         client: client::GlClient::local()?,
     }))

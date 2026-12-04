@@ -15,8 +15,8 @@ A forecast stores four inputs:
 | Input | Source | Rule |
 | --- | --- | --- |
 | Liquidity observation | WP-24 signed evidence and Core positions | Only `FRESH` evidence against fresh Core positions gives confirmed funds: provider available minus Core outgoing commitments. Stale, missing, invalid or unreachable evidence gives none. |
-| Warehouse watermark | `analytics.watermarks` for `ledger_entries` | Lag beyond `maxWarehouseLagSeconds` flags `WAREHOUSE_STALE`. No ingestion yet flags `WAREHOUSE_NEVER_INGESTED`. |
-| Flow history | `analytics.liquidity_history` at a recorded fact cut | Daily sum of settlement-account entries for the policy's posting kinds, over the lookback window plus the backtest window. |
+| Warehouse watermark | data's `analytics.watermarks` for `ledger_entries`, through `data.liquidity_facts` | Lag beyond `maxWarehouseLagSeconds` flags `WAREHOUSE_STALE`. No ingestion yet flags `WAREHOUSE_NEVER_INGESTED`. |
+| Flow history | data's `analytics.liquidity_history` at a recorded fact cut, through `data.liquidity_facts` | Daily sum of settlement-account entries for the policy's posting kinds, over the lookback window plus the backtest window. |
 | Policy version | `finance.liquidity_policies` | Model, limits, restricted actions, automation and escalation. |
 
 `finance.forecast_compute` is pure. Reproduction recomputes the history at the stored fact cut, recomputes the output and
@@ -45,6 +45,14 @@ sets k = 2:
 
 An open case of the same kind is reused within an episode. A breach with an active restriction reuses that
 restriction's case.
+
+Since P5 step 7A, finance owns none of these inputs' tables. The finance service asks data for the history and the
+watermark (`POST /internal/v1/data/liquidity-facts`, or in process) and passes them in; a forecast refuses facts that
+are not for the active policy's window or are older than 300 seconds, and a reproduction refuses history that is not at
+the forecast's own fact cut. A case is requested by event (`liquidity-case.requested`, with the case id finance chose):
+controls opens it and announces its states (`case.changed`), which finance keeps. Until controls has opened it the
+case shows as `PENDING`, which is not closed, so it is still reused. Staff checks read the role facts controls reports
+for the statement.
 
 **Backtest.** Every forecast includes a rolling backtest over the previous 7 days, comparing the model's expected outflow
 with the actual outflow. The baseline is the previous day's actual. It reports both mean absolute errors, the
@@ -99,7 +107,7 @@ A Finance maker proposes a validated document. A different Finance approver appl
 | Staff | Eleven routes under `/api/v1/staff/liquidity`: forecasts (view, run, read, reproduce), policies (propose, decide), actions (confirm, decide, retry booking), restriction lifts (propose, decide). Staff portal: **Liquidity forecast**. |
 | Worker | `finance.forecast_due()` is checked every second; a forecast is recorded only when the active policy schedules it. |
 
-Every step is audited in the `liquidity` stream. The model is
+Every step is audited in the `liquidity` stream (sent to controls as `audit.recorded` events). The model is
 [current-liquidity-forecasting.puml](current-liquidity-forecasting.puml).
 
 ## Known limits

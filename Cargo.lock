@@ -513,6 +513,7 @@ dependencies = [
  "anyhow",
  "bank-controls",
  "bank-core",
+ "bank-data",
  "bank-documents",
  "bank-payments",
  "bank-platform",

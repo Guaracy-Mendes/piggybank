@@ -3,6 +3,7 @@ pub mod alerts;
 pub mod analytics;
 pub mod audience;
 pub mod insights;
+pub mod liquidity;
 pub mod outcomes;
 pub mod quality;
 use anyhow::{Result, ensure};

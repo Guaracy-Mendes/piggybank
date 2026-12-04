@@ -117,7 +117,17 @@ def main():
         assert status == 200, (status, degraded)
         assert degraded["outcome"] == "DEGRADED" and degraded["output"]["confirmedAvailableMinor"] is None, degraded
         case = degraded["escalation"]["caseId"]
+        # The case is requested by event (P5 step 7A): controls' worker opens it, and finance learns its state.
+        for _ in range(120):
+            if psql(database, f"SELECT kind||'|'||queue FROM controls.cases WHERE id='{case}'") == "FINANCE|finance-operations":
+                break
+            time.sleep(0.5)
         assert psql(database, f"SELECT kind||'|'||queue FROM controls.cases WHERE id='{case}'") == "FINANCE|finance-operations"
+        for _ in range(120):
+            if maker("GET", f"/api/v1/staff/liquidity/forecasts/{degraded['id']}")[1]["escalation"]["caseState"] == "OPEN":
+                break
+            time.sleep(0.5)
+        assert maker("GET", f"/api/v1/staff/liquidity/forecasts/{degraded['id']}")[1]["escalation"]["caseState"] == "OPEN"
         assert degraded["restrictionId"] is None and degraded["action"] is None
         result["missing_evidence_degraded_and_escalated"] = True
         # 2. Fresh evidence below the buffer: a confirmed breach restricts, escalates and proposes one action.
