@@ -26,6 +26,15 @@ use bank_controls::{
 };
 use bank_core::{
     Core,
+    accruals::{PeriodicPolicy, execution::ActivationDetails},
+    corrections::CorrectionDetails,
+    finance::FinanceRecords,
+    finance_port::{
+        AccountingRequest, ActivationStop, ActiveActivation, BasisCapture, Corrected, DueAnswer,
+        FinanceLedger, Ids, LiquidityBooked, LiquidityBooking, PeriodAnswer, PolicyAnswer,
+        ReceiptAnswer, status as finance_status,
+    },
+    finance_snapshot::ReportRange,
     inquiry::HistoryCursor,
     port::{
         AccountRef, ContactResult, LedgerPort, OpeningCommand, PartyLinkRequest, PartyRef,
@@ -36,6 +45,7 @@ use bank_core::{
 };
 use bank_documents::{Terms, TermsDraft};
 use bank_identity::IdentityService;
+use bank_payments::finance::LineageRequest;
 use bank_platform::{
     domain::{AccountId, Money, PartyId},
     remote::classify,
@@ -153,8 +163,423 @@ pub fn ledger(
             "/internal/v1/ledger/accounts/{id}/registration",
             get(account_registration),
         )
-        .with_state(Arc::new((identity, core, controls)))
+        .with_state(Arc::new((identity.clone(), core.clone(), controls.clone())))
         .merge(journeys)
+        .merge(finance_ledger(identity, core, controls))
+}
+
+// ----- what finance asks of the ledger (P5 step 7D) -----
+
+type FinanceLedgerState = Arc<(IdentityService, FinanceLedger)>;
+
+fn finance_ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+    Router::new()
+        .route("/internal/v1/ledger/finance/positions", get(fl_positions))
+        .route("/internal/v1/ledger/finance/snapshot", post(fl_snapshot))
+        .route(
+            "/internal/v1/ledger/finance/credit-accounting",
+            post(fl_credit_accounting),
+        )
+        .route(
+            "/internal/v1/ledger/finance/payment-accounting",
+            post(fl_payment_accounting),
+        )
+        .route("/internal/v1/ledger/finance/batches", get(fl_batch_ids))
+        .route("/internal/v1/ledger/finance/batches/{id}", get(fl_batch))
+        .route(
+            "/internal/v1/ledger/finance/periodic-policies/{id}",
+            get(fl_policy),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-policies/{id}/publication",
+            post(fl_publish_policy),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-policies/validation",
+            post(fl_validate_policy),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-bases",
+            get(fl_basis_ids),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-bases",
+            post(fl_capture_basis),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-bases/{id}",
+            get(fl_basis),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-basis-audit",
+            get(fl_basis_audit),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-consents/{id}",
+            get(fl_consent_source),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations",
+            get(fl_active_page),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations",
+            post(fl_activate),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations/{id}",
+            get(fl_activation),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations/{id}/stop",
+            post(fl_stop_activation),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations/{id}/next-due",
+            get(fl_next_due),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations/{id}/periods/{start}",
+            get(fl_period),
+        )
+        .route(
+            "/internal/v1/ledger/finance/periodic-activations/{id}/periods/{start}",
+            post(fl_post_period),
+        )
+        .route(
+            "/internal/v1/ledger/finance/correction-sources/{id}",
+            get(fl_correction_source),
+        )
+        .route(
+            "/internal/v1/ledger/finance/correction-sources/{id}/corrected",
+            get(fl_corrected),
+        )
+        .route(
+            "/internal/v1/ledger/finance/corrections/{id}",
+            post(fl_execute_correction),
+        )
+        .route(
+            "/internal/v1/ledger/finance/corrections/{id}/receipt",
+            post(fl_correction_receipt),
+        )
+        .route(
+            "/internal/v1/ledger/finance/liquidity-actions",
+            post(fl_liquidity_action),
+        )
+        .with_state(Arc::new((
+            identity,
+            FinanceLedger::Local { core, controls },
+        )))
+}
+
+/// The ledger's typed refusals keep the status finance's public routes give them.
+fn fl_reply<T: serde::Serialize>(result: anyhow::Result<T>) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => StatusCode::from_u16(finance_status(&error))
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            .into_response(),
+    }
+}
+
+fn fl_done(result: anyhow::Result<()>) -> Response {
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => StatusCode::from_u16(finance_status(&error))
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            .into_response(),
+    }
+}
+
+macro_rules! caller {
+    ($s:expr, $h:expr) => {
+        if let Err(status) = $s.0.internal_caller(&$h).await {
+            return status.into_response();
+        }
+    };
+}
+
+macro_rules! acting {
+    ($s:expr, $h:expr) => {
+        match $s.0.internal_actor(&$h).await {
+            Ok(actor) => actor,
+            Err(status) => return status.into_response(),
+        }
+    };
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct After {
+    after: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BasisFilter {
+    policy_id: Option<Uuid>,
+    account_id: Option<Uuid>,
+}
+
+async fn fl_positions(State(s): State<FinanceLedgerState>, h: HeaderMap) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.positions().await)
+}
+
+async fn fl_snapshot(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(range): Json<ReportRange>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.snapshot(range).await)
+}
+
+async fn fl_credit_accounting(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<AccountingRequest>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.credit_accounting(b.range, &b.batches, &b.ids).await)
+}
+
+async fn fl_payment_accounting(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<AccountingRequest>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.payment_accounting(b.range, &b.batches, &b.ids).await)
+}
+
+async fn fl_batch_ids(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Query(q): Query<After>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.batch_ids(q.after).await.map(|ids| Ids { ids }))
+}
+
+async fn fl_batch(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.financial_batch(id).await)
+}
+
+async fn fl_policy(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.policy(id).await.map(|policy| PolicyAnswer { policy }))
+}
+
+async fn fl_publish_policy(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(policy): Json<PeriodicPolicy>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.publish_policy(&actor, id, &policy).await)
+}
+
+async fn fl_validate_policy(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(policy): Json<PeriodicPolicy>,
+) -> Response {
+    caller!(s, h);
+    fl_done(s.1.validate_policy(&policy).await)
+}
+
+async fn fl_basis_ids(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Query(q): Query<BasisFilter>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(
+        s.1.basis_ids(q.policy_id, q.account_id)
+            .await
+            .map(|ids| Ids { ids }),
+    )
+}
+
+async fn fl_capture_basis(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<BasisCapture>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.capture_basis(&actor, b.key, &b.input).await)
+}
+
+async fn fl_basis(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.basis(id).await)
+}
+
+async fn fl_basis_audit(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Query(q): Query<After>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.basis_audit_ids(q.after).await.map(|ids| Ids { ids }))
+}
+
+async fn fl_consent_source(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.consent_source(id).await)
+}
+
+async fn fl_active_page(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Query(q): Query<After>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.active_page(q.after).await.map(|page| {
+        page.into_iter()
+            .map(|(id, actor)| ActiveActivation { id, actor })
+            .collect::<Vec<_>>()
+    }))
+}
+
+async fn fl_activate(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(details): Json<ActivationDetails>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.activate(&actor, &details).await)
+}
+
+async fn fl_activation(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    match s.1.activation(id).await {
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        other => fl_reply(other),
+    }
+}
+
+async fn fl_stop_activation(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ActivationStop>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.stop_activation(&actor, id, &b.reason).await)
+}
+
+async fn fl_next_due(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.next_due(id).await.map(|due| DueAnswer { due }))
+}
+
+async fn fl_period(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path((id, start)): Path<(Uuid, NaiveDate)>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(
+        s.1.period(id, start)
+            .await
+            .map(|period| PeriodAnswer { period }),
+    )
+}
+
+async fn fl_post_period(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path((id, start)): Path<(Uuid, NaiveDate)>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.post_period(&actor, id, start).await)
+}
+
+async fn fl_correction_source(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(s.1.correction_source(id).await)
+}
+
+async fn fl_corrected(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(
+        s.1.corrected(id)
+            .await
+            .map(|corrected| Corrected { corrected }),
+    )
+}
+
+async fn fl_execute_correction(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(details): Json<CorrectionDetails>,
+) -> Response {
+    let actor = acting!(s, h);
+    fl_reply(s.1.execute_correction(&actor, id, &details).await)
+}
+
+async fn fl_correction_receipt(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(details): Json<CorrectionDetails>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(
+        s.1.correction_receipt(id, &details)
+            .await
+            .map(|receipt| ReceiptAnswer { receipt }),
+    )
+}
+
+async fn fl_liquidity_action(
+    State(s): State<FinanceLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<LiquidityBooking>,
+) -> Response {
+    caller!(s, h);
+    fl_reply(
+        s.1.execute_liquidity_action(&b.details, &b.digest, b.maker, b.checker)
+            .await
+            .map(|(batch_id, created)| LiquidityBooked { batch_id, created }),
+    )
 }
 
 type JourneyLedger = Arc<(IdentityService, LedgerPort)>;
@@ -560,6 +985,14 @@ pub fn payments(identity: IdentityService, payments: Arc<bank_payments::Payments
             get(beneficiaries),
         )
         .route("/internal/v1/payments/quality-facts", get(payments_quality))
+        .route(
+            "/internal/v1/payments/finance/payment-lineage",
+            post(payment_lineage),
+        )
+        .route(
+            "/internal/v1/payments/finance/credit-lineage",
+            post(credit_lineage),
+        )
         .route("/internal/v1/payments/partner/quotes", post(quote))
         .route("/internal/v1/payments/partner/payments", post(draft))
         .route(
@@ -580,6 +1013,32 @@ fn payment_failure(error: anyhow::Error) -> Response {
 }
 
 /// Open submissions and reconciliation breaks, for data's quality checks (P5 step 5E).
+/// Payment lineage for finance's reconciliations (P5 step 7E): one bounded snapshot; over the limit is 422.
+async fn payment_lineage(
+    State(s): State<Payments>,
+    h: HeaderMap,
+    Json(b): Json<LineageRequest>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let reader = bank_payments::finance::FinanceReader::new(s.1.pool.clone());
+    fl_reply(reader.snapshot(b.range, &b.ids).await)
+}
+
+/// Credit lineage for finance's reconciliations (P5 step 7E).
+async fn credit_lineage(
+    State(s): State<Payments>,
+    h: HeaderMap,
+    Json(b): Json<LineageRequest>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let reader = bank_payments::finance::FinanceReader::new(s.1.pool.clone());
+    fl_reply(reader.credit_snapshot(b.range, &b.ids).await)
+}
+
 async fn payments_quality(State(s): State<Payments>, h: HeaderMap) -> Response {
     if let Err(status) = s.0.internal_caller(&h).await {
         return status.into_response();
@@ -824,6 +1283,7 @@ pub fn controls(
             post(change_execution),
         )
         .route("/internal/v1/controls/changes/{id}", post(change_proposal))
+        .route("/internal/v1/controls/changes/{id}", get(change_record))
         .route(
             "/internal/v1/controls/changes/{id}/approval",
             post(change_approval),
@@ -872,6 +1332,32 @@ async fn change_proposal(
         )
         .await
         .map(|id| bank_controls::authority::Proposal { id }),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindQuery {
+    kind: String,
+}
+
+/// A change proposal's record, for an owner that checks its own request against controls' approval (P5 step 7D).
+async fn change_record(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(q): Query<KindQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let Some(kind) = ChangeKind::from_code(&q.kind) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.change_record(id, kind)
+            .await
+            .map(|change| bank_controls::authority::ChangeAnswer { change }),
     )
 }
 

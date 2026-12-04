@@ -1169,6 +1169,67 @@
             "description": "Dependency unavailable"
           }
         }
+      },
+      "get": {
+        "operationId": "internalControlsChangeRecord",
+        "summary": "A change proposal's record, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "change"
+                  ],
+                  "properties": {
+                    "change": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
       }
     },
     "/internal/v1/controls/changes/{id}/approval": {

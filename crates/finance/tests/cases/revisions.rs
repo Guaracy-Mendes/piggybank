@@ -19,7 +19,7 @@ fn input(a: Uuid, b: Uuid) -> bank_finance::revisions::RevisionInput {
     }
 }
 async fn grant(f: &Fixture, who: &ActorContext, role: &str, cap: &str) -> Result<()> {
-    let person = f.f.controls.person(who).await?;
+    let person = f.controls.person(who).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,$3,now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).bind(role).execute(&f.db.migrator).await?;
     sqlx::query("INSERT INTO controls.case_queue_members(queue,person_id,capability) VALUES('finance-operations',$1,$2) ON CONFLICT(queue,person_id,capability) DO UPDATE SET revoked_at=NULL").bind(person.0).bind(cap).execute(&f.db.migrator).await?;
     Ok(())
@@ -48,7 +48,7 @@ async fn independent_exact_scope_and_recovery_of_registration_and_publication_ac
             .is_err()
     );
     // Controls committed registration, but Finance never received the acknowledgment.
-    f.f.controls
+    f.controls
         .propose_change_id(
             &f.maker,
             staged.id,
@@ -80,8 +80,8 @@ async fn independent_exact_scope_and_recovery_of_registration_and_publication_ac
         1
     );
     let alias = actor("maker-approver-alias");
-    f.f.controls
-        .link_person(&alias, f.f.controls.person(&f.maker).await?)
+    f.controls
+        .link_person(&alias, f.controls.person(&f.maker).await?)
         .await?;
     grant(&f, &alias, "finance_approver", "APPROVE").await?;
     assert!(
@@ -104,7 +104,7 @@ async fn independent_exact_scope_and_recovery_of_registration_and_publication_ac
             .await?;
     assert_eq!(approved.state, "APPROVED");
     assert!(
-        f.f.controls
+        f.controls
             .approved_change(
                 &f.maker,
                 staged.id,
@@ -173,7 +173,7 @@ async fn publication_prevents_forks_cycles_cross_periods_and_other_makers() -> R
             .await?;
     }
     let other = actor("other-finance-maker");
-    f.f.controls.link_person(&other, PartyId::new()).await?;
+    f.controls.link_person(&other, PartyId::new()).await?;
     grant(&f, &other, "finance_adjuster", "REVIEW").await?;
     assert!(
         f.f.publish_report_revision(&other, p.id, &p.details_digest)
@@ -223,7 +223,7 @@ async fn revocation_and_expired_proofs_cannot_publish_new_links() -> Result<()> 
             .await?;
     f.f.approve_report_revision(&f.checker, p.id, &p.details_digest)
         .await?;
-    let checker = f.f.controls.person(&f.checker).await?;
+    let checker = f.controls.person(&f.checker).await?;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE person_id=$1 AND queue='finance-operations' AND capability='APPROVE'").bind(checker.0).execute(&f.db.migrator).await?;
     assert!(
         f.f.publish_report_revision(&f.maker, p.id, &p.details_digest)
@@ -250,7 +250,7 @@ async fn revocation_and_expired_proofs_cannot_publish_new_links() -> Result<()> 
             .await
             .is_err()
     );
-    let maker = f.f.controls.person(&f.maker).await?;
+    let maker = f.controls.person(&f.maker).await?;
     sqlx::query("UPDATE controls.role_grants SET revoked_at=now() WHERE person_id=$1 AND role='finance_adjuster'").bind(maker.0).execute(&f.db.migrator).await?;
     assert!(
         f.f.publish_report_revision(&f.maker, p.id, &p.details_digest)
@@ -272,8 +272,8 @@ async fn registration_pages_pass_revoked_requests_and_recover_later_work() -> Re
     let p =
         f.f.propose_report_revision(&f.maker, Uuid::new_v4(), &input(a.report.id, b.report.id))
             .await?;
-    let maker = f.f.controls.person(&f.maker).await?;
-    let checker = f.f.controls.person(&f.checker).await?;
+    let maker = f.controls.person(&f.maker).await?;
+    let checker = f.controls.person(&f.checker).await?;
     for n in 1..=50 {
         sqlx::query("INSERT INTO finance.report_revision_requests(id,original_report_id,replacement_report_id,issuer,subject,client_id,request_key,actor_context,maker_person,details,details_digest,expires_at) SELECT $2,original_report_id,replacement_report_id,issuer,subject,client_id,$3,actor_context,maker_person,details,details_digest,expires_at FROM finance.report_revision_requests WHERE id=$1").bind(p.id).bind(Uuid::from_u128(n)).bind(Uuid::new_v4()).execute(&f.db.migrator).await?;
     }

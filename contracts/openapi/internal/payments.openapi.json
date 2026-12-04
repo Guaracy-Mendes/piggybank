@@ -457,6 +457,166 @@
           }
         }
       }
+    },
+    "/internal/v1/payments/finance/payment-lineage": {
+      "post": {
+        "operationId": "internalPaymentsFinancePaymentLineage",
+        "summary": "Payment lineage for finance's reconciliations",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "range",
+                  "ids"
+                ],
+                "properties": {
+                  "range": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "fromDate",
+                      "toDate"
+                    ],
+                    "properties": {
+                      "fromDate": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "toDate": {
+                        "type": "string",
+                        "format": "date"
+                      }
+                    }
+                  },
+                  "ids": {
+                    "type": "array",
+                    "maxItems": 3000,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PaymentLineageSnapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "`bank_payments::finance::PaymentLineageSnapshot`: one repeatable-read snapshot."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "422": {
+            "description": "Invalid range or snapshot limit exceeded; narrow the reporting period"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/payments/finance/credit-lineage": {
+      "post": {
+        "operationId": "internalPaymentsFinanceCreditLineage",
+        "summary": "Credit lineage for finance's reconciliations",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "range",
+                  "ids"
+                ],
+                "properties": {
+                  "range": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "fromDate",
+                      "toDate"
+                    ],
+                    "properties": {
+                      "fromDate": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "toDate": {
+                        "type": "string",
+                        "format": "date"
+                      }
+                    }
+                  },
+                  "ids": {
+                    "type": "array",
+                    "maxItems": 3000,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "CreditLineageSnapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "`bank_payments::finance::CreditLineageSnapshot`: one repeatable-read snapshot."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "422": {
+            "description": "Invalid range or snapshot limit exceeded; narrow the reporting period"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -111,6 +111,8 @@ pub struct BasisPage {
     pub items: Vec<BasisItem>,
     pub next_after: Option<u32>,
 }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BasisArchive {
     pub detail: BasisDetail,
     pub items: Vec<BasisItem>,

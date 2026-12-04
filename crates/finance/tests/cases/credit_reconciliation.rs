@@ -665,7 +665,7 @@ async fn credit_reconciliation_case_cursor_wraps_past_conflicts_and_recovers_los
     actor.issuer = "urn:piggybank:finance".into();
     actor.client_id = "bank-worker".into();
     actor.trust = TrustContext::Service;
-    let cases = Cases::new(x.f.f.controls.pool.clone());
+    let cases = Cases::new(x.f.controls.pool.clone());
     let first: Uuid = pending[0].get("id");
     let movement: Uuid = pending[0].get("movement_id");
     let expected = cases

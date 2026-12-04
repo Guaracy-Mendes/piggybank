@@ -8,6 +8,7 @@ pub mod credit_accounting;
 pub mod delegation;
 pub mod finality;
 pub mod finance;
+pub mod finance_port;
 pub mod finance_snapshot;
 pub mod inquiry;
 pub mod liquidity;

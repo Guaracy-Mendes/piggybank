@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use bank_platform::domain::{ActorContext, TrustContext, fingerprint};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 #[derive(Clone, Copy)]
@@ -93,8 +93,8 @@ pub struct ApprovedChange {
     maker: Uuid,
     checker: Uuid,
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangeRecord {
     pub id: Uuid,
     pub resource_id: Uuid,

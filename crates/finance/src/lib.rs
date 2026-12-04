@@ -20,8 +20,7 @@ pub mod reports;
 pub mod revisions;
 pub mod settlement;
 pub mod settlement_set;
-use bank_controls::entitlements::Entitlements;
-use bank_core::{Core, finance::FinanceRecords};
+use bank_core::finance::FinanceRecords;
 use bank_platform::{
     database::Module,
     domain::{ActorContext, TrustContext},
@@ -36,15 +35,11 @@ use std::sync::Arc;
 pub struct Finance {
     pub pool: PgPool,
     pub core: Arc<dyn FinanceRecords>,
-    pub periodic: bank_core::accruals::PolicyRegistry,
-    pub bases: bank_core::accruals::basis::BasisRecords,
-    pub periodic_commands: bank_core::accruals::execution::PeriodicCommands,
-    pub corrections: bank_core::corrections::CorrectionCommands,
+    /// What finance asks of the ledger beyond its immutable sources: periodic policies, bases and activations, and
+    /// correction and liquidity bookings (P5 step 7D). In process or through the ledger's internal API.
+    pub ledger: bank_core::finance_port::FinanceLedger,
     pub payments: bank_payments::finance::FinanceReader,
-    /// Only for the ledger's own calls that still take controls in process (basis capture, periodic publication and
-    /// activation, correction execution); P5 step 7D replaces them with the ledger port.
-    pub controls: Entitlements,
-    /// What finance itself asks of controls: people, staff access, change proposals and approvals, its cases.
+    /// What finance itself asks of controls: people, staff access, change proposals, records and approvals, its cases.
     pub authority: bank_controls::authority::Authority,
     /// Outflow history and the warehouse watermark for liquidity forecasting (data's facts, P5 step 7A).
     pub liquidity: bank_data::liquidity::LiquidityFacts,
@@ -65,15 +60,17 @@ pub(crate) fn service_actor() -> ActorContext {
     }
 }
 pub async fn local() -> anyhow::Result<Arc<Finance>> {
+    let ledger =
+        bank_core::finance_port::FinanceLedger::new(bank_platform::service::Service::from_env()?)
+            .await?;
     Ok(Arc::new(Finance {
         pool: Module::Finance.connect().await?,
-        core: Arc::new(Core::new(Module::Core.connect().await?)),
-        periodic: Core::new(Module::Core.connect().await?).periodic_policies(),
-        bases: Core::new(Module::Core.connect().await?).periodic_bases(),
-        periodic_commands: Core::new(Module::Core.connect().await?).periodic_commands(),
-        corrections: Core::new(Module::Core.connect().await?).finance_corrections(),
-        payments: bank_payments::finance::FinanceReader::new(Module::Payments.connect().await?),
-        controls: Entitlements::new(Module::Controls.connect().await?),
+        core: Arc::new(ledger.clone()),
+        ledger,
+        payments: bank_payments::finance::FinanceReader::connect(
+            bank_platform::service::Service::from_env()?,
+        )
+        .await?,
         authority: bank_controls::authority::Authority::new(
             bank_platform::service::Service::from_env()?,
         )

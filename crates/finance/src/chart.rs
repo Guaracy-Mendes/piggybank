@@ -89,7 +89,7 @@ impl Finance {
             .execute(&mut *tx)
             .await?;
         let approved = self
-            .controls
+            .authority
             .approved_change(actor, proposal, ChangeKind::FinanceChart, chart.id, chart)
             .await?;
         let (maker, checker) = approved.people();

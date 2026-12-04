@@ -649,7 +649,7 @@ async fn group_reconciliation_owns_cases_after_lost_ack_and_wraps_beyond_fifty_c
     service.issuer = "urn:piggybank:finance".into();
     service.client_id = "bank-worker".into();
     service.trust = TrustContext::Service;
-    let cases = Cases::new(x.f.f.controls.pool.clone());
+    let cases = Cases::new(x.f.controls.pool.clone());
     let first: Uuid = pending[0].get("id");
     let operation: Uuid = pending[0].get("operation_id");
     let expected = cases

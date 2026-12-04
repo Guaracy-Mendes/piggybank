@@ -55,7 +55,7 @@ impl PaymentFixture {
             (&f.maker, "product_admin"),
             (&f.checker, "product_approver"),
         ] {
-            let person = f.f.controls.person(who).await?;
+            let person = f.controls.person(who).await?;
             sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,$3,now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).bind(role).execute(&f.db.migrator).await?;
         }
         let product = ProductVersion {
@@ -73,19 +73,19 @@ impl PaymentFixture {
             fee_basis_points: 0,
             chart_version: "synthetic-chart-v1".into(),
         };
-        let proposal =
-            f.f.controls
-                .propose_change(
-                    &f.maker,
-                    ChangeKind::Product,
-                    product.id,
-                    &product,
-                    Utc::now() + Duration::minutes(10),
-                )
-                .await?;
-        f.f.controls.approve_change(&f.checker, proposal).await?;
+        let proposal = f
+            .controls
+            .propose_change(
+                &f.maker,
+                ChangeKind::Product,
+                product.id,
+                &product,
+                Utc::now() + Duration::minutes(10),
+            )
+            .await?;
+        f.controls.approve_change(&f.checker, proposal).await?;
         f.core
-            .publish_product(&f.f.controls, &f.maker, proposal, &product)
+            .publish_product(&f.controls, &f.maker, proposal, &product)
             .await?;
         let mut accounts = vec![];
         for name in ["customer-a", "customer-b"] {
@@ -357,7 +357,7 @@ async fn reconciliation_exact_multiway_lineage_replay_and_current_authority_neve
             .await
             .is_err()
     );
-    let person = x.f.f.controls.person(&x.f.maker).await?;
+    let person = x.f.controls.person(&x.f.maker).await?;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE person_id=$1 AND queue='finance-operations'").bind(person.0).execute(&x.f.db.migrator).await?;
     assert!(
         x.f.f
@@ -761,7 +761,7 @@ async fn reconciliation_case_cursor_recovers_lost_ack_and_passes_fifty_bad_scope
     service.issuer = "urn:piggybank:finance".into();
     service.client_id = "bank-worker".into();
     service.trust = TrustContext::Service;
-    let cases = Cases::new(x.f.f.controls.pool.clone());
+    let cases = Cases::new(x.f.controls.pool.clone());
     let ack: Uuid = pending[0].get("id");
     let payment: Uuid = pending[0].get("payment_id");
     // Controls committed its case, then Finance's acknowledgment was lost.

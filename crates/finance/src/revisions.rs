@@ -208,7 +208,7 @@ impl Finance {
         let row=sqlx::query("SELECT q.*,p.published_at,p.checker_person FROM finance.report_revision_requests q LEFT JOIN finance.report_revisions p ON p.proposal_id=q.id WHERE q.id=$1").bind(id).fetch_one(&self.pool).await?;
         let d = draft(&row)?;
         let record = self
-            .controls
+            .authority
             .change_record(id, ChangeKind::FinanceReport)
             .await?;
         if let Some(r) = &record {
@@ -339,7 +339,7 @@ impl Finance {
         .await?;
         if !exists {
             let proof = self
-                .controls
+                .authority
                 .approved_change(
                     actor,
                     id,

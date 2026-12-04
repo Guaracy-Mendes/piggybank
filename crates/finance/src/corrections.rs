@@ -105,9 +105,12 @@ impl Finance {
         if let Some(r)=sqlx::query("SELECT * FROM finance.correction_requests WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4").bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).fetch_optional(&mut *tx).await?{
    let d=draft(&r)?;ensure!(d.details.original_batch_id==input.original_batch_id && d.details.reason==input.reason && d.maker==maker,CorrectionConflict);tx.commit().await?;return self.correction_request(actor,d.id).await
   }
-        let source = self.corrections.source(input.original_batch_id).await?;
+        let source = self
+            .ledger
+            .correction_source(input.original_batch_id)
+            .await?;
         ensure!(
-            !self.corrections.corrected(input.original_batch_id).await?,
+            !self.ledger.corrected(input.original_batch_id).await?,
             CorrectionConflict
         );
         let id = Uuid::new_v4();
@@ -153,7 +156,7 @@ impl Finance {
             .await?;
         let d = draft(&r)?;
         let control = self
-            .controls
+            .authority
             .change_record(id, ChangeKind::FinanceCorrection)
             .await?;
         if let Some(c) = &control {
@@ -165,7 +168,7 @@ impl Finance {
                 CorrectionConflict
             );
         }
-        let receipt = self.corrections.receipt(id, &d.details).await?;
+        let receipt = self.ledger.correction_receipt(id, &d.details).await?;
         if let (Some(c), Some(control)) = (&receipt, &control) {
             ensure!(
                 control.checker_person == Some(c.checker_person) && control.state == "APPROVED",
@@ -180,11 +183,7 @@ impl Finance {
         }
         let state = if receipt.is_some() {
             "EXECUTED".into()
-        } else if self
-            .corrections
-            .corrected(d.details.original_batch_id)
-            .await?
-        {
+        } else if self.ledger.corrected(d.details.original_batch_id).await? {
             "SOURCE_ALREADY_CORRECTED".into()
         } else if d.expires <= Utc::now() {
             "EXPIRED".into()
@@ -289,11 +288,8 @@ impl Finance {
         );
         // Persist the attempt before the Core boundary. Missing response never asserts financial failure.
         sqlx::query("INSERT INTO finance.correction_attempts(id,request_id,actor_context,observed_reason) VALUES($1,$2,$3,'EXECUTION_REQUESTED_RECEIPT_NOT_YET_OBSERVED')").bind(Uuid::new_v4()).bind(id).bind(serde_json::to_value(actor)?).execute(&self.pool).await?;
-        let result = self
-            .corrections
-            .execute(&self.controls, actor, id, &r.details)
-            .await;
-        let observed = self.corrections.receipt(id, &r.details).await;
+        let result = self.ledger.execute_correction(actor, id, &r.details).await;
+        let observed = self.ledger.correction_receipt(id, &r.details).await;
         let confirmed = matches!(&observed, Ok(Some(_)));
         let mut tx = self.pool.begin().await?;
         sqlx::query("INSERT INTO finance.correction_attempts(id,request_id,actor_context,observed_reason) VALUES($1,$2,$3,$4)").bind(Uuid::new_v4()).bind(id).bind(serde_json::to_value(actor)?).bind(if confirmed{"NATIVE_RECEIPT_OBSERVED"}else if observed.is_err(){"NATIVE_RECEIPT_INQUIRY_UNAVAILABLE"}else{"NATIVE_RECEIPT_NOT_OBSERVED"}).execute(&mut *tx).await?;

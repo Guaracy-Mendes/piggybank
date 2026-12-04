@@ -1,14 +1,89 @@
 //! Bounded Finance inquiry port. This reader has no payment command capability.
+//!
+//! In process where this process may hold the payments role, otherwise through payments' internal API
+//! (`/internal/v1/payments/finance/...`, P5 step 7E). Both read one repeatable-read snapshot with the same limits.
 use anyhow::{Result, ensure};
 use bank_core::finance_snapshot::{ReportRange, SnapshotLimitExceeded};
+use bank_identity::internal::ServiceClient;
+use bank_platform::{database::Module, service::Service};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 #[derive(Clone)]
-pub struct FinanceReader {
+pub enum FinanceReader {
+    Local(LocalReader),
+    Remote(ServiceClient),
+}
+#[derive(Clone)]
+pub struct LocalReader {
     pool: PgPool,
+}
+/// A lineage request: the report range and the payment or credit ids it must include.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LineageRequest {
+    pub range: ReportRange,
+    pub ids: Vec<Uuid>,
+}
+impl FinanceReader {
+    pub fn new(pool: PgPool) -> Self {
+        Self::Local(LocalReader { pool })
+    }
+    pub async fn connect(service: Service) -> Result<Self> {
+        Ok(if service.may_use(Module::Payments) {
+            Self::new(Module::Payments.connect().await?)
+        } else {
+            Self::Remote(ServiceClient::new()?)
+        })
+    }
+    pub async fn snapshot(
+        &self,
+        range: ReportRange,
+        ids: &[Uuid],
+    ) -> Result<PaymentLineageSnapshot> {
+        match self {
+            Self::Local(reader) => reader.snapshot(range, ids).await,
+            Self::Remote(client) => {
+                let body = LineageRequest {
+                    range,
+                    ids: ids.to_vec(),
+                };
+                client
+                    .post(
+                        Service::Payments,
+                        "/internal/v1/payments/finance/payment-lineage",
+                        None,
+                        &body,
+                    )
+                    .await
+            }
+        }
+    }
+    pub async fn credit_snapshot(
+        &self,
+        range: ReportRange,
+        ids: &[Uuid],
+    ) -> Result<CreditLineageSnapshot> {
+        match self {
+            Self::Local(reader) => reader.credit_snapshot(range, ids).await,
+            Self::Remote(client) => {
+                let body = LineageRequest {
+                    range,
+                    ids: ids.to_vec(),
+                };
+                client
+                    .post(
+                        Service::Payments,
+                        "/internal/v1/payments/finance/credit-lineage",
+                        None,
+                        &body,
+                    )
+                    .await
+            }
+        }
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,10 +108,7 @@ pub struct PaymentLineageSnapshot {
     pub as_of: DateTime<Utc>,
     pub payments: Vec<PaymentLineage>,
 }
-impl FinanceReader {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
-    }
+impl LocalReader {
     pub async fn snapshot(
         &self,
         range: ReportRange,
@@ -109,7 +181,7 @@ pub struct CreditLineageSnapshot {
     pub as_of: DateTime<Utc>,
     pub credits: Vec<CreditLineage>,
 }
-impl FinanceReader {
+impl LocalReader {
     pub async fn credit_snapshot(
         &self,
         range: ReportRange,

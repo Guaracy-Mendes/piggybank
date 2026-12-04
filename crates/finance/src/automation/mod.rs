@@ -56,7 +56,7 @@ impl Finance {
         let maker: Uuid = serde_json::from_value(command["maker"].clone())?;
         let checker: Uuid = serde_json::from_value(command["checker"].clone())?;
         let (batch, created) = self
-            .corrections
+            .ledger
             .execute_liquidity_action(
                 &command["details"],
                 command["digest"].as_str().unwrap_or_default(),

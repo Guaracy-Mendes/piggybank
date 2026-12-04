@@ -34,7 +34,7 @@ async fn relay_progresses_past_fifty_malformed_events_without_discarding_them() 
     .bind(Uuid::from_u128(50))
     .fetch_one(&f.f.pool)
     .await?;
-    let verified = AuditLog::new(f.f.controls.pool.clone())
+    let verified = AuditLog::new(f.controls.pool.clone())
         .verify("finance")
         .await?;
     f.close().await?;
@@ -61,7 +61,7 @@ async fn native_receipt_recovers_committed_controls_append_without_reappend() ->
     let id = Uuid::new_v4();
     let record = AuditRecord::new(&f.maker, "finance.test.ack", id, id);
     enqueue(&f, id, &record).await?;
-    let digest = AuditLog::new(f.f.controls.pool.clone())
+    let digest = AuditLog::new(f.controls.pool.clone())
         .append(id, "finance", &record)
         .await?;
     sqlx::query(
@@ -82,7 +82,7 @@ async fn native_receipt_recovers_committed_controls_append_without_reappend() ->
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM controls.audit_events WHERE id=$1")
             .bind(id)
-            .fetch_one(&f.f.controls.pool)
+            .fetch_one(&f.controls.pool)
             .await?,
         1
     );
@@ -107,7 +107,7 @@ async fn identity_conflict_and_invalid_codes_remain_pending_while_later_events_d
     let bad = Uuid::from_u128(1);
     let good = Uuid::from_u128(3);
     let original = AuditRecord::new(&f.maker, "finance.test.original", bad, bad);
-    AuditLog::new(f.f.controls.pool.clone())
+    AuditLog::new(f.controls.pool.clone())
         .append(bad, "different-stream", &original)
         .await?;
     enqueue(&f, bad, &original).await?;
@@ -329,7 +329,7 @@ async fn concurrent_workers_keep_one_native_event_and_persist_wrapping_progress_
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM controls.audit_events WHERE stream='finance'"
         )
-        .fetch_one(&f.f.controls.pool)
+        .fetch_one(&f.controls.pool)
         .await?,
         70
     );
@@ -358,12 +358,12 @@ async fn concurrent_workers_keep_one_native_event_and_persist_wrapping_progress_
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM controls.audit_events WHERE stream='finance'"
         )
-        .fetch_one(&f.f.controls.pool)
+        .fetch_one(&f.controls.pool)
         .await?,
         71
     );
     assert!(
-        AuditLog::new(f.f.controls.pool.clone())
+        AuditLog::new(f.controls.pool.clone())
             .verify("finance")
             .await?
     );

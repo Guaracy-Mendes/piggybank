@@ -5,7 +5,7 @@
 use crate::{
     cases::{CaseKind, Cases, NewCase},
     entitlements::Entitlements,
-    governance::{ApprovedChange, ChangeKind},
+    governance::{ApprovedChange, ChangeKind, ChangeRecord},
 };
 use anyhow::{Result, ensure};
 use bank_identity::internal::ServiceClient;
@@ -18,6 +18,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
+
+/// `{"change": null}` when controls has no such proposal.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeAnswer {
+    pub change: Option<ChangeRecord>,
+}
 
 #[derive(Clone)]
 pub enum Authority {
@@ -151,6 +158,22 @@ impl Authority {
                 );
                 change.assert_bound(kind.code(), resource, details)?;
                 Ok(change)
+            }
+        }
+    }
+
+    /// The proposal record of change `id` of `kind`, or `None` when controls has none (P5 step 7D).
+    pub async fn change_record(&self, id: Uuid, kind: ChangeKind) -> Result<Option<ChangeRecord>> {
+        match self {
+            Authority::Local(controls) => controls.change_record(id, kind).await,
+            Authority::Remote(client) => {
+                let path = format!("/internal/v1/controls/changes/{id}?kind={}", kind.code());
+                let answer: ChangeAnswer = client.get(Service::Controls, &path, None).await?;
+                ensure!(
+                    answer.change.as_ref().is_none_or(|c| c.id == id),
+                    "Change record scope changed"
+                );
+                Ok(answer.change)
             }
         }
     }

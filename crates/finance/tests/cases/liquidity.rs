@@ -5,8 +5,8 @@ use serde_json::Value;
 /// What the worker's consumers do (P5 step 7A): controls opens the cases finance requested and appends its audit
 /// records; finance keeps controls' case states. Exactly once per event, so relaying again is harmless.
 async fn relay(f: &Fixture) -> Result<()> {
-    let monitoring = bank_controls::monitoring::Monitoring::new(f.f.controls.pool.clone());
-    let audit = bank_controls::audit::AuditLog::new(f.f.controls.pool.clone());
+    let monitoring = bank_controls::monitoring::Monitoring::new(f.controls.pool.clone());
+    let audit = bank_controls::audit::AuditLog::new(f.controls.pool.clone());
     let events: Vec<Value> = sqlx::query_scalar(
         "SELECT document FROM finance.outbox WHERE document->>'eventType' IN ('liquidity-case.requested','audit.recorded') ORDER BY created_at,event_id",
     )
@@ -83,7 +83,7 @@ async fn gate(f: &Fixture) -> Result<bool> {
 async fn dual(f: &Fixture) -> Result<ActorContext> {
     let a = actor("dual-role");
     let person = PartyId::new();
-    f.f.controls.link_person(&a, person).await?;
+    f.controls.link_person(&a, person).await?;
     for role in ["finance_adjuster", "finance_approver"] {
         sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,$3,now()+interval '1 day')")
             .bind(Uuid::new_v4()).bind(person.0).bind(role).execute(&f.db.migrator).await?;
@@ -258,15 +258,17 @@ async fn liquidity_forecasts_restrict_on_breach_escalate_reproduce_and_automate_
         .bind(&tampered)
         .fetch_one(&f.db.migrator)
         .await?;
-    let refused =
-        f.f.corrections
-            .execute_liquidity_action(&tampered, &digest2, maker, checker)
-            .await;
+    let refused = f
+        .core
+        .finance_corrections()
+        .execute_liquidity_action(&tampered, &digest2, maker, checker)
+        .await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("Approved liquidity action required"));
-    let swapped =
-        f.f.corrections
-            .execute_liquidity_action(&details, &digest, checker, maker)
-            .await;
+    let swapped = f
+        .core
+        .finance_corrections()
+        .execute_liquidity_action(&details, &digest, checker, maker)
+        .await;
     assert!(format!("{:#}", swapped.unwrap_err()).contains("identity conflict"));
 
     // 6. Stale evidence supersedes a newer proposal: missing or stale evidence never justifies an automated action.

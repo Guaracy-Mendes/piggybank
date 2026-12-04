@@ -88,17 +88,17 @@ async fn prepared(
             Uuid::parse_str("4f1a780b-3e31-48ef-a294-000000000005")?,
             "INTEREST_EXPENSE".into(),
         );
-        let approval =
-            f.f.controls
-                .propose_change(
-                    &f.maker,
-                    ChangeKind::FinanceChart,
-                    chart.id,
-                    &chart,
-                    Utc::now() + Duration::hours(1),
-                )
-                .await?;
-        f.f.controls.approve_change(&f.checker, approval).await?;
+        let approval = f
+            .controls
+            .propose_change(
+                &f.maker,
+                ChangeKind::FinanceChart,
+                chart.id,
+                &chart,
+                Utc::now() + Duration::hours(1),
+            )
+            .await?;
+        f.controls.approve_change(&f.checker, approval).await?;
         f.f.publish_chart(&f.maker, approval, &chart).await?;
     }
     if amount > 0 {
@@ -115,7 +115,7 @@ async fn prepared(
     let c = t
         .request_periodic_enrollment(
             &f.core,
-            &f.f.controls,
+            &f.controls,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &super::enrollment::accept(&o),
@@ -159,14 +159,14 @@ async fn prepared(
     let first: NaiveDate =
         serde_json::from_value(active.receipt.unwrap().activation["firstPeriodStart"].clone())?;
     let view = t
-        .periodic_enrollment(&f.core, &f.f.controls, &a, account, o.material.id)
+        .periodic_enrollment(&f.core, &f.controls, &a, account, o.material.id)
         .await?;
     view.validate()?;
     assert_eq!(view.status, "ACTIVE");
     assert!(
         t.withdraw_periodic_enrollment(
             &f.core,
-            &f.f.controls,
+            &f.controls,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &WithdrawalInput {
@@ -325,7 +325,7 @@ async fn daily_accrual_closes_native_booked_prefix_prevents_backdating_and_has_l
     let p = f
         .core
         .periodic_commands()
-        .post(&f.f.controls, &f.maker, id, start)
+        .post(&f.controls, &f.maker, id, start)
         .await?;
     assert_eq!(p.amount_minor, "10");
     assert_eq!(p.period["closingBookedMinor"], json!("100000"));
@@ -364,7 +364,7 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
     let r = f
         .core
         .periodic_commands()
-        .post(&f.f.controls, &f.maker, id, start)
+        .post(&f.controls, &f.maker, id, start)
         .await?;
     assert!(r.posted);
     assert!(r.batch_id.is_none());
@@ -377,19 +377,14 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
     );
     f.core
         .periodic_commands()
-        .stop(
-            &f.f.controls,
-            &f.maker,
-            id,
-            "Stop future periodic processing",
-        )
+        .stop(&f.controls, &f.maker, id, "Stop future periodic processing")
         .await?;
     clock(&f, start + Duration::days(2)).await?;
     assert!(f.core.periodic_commands().next_due(id).await?.is_none());
     assert!(
         f.core
             .periodic_commands()
-            .post(&f.f.controls, &f.maker, id, start + Duration::days(1))
+            .post(&f.controls, &f.maker, id, start + Duration::days(1))
             .await
             .is_err()
     );
@@ -403,7 +398,7 @@ async fn rehashed_finalization_amount_cannot_authorize_a_different_financial_eff
     let r = f
         .core
         .periodic_commands()
-        .finalize(&f.f.controls, &f.maker, id, start)
+        .finalize(&f.controls, &f.maker, id, start)
         .await?;
     let before = f.core.balance(account).await?;
     sqlx::query("ALTER TABLE core.periodic_finalizations DISABLE TRIGGER USER")
@@ -417,7 +412,7 @@ async fn rehashed_finalization_amount_cannot_authorize_a_different_financial_eff
     assert!(
         f.core
             .periodic_commands()
-            .post(&f.f.controls, &f.maker, id, start)
+            .post(&f.controls, &f.maker, id, start)
             .await
             .is_err()
     );

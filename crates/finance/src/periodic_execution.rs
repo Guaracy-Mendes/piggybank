@@ -70,7 +70,7 @@ impl Finance {
             .await?;
         self.authorize_staff(a, true).await?;
         if let Some(r)=sqlx::query("SELECT id,details FROM finance.periodic_activation_requests WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4").bind(&a.issuer).bind(&a.subject).bind(&a.client_id).bind(key).fetch_optional(&mut *tx).await? {let d:ActivationDetails=serde_json::from_value(r.get("details"))?;ensure!(d.consent_id==i.consent_id && d.counter_account_id==i.counter_account_id,"Activation key conflict");let id=r.get("id");tx.commit().await?;return self.periodic_activation(a,id).await;}
-        let source = self.periodic_commands.source(i.consent_id).await?;
+        let source = self.ledger.consent_source(i.consent_id).await?;
         ensure!(
             source["status"] == "PENDING_ACTIVATION",
             "Unactivated consent required"
@@ -105,16 +105,10 @@ impl Finance {
             d.id == id && fingerprint(&d)? == digest,
             "Activation draft integrity conflict"
         );
-        let receipt = match self.periodic_commands.activation(id).await {
-            Ok(r) => Some(r),
-            Err(e) if matches!(e.downcast_ref::<sqlx::Error>(),Some(sqlx::Error::Database(db)) if db.code().as_deref()==Some("P0002")) => {
-                None
-            }
-            Err(e) => return Err(e),
-        };
+        let receipt = self.ledger.activation(id).await?;
         let expires = r.get("expires_at");
         let c = self
-            .controls
+            .authority
             .change_record(id, ChangeKind::PeriodicActivation)
             .await?;
         if let Some(c) = &c {
@@ -139,7 +133,7 @@ impl Finance {
             id,
             maker_person: r.get("maker_person"),
             checker_person,
-            enrollment: self.periodic_commands.source(d.consent_id).await?,
+            enrollment: self.ledger.consent_source(d.consent_id).await?,
             details: d,
             digest,
             state,
@@ -199,9 +193,7 @@ impl Finance {
         self.authorize_staff(a, true).await?;
         let r = self.periodic_activation(a, id).await?;
         ensure!(r.digest == digest, "Exact activation digest required");
-        self.periodic_commands
-            .activate(&self.controls, a, &r.details)
-            .await?;
+        self.ledger.activate(a, &r.details).await?;
         self.periodic_activation(a, id).await
     }
     pub async fn queue_periodic_run(
@@ -222,7 +214,7 @@ impl Finance {
             .await?;
         if let Some(r)=sqlx::query("SELECT id,activation_id,period_start FROM finance.periodic_runs WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4").bind(&a.issuer).bind(&a.subject).bind(&a.client_id).bind(key).fetch_optional(&mut *tx).await?{ensure!(r.get::<Uuid,_>("activation_id")==i.activation_id && r.get::<NaiveDate,_>("period_start")==i.period_start,"Period key conflict");let id=r.get("id");tx.commit().await?;return self.periodic_run(a,id).await;}
         ensure!(
-            self.periodic_commands.next_due(i.activation_id).await? == Some(i.period_start),
+            self.ledger.next_due(i.activation_id).await? == Some(i.period_start),
             "Only the next closed due period may be queued"
         );
         let id = Uuid::new_v4();
@@ -276,7 +268,7 @@ impl Finance {
             period_start: start,
             operation_id: r.get("operation_id"),
             last_error: r.get("last_error"),
-            receipt: self.periodic_commands.period(activation, start).await?,
+            receipt: self.ledger.period(activation, start).await?,
         })
     }
     pub async fn periodic_runs(&self, a: &ActorContext) -> Result<Vec<PeriodRun>> {
@@ -299,13 +291,8 @@ impl Finance {
             .await?;
         let a: ActorContext = serde_json::from_value(r.get("actor_context"))?;
         match self
-            .periodic_commands
-            .post(
-                &self.controls,
-                &a,
-                r.get("activation_id"),
-                r.get("period_start"),
-            )
+            .ledger
+            .post_period(&a, r.get("activation_id"), r.get("period_start"))
             .await
         {
             Ok(receipt) => {
@@ -341,13 +328,13 @@ impl Finance {
             sqlx::query_scalar("SELECT last_activation FROM finance.periodic_run_cursor WHERE id")
                 .fetch_one(&self.pool)
                 .await?;
-        let active = self.periodic_commands.active_page(after).await?;
+        let active = self.ledger.active_page(after).await?;
         sqlx::query("UPDATE finance.periodic_run_cursor SET last_activation=$1 WHERE id")
             .bind(active.last().map(|(id, _)| *id).unwrap_or(Uuid::nil()))
             .execute(&self.pool)
             .await?;
         for (id, actor) in active {
-            match self.periodic_commands.next_due(id).await {
+            match self.ledger.next_due(id).await {
                 Ok(Some(start)) => {
                     let hash = fingerprint(&json!([id, start]))?;
                     let key = Uuid::parse_str(&hash[..32])?;

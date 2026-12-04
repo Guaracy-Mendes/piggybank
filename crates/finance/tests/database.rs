@@ -104,6 +104,8 @@ struct Fixture {
     db: TestDatabase,
     f: Finance,
     core: Core,
+    /// Controls in process, for tests that act on controls or call the ledger's commands directly.
+    controls: Entitlements,
     maker: ActorContext,
     checker: ActorContext,
     chart: ChartVersion,
@@ -130,15 +132,14 @@ impl Fixture {
         let f = Finance {
             pool: db.module(Module::Finance).await?,
             core: Arc::new(core.clone()),
-            periodic: core.periodic_policies(),
-            bases: core.periodic_bases(),
-            periodic_commands: core.periodic_commands(),
-            corrections: core.finance_corrections(),
+            ledger: bank_core::finance_port::FinanceLedger::Local {
+                core: core.clone(),
+                controls: controls.clone(),
+            },
             payments: bank_payments::finance::FinanceReader::new(
                 db.module(Module::Payments).await?,
             ),
             authority: controls.clone().into(),
-            controls,
             liquidity: bank_data::liquidity::LiquidityFacts::Local(db.module(Module::Data).await?),
             audit: bank_controls::audit::AuditPort::Local(bank_controls::audit::AuditLog::new(
                 db.module(Module::Controls).await?,
@@ -178,6 +179,7 @@ impl Fixture {
             db,
             f,
             core,
+            controls,
             maker,
             checker,
             chart,
@@ -187,7 +189,6 @@ impl Fixture {
     }
     async fn publish(&self, chart: &ChartVersion) -> Result<Uuid> {
         let p = self
-            .f
             .controls
             .propose_change(
                 &self.maker,
@@ -197,7 +198,7 @@ impl Fixture {
                 Utc::now() + Duration::hours(1),
             )
             .await?;
-        self.f.controls.approve_change(&self.checker, p).await?;
+        self.controls.approve_change(&self.checker, p).await?;
         self.f.publish_chart(&self.maker, p, chart).await?;
         Ok(p)
     }
@@ -254,7 +255,7 @@ impl Fixture {
     }
     async fn close(self) -> Result<()> {
         self.f.pool.close().await;
-        self.f.controls.pool.close().await;
+        self.controls.pool.close().await;
         self.f.operations.pool.close().await;
         self.core.pool.close().await;
         self.db.close().await
@@ -264,36 +265,31 @@ impl Fixture {
 #[tokio::test]
 async fn independent_chart_sealed_exact_export_and_provider_dedup() -> Result<()> {
     let f = Fixture::new().await?;
-    let proposal =
-        f.f.controls
-            .propose_change(
-                &f.maker,
-                ChangeKind::FinanceChart,
-                f.chart.id,
-                &f.chart,
-                Utc::now() + Duration::hours(1),
-            )
-            .await?;
-    assert!(
-        f.f.controls
-            .approve_change(&f.maker, proposal)
-            .await
-            .is_err()
-    );
-    let alias = actor("same-person-alias");
-    f.f.controls
-        .link_person(&alias, f.f.controls.person(&f.maker).await?)
+    let proposal = f
+        .controls
+        .propose_change(
+            &f.maker,
+            ChangeKind::FinanceChart,
+            f.chart.id,
+            &f.chart,
+            Utc::now() + Duration::hours(1),
+        )
         .await?;
-    assert!(f.f.controls.approve_change(&alias, proposal).await.is_err());
+    assert!(f.controls.approve_change(&f.maker, proposal).await.is_err());
+    let alias = actor("same-person-alias");
+    f.controls
+        .link_person(&alias, f.controls.person(&f.maker).await?)
+        .await?;
+    assert!(f.controls.approve_change(&alias, proposal).await.is_err());
     assert!(
         f.f.publish_chart(&f.maker, proposal, &f.chart)
             .await
             .is_err()
     );
-    f.f.controls.approve_change(&f.checker, proposal).await?;
+    f.controls.approve_change(&f.checker, proposal).await?;
     let other = actor("other-finance-maker");
     let person = PartyId::new();
-    f.f.controls.link_person(&other, person).await?;
+    f.controls.link_person(&other, person).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'finance_adjuster',now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).execute(&f.db.migrator).await?;
     assert!(f.f.publish_chart(&other, proposal, &f.chart).await.is_err());
     let mut changed = f.chart.clone();
@@ -602,7 +598,7 @@ async fn conflicting_gl_receipt_quarantined_and_owned_without_core_changes() -> 
             .await?,
         1
     );
-    let person = f.f.controls.person(&f.maker).await?;
+    let person = f.controls.person(&f.maker).await?;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE queue='finance-operations' AND person_id=$1").bind(person.0).execute(&f.db.migrator).await?;
     assert!(
         f.f.retry_export(&f.maker, work.id, key, "Provider receipt corrected")
@@ -660,7 +656,7 @@ async fn missing_mapping_discovery_repaired_and_revoked_chart_authority_denied()
         .await?,
         "MATCHED"
     );
-    let checker = f.f.controls.person(&f.checker).await?;
+    let checker = f.controls.person(&f.checker).await?;
     sqlx::query("UPDATE controls.role_grants SET revoked_at=now() WHERE person_id=$1 AND role='finance_approver'").bind(checker.0).execute(&f.db.migrator).await?;
     assert!(f.f.publish_chart(&f.maker, p, &f.chart).await.is_err());
     let values = f.core.batch_ids(Uuid::nil()).await?;
@@ -918,7 +914,7 @@ async fn report_membership_exact_totals_and_missing_evidence_are_immutable_acros
     assert_eq!(expired.report.liquidity.status, "FRESH");
     assert_eq!(expired.current_liquidity_status, "STALE");
     assert!(f.f.staff_liquidity(&f.maker).await?.available.is_none());
-    let person = f.f.controls.person(&f.maker).await?;
+    let person = f.controls.person(&f.maker).await?;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE person_id=$1 AND queue='finance-operations'").bind(person.0).execute(&f.db.migrator).await?;
     assert!(f.f.create_report(&f.maker, key, range()).await.is_err());
     assert!(f.f.report_detail(&f.maker, before.report.id).await.is_err());

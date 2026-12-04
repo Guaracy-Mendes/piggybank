@@ -163,6 +163,10 @@ pub fn router(identity: IdentityService, finance: Arc<Finance>) -> Router {
         .with_state(Arc::new((identity, finance)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // The ledger's answer over its internal API (P5 step 7D) keeps the status its typed refusal maps to.
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<bank_finance::audit::AuditDeliveryConflict>()
         .is_some()
     {
@@ -929,8 +933,8 @@ async fn stop_periodic_activation(
     Json(body): Json<PeriodicStop>,
 ) -> Result<Json<bank_finance::periodic_execution::ActivationRequest>, StatusCode> {
     let a = s.0.authenticate(&h, Trust::Workforce, true).await?;
-    s.1.periodic_commands
-        .stop(&s.1.controls, &a.actor, id, &body.reason)
+    s.1.ledger
+        .stop_activation(&a.actor, id, &body.reason)
         .await
         .map_err(error)?;
     s.1.periodic_activation(&a.actor, id)

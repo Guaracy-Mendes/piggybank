@@ -28,22 +28,22 @@ pub(super) async fn setup(f: &Fixture) -> Result<PolicyInput> {
         (&f.maker, "product_admin"),
         (&f.checker, "product_approver"),
     ] {
-        let person = f.f.controls.person(actor).await?;
+        let person = f.controls.person(actor).await?;
         sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,$3,now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).bind(role).execute(&f.db.migrator).await?;
     }
-    let proposal =
-        f.f.controls
-            .propose_change(
-                &f.maker,
-                ChangeKind::Product,
-                product.id,
-                &product,
-                Utc::now() + Duration::hours(1),
-            )
-            .await?;
-    f.f.controls.approve_change(&f.checker, proposal).await?;
+    let proposal = f
+        .controls
+        .propose_change(
+            &f.maker,
+            ChangeKind::Product,
+            product.id,
+            &product,
+            Utc::now() + Duration::hours(1),
+        )
+        .await?;
+    f.controls.approve_change(&f.checker, proposal).await?;
     f.core
-        .publish_product(&f.f.controls, &f.maker, proposal, &product)
+        .publish_product(&f.controls, &f.maker, proposal, &product)
         .await?;
     Ok(PolicyInput {
         policy: PeriodicPolicy {
@@ -98,7 +98,7 @@ async fn durable_registration_canonical_independence_and_core_receipt_replay() -
     let a = a?;
     assert_eq!(a.id, b?.id);
     assert_eq!(a.state, "STAGED");
-    f.f.controls
+    f.controls
         .propose_change_id(
             &f.maker,
             a.id,
@@ -122,10 +122,10 @@ async fn durable_registration_canonical_independence_and_core_receipt_replay() -
             .is_some()
     );
     let alias = actor("maker-other-login");
-    f.f.controls
-        .link_person(&alias, f.f.controls.person(&f.maker).await?)
+    f.controls
+        .link_person(&alias, f.controls.person(&f.maker).await?)
         .await?;
-    let person = f.f.controls.person(&f.maker).await?;
+    let person = f.controls.person(&f.maker).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'finance_approver',now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).execute(&f.db.migrator).await?;
     sqlx::query("INSERT INTO controls.case_queue_members(queue,person_id,capability) VALUES('finance-operations',$1,'APPROVE')").bind(person.0).execute(&f.db.migrator).await?;
     assert!(
@@ -142,10 +142,11 @@ async fn durable_registration_canonical_independence_and_core_receipt_replay() -
         f.f.approve_periodic_policy(&f.checker, a.id, &a.policy_digest)
             .await?;
     // Core committed, but Finance/caller never observed an acknowledgment.
-    let native =
-        f.f.periodic
-            .publish(&f.f.controls, &f.maker, a.id, &input.policy)
-            .await?;
+    let native = f
+        .core
+        .periodic_policies()
+        .publish(&f.controls, &f.maker, a.id, &input.policy)
+        .await?;
     let saved = f.f.periodic_policy_request(&f.maker, a.id).await?;
     assert_eq!(saved.state, "PUBLISHED");
     assert_eq!(saved.publication.unwrap().digest, native.digest);
@@ -255,7 +256,7 @@ async fn publication_rechecks_current_roles_queues_and_exact_proposal_kind() -> 
     let f = Fixture::new().await?;
     let input = setup(&f).await?;
     let p = approve(&f, &input).await?;
-    let checker = f.f.controls.person(&f.checker).await?.0;
+    let checker = f.controls.person(&f.checker).await?.0;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE person_id=$1 AND queue='finance-operations' AND capability='APPROVE'").bind(checker).execute(&f.db.migrator).await?;
     assert!(
         f.f.publish_periodic_policy(&f.maker, p.id, &p.policy_digest)
@@ -276,34 +277,36 @@ async fn publication_rechecks_current_roles_queues_and_exact_proposal_kind() -> 
         .bind(checker)
         .execute(&f.db.migrator)
         .await?;
-    let wrong =
-        f.f.controls
-            .propose_change(
-                &f.maker,
-                ChangeKind::FinanceChart,
-                input.policy.id,
-                &input.policy,
-                Utc::now() + Duration::hours(1),
-            )
-            .await?;
-    f.f.controls.approve_change(&f.checker, wrong).await?;
+    let wrong = f
+        .controls
+        .propose_change(
+            &f.maker,
+            ChangeKind::FinanceChart,
+            input.policy.id,
+            &input.policy,
+            Utc::now() + Duration::hours(1),
+        )
+        .await?;
+    f.controls.approve_change(&f.checker, wrong).await?;
     assert!(
-        f.f.periodic
-            .publish(&f.f.controls, &f.maker, wrong, &input.policy)
+        f.core
+            .periodic_policies()
+            .publish(&f.controls, &f.maker, wrong, &input.policy)
             .await
             .is_err()
     );
     let mut changed = input.policy.clone();
     changed.calendar.cutoff = "15:00:00".into();
     assert!(
-        f.f.periodic
-            .publish(&f.f.controls, &f.maker, p.id, &changed)
+        f.core
+            .periodic_policies()
+            .publish(&f.controls, &f.maker, p.id, &changed)
             .await
             .is_err()
     );
     f.f.publish_periodic_policy(&f.maker, p.id, &p.policy_digest)
         .await?;
-    let maker = f.f.controls.person(&f.maker).await?.0;
+    let maker = f.controls.person(&f.maker).await?.0;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=now() WHERE person_id=$1 AND capability='REVIEW'").bind(maker).execute(&f.db.migrator).await?;
     assert!(
         f.f.publish_periodic_policy(&f.maker, p.id, &p.policy_digest)
@@ -339,7 +342,7 @@ async fn immutable_versions_resolve_exact_boundaries_and_reject_overlap_races() 
     );
     assert_ne!(x.is_ok(), y.is_ok());
     let winner = if let Ok(x) = x { x } else { y? };
-    let registry = &f.f.periodic;
+    let registry = &f.core.periodic_policies();
     let product = first.policy.product_version_id;
     assert_eq!(
         registry
@@ -409,8 +412,8 @@ async fn bounded_cursor_advances_past_invalid_commands_and_repairs_lost_registra
             .await?;
     // Valid sealed commands whose original maker has lost the required queue capability.
     let bad = actor("poisoned-maker");
-    f.f.controls.link_person(&bad, PartyId::new()).await?;
-    let person = f.f.controls.person(&bad).await?.0;
+    f.controls.link_person(&bad, PartyId::new()).await?;
+    let person = f.controls.person(&bad).await?.0;
     for n in 1..=50 {
         sqlx::query("INSERT INTO finance.periodic_policy_requests(id,policy_id,issuer,subject,client_id,request_key,actor_context,maker_person,policy,policy_digest,reason,expires_at) SELECT $2,policy_id,$3,$4,$5,$6,$7,$8,policy,policy_digest,reason,expires_at FROM finance.periodic_policy_requests WHERE id=$1").bind(p.id).bind(Uuid::from_u128(n)).bind(&bad.issuer).bind(&bad.subject).bind(&bad.client_id).bind(Uuid::new_v4()).bind(serde_json::to_value(&bad)?).bind(person).execute(&f.db.migrator).await?;
     }
@@ -437,8 +440,8 @@ async fn native_function_binds_exact_document_and_expired_authority_cannot_publi
     let f = Fixture::new().await?;
     let input = setup(&f).await?;
     let p = approve(&f, &input).await?;
-    let maker = f.f.controls.person(&f.maker).await?.0;
-    let checker = f.f.controls.person(&f.checker).await?.0;
+    let maker = f.controls.person(&f.maker).await?.0;
+    let checker = f.controls.person(&f.checker).await?.0;
     let mut altered = input.policy.clone();
     altered.calculation = Calculation::MonthlyFixedFee { amount: money(123) };
     let native = f.db.module(Module::Core).await?;
@@ -473,8 +476,9 @@ async fn native_function_binds_exact_document_and_expired_authority_cannot_publi
     .execute(&f.db.migrator)
     .await?;
     assert!(
-        f.f.periodic
-            .publish(&f.f.controls, &f.maker, p.id, &input.policy)
+        f.core
+            .periodic_policies()
+            .publish(&f.controls, &f.maker, p.id, &input.policy)
             .await
             .is_err()
     );
@@ -483,7 +487,13 @@ async fn native_function_binds_exact_document_and_expired_authority_cannot_publi
             .await
             .is_err()
     );
-    assert!(f.f.periodic.get(input.policy.id).await?.is_none());
+    assert!(
+        f.core
+            .periodic_policies()
+            .get(input.policy.id)
+            .await?
+            .is_none()
+    );
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.journal_batches")
         .fetch_one(&f.db.migrator)
         .await?;
@@ -496,17 +506,17 @@ async fn publication_rechecks_expiry_after_waiting_for_the_native_rule_lock() ->
     let input = setup(&f).await?;
     for role_expiry in [false, true] {
         let until = Utc::now() + Duration::seconds(if role_expiry { 3600 } else { 2 });
-        let proposal =
-            f.f.controls
-                .propose_change(
-                    &f.maker,
-                    ChangeKind::PeriodicPolicy,
-                    input.policy.id,
-                    &input.policy,
-                    until,
-                )
-                .await?;
-        f.f.controls.approve_change(&f.checker, proposal).await?;
+        let proposal = f
+            .controls
+            .propose_change(
+                &f.maker,
+                ChangeKind::PeriodicPolicy,
+                input.policy.id,
+                &input.policy,
+                until,
+            )
+            .await?;
+        f.controls.approve_change(&f.checker, proposal).await?;
         let mut guard = f.db.migrator.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,176))")
             .bind(format!(
@@ -515,8 +525,8 @@ async fn publication_rechecks_expiry_after_waiting_for_the_native_rule_lock() ->
             ))
             .execute(&mut *guard)
             .await?;
-        let registry = f.f.periodic.clone();
-        let controls = f.f.controls.clone();
+        let registry = f.core.periodic_policies().clone();
+        let controls = f.controls.clone();
         let maker = f.maker.clone();
         let policy = input.policy.clone();
         let task =
@@ -533,7 +543,7 @@ async fn publication_rechecks_expiry_after_waiting_for_the_native_rule_lock() ->
         }
         assert!(waiting, "native publication must reach its held rule lock");
         if role_expiry {
-            let checker = f.f.controls.person(&f.checker).await?.0;
+            let checker = f.controls.person(&f.checker).await?.0;
             sqlx::query("UPDATE controls.role_grants SET valid_until=clock_timestamp()+interval '1 second' WHERE person_id=$1 AND role='finance_approver'").bind(checker).execute(&f.db.migrator).await?;
         }
         tokio::time::sleep(std::time::Duration::from_millis(if role_expiry {
@@ -547,7 +557,13 @@ async fn publication_rechecks_expiry_after_waiting_for_the_native_rule_lock() ->
             task.await?.is_err(),
             "authority expiring during the lock wait must prevent a new publication"
         );
-        assert!(f.f.periodic.get(input.policy.id).await?.is_none());
+        assert!(
+            f.core
+                .periodic_policies()
+                .get(input.policy.id)
+                .await?
+                .is_none()
+        );
     }
     f.close().await
 }

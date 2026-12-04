@@ -32,17 +32,14 @@ impl Finance {
         input: &BasisInput,
     ) -> Result<BasisDetail> {
         self.authorize_staff(actor, true).await?;
-        let archive = self
-            .bases
-            .capture(&self.controls, actor, key, input)
-            .await?;
+        let archive = self.ledger.capture_basis(actor, key, input).await?;
         self.basis_audit(&archive).await?;
         self.authorize_staff(actor, false).await?;
         Ok(archive.detail)
     }
     pub async fn periodic_basis(&self, actor: &ActorContext, id: Uuid) -> Result<BasisDetail> {
         self.authorize_staff(actor, false).await?;
-        Ok(self.bases.get(id).await?.detail)
+        Ok(self.ledger.basis(id).await?.detail)
     }
     pub async fn periodic_bases(
         &self,
@@ -52,8 +49,8 @@ impl Finance {
     ) -> Result<Vec<BasisDetail>> {
         self.authorize_staff(actor, false).await?;
         let mut out = vec![];
-        for id in self.bases.ids(policy, account).await? {
-            out.push(self.bases.get(id).await?.detail);
+        for id in self.ledger.basis_ids(policy, account).await? {
+            out.push(self.ledger.basis(id).await?.detail);
         }
         Ok(out)
     }
@@ -66,7 +63,7 @@ impl Finance {
     ) -> Result<BasisPage> {
         self.authorize_staff(actor, false).await?;
         ensure!((1..=100).contains(&limit), BasisInputError);
-        let archive = self.bases.get(id).await?;
+        let archive = self.ledger.basis(id).await?;
         ensure!(after <= archive.detail.basis.source_count, BasisInputError);
         let items = archive
             .items
@@ -87,14 +84,14 @@ impl Finance {
             sqlx::query_scalar("SELECT last_id FROM finance.basis_audit_cursor WHERE id")
                 .fetch_one(&self.pool)
                 .await?;
-        let ids = self.bases.audit_ids(after).await?;
+        let ids = self.ledger.basis_audit_ids(after).await?;
         sqlx::query("UPDATE finance.basis_audit_cursor SET last_id=$1 WHERE id")
             .bind(ids.last().copied().unwrap_or(Uuid::nil()))
             .execute(&self.pool)
             .await?;
         // Advance even past damaged/unavailable old artifacts; the cursor wraps to retry them.
         for id in ids {
-            if let Ok(archive) = self.bases.get(id).await {
+            if let Ok(archive) = self.ledger.basis(id).await {
                 let _ = self.basis_audit(&archive).await;
             }
         }

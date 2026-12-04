@@ -46,7 +46,7 @@ async fn exact_independent_native_correction_recovers_registration_execution_ack
             .reversing_minor,
         "-9007199254740993"
     );
-    f.f.controls
+    f.controls
         .propose_change_id(
             &f.maker,
             a.id,
@@ -64,8 +64,8 @@ async fn exact_independent_native_correction_recovers_registration_execution_ack
     );
     f.f.recover_corrections().await?;
     let alias = actor("funding-maker-alias");
-    let person = f.f.controls.person(&f.maker).await?;
-    f.f.controls.link_person(&alias, person).await?;
+    let person = f.controls.person(&f.maker).await?;
+    f.controls.link_person(&alias, person).await?;
     sqlx::query("INSERT INTO controls.role_grants(id,person_id,role,valid_until) VALUES($1,$2,'finance_approver',now()+interval '1 day')").bind(Uuid::new_v4()).bind(person.0).execute(&f.db.migrator).await?;
     sqlx::query("INSERT INTO controls.case_queue_members(queue,person_id,capability) VALUES('finance-operations',$1,'APPROVE')").bind(person.0).execute(&f.db.migrator).await?;
     assert!(
@@ -87,10 +87,11 @@ async fn exact_independent_native_correction_recovers_registration_execution_ack
             .is_err()
     );
     // The native money transaction committed, but Finance did not receive its response.
-    let native =
-        f.f.corrections
-            .execute(&f.f.controls, &f.maker, a.id, &a.details)
-            .await?;
+    let native = f
+        .core
+        .finance_corrections()
+        .execute(&f.controls, &f.maker, a.id, &a.details)
+        .await?;
     let seen = f.f.correction_request(&f.maker, a.id).await?;
     assert_eq!(seen.state, "EXECUTED");
     assert_eq!(seen.receipt.unwrap().batch_id, native.batch_id);
@@ -158,26 +159,27 @@ async fn scope_rejects_payments_reversals_changed_legs_and_wrong_approval_purpos
             .await
             .is_err()
     );
-    let wrong =
-        f.f.controls
-            .propose_change(
-                &f.maker,
-                ChangeKind::FinanceChart,
-                original,
-                &p.details,
-                Utc::now() + Duration::hours(1),
-            )
-            .await?;
-    f.f.controls.approve_change(&f.checker, wrong).await?;
+    let wrong = f
+        .controls
+        .propose_change(
+            &f.maker,
+            ChangeKind::FinanceChart,
+            original,
+            &p.details,
+            Utc::now() + Duration::hours(1),
+        )
+        .await?;
+    f.controls.approve_change(&f.checker, wrong).await?;
     assert!(
-        f.f.corrections
-            .execute(&f.f.controls, &f.maker, wrong, &p.details)
+        f.core
+            .finance_corrections()
+            .execute(&f.controls, &f.maker, wrong, &p.details)
             .await
             .is_err()
     );
     let native = f.db.module(Module::Core).await?;
-    let maker = f.f.controls.person(&f.maker).await?.0;
-    let checker = f.f.controls.person(&f.checker).await?.0;
+    let maker = f.controls.person(&f.maker).await?.0;
+    let checker = f.controls.person(&f.checker).await?.0;
     let mut changed = p.details.clone();
     changed.legs[0].reversing_minor = "1".into();
     assert!(
@@ -350,7 +352,7 @@ async fn live_checker_expiry_after_waiting_for_financial_account_lock_prevents_b
         waiting,
         "financial command must wait on the held account lock"
     );
-    let checker = f.f.controls.person(&f.checker).await?.0;
+    let checker = f.controls.person(&f.checker).await?.0;
     sqlx::query("UPDATE controls.role_grants SET valid_until=clock_timestamp()+interval '200 milliseconds' WHERE person_id=$1 AND role='finance_approver'").bind(checker).execute(&f.db.migrator).await?;
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     guard.commit().await?;
@@ -373,14 +375,14 @@ async fn correction_registration_cursor_passes_fifty_revoked_makers_and_repairs_
         f.f.propose_correction(&f.maker, Uuid::new_v4(), &input(original))
             .await?;
     let bad = actor("no-correction-maker-authority");
-    f.f.controls.link_person(&bad, PartyId::new()).await?;
-    let person = f.f.controls.person(&bad).await?.0;
+    f.controls.link_person(&bad, PartyId::new()).await?;
+    let person = f.controls.person(&bad).await?.0;
     for n in 1..=50 {
         let id = Uuid::from_u128(n);
         let details = p.source.details(id, &p.details.reason)?;
         sqlx::query("INSERT INTO finance.correction_requests(id,original_batch_id,issuer,subject,client_id,request_key,actor_context,maker_person,source,details,details_digest,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(id).bind(original).bind(&bad.issuer).bind(&bad.subject).bind(&bad.client_id).bind(Uuid::new_v4()).bind(serde_json::to_value(&bad)?).bind(person).bind(serde_json::to_value(&p.source)?).bind(serde_json::to_value(&details)?).bind(fingerprint(&details)?).bind(p.expires_at).execute(&f.db.migrator).await?;
     }
-    f.f.controls
+    f.controls
         .propose_change_id(
             &f.maker,
             p.id,
@@ -415,7 +417,7 @@ async fn revoked_maker_and_trusted_receipt_archive_damage_cannot_claim_an_execut
     let p = approved(&f, original).await?;
     f.f.execute_correction(&f.maker, p.id, &p.details_digest)
         .await?;
-    let maker = f.f.controls.person(&f.maker).await?.0;
+    let maker = f.controls.person(&f.maker).await?.0;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=clock_timestamp() WHERE person_id=$1 AND capability='REVIEW'").bind(maker).execute(&f.db.migrator).await?;
     assert!(
         f.f.execute_correction(&f.maker, p.id, &p.details_digest)
@@ -448,12 +450,12 @@ async fn approval_expiring_during_original_source_lock_wait_cannot_book_a_correc
     let f = Fixture::new().await?;
     let original = f.source(7000).await?;
     let execution = Uuid::new_v4();
-    let source = f.f.corrections.source(original).await?;
+    let source = f.core.finance_corrections().source(original).await?;
     let details = source.details(
         execution,
         "Exact synthetic correction with a short test approval",
     )?;
-    f.f.controls
+    f.controls
         .propose_change_id(
             &f.maker,
             execution,
@@ -463,14 +465,14 @@ async fn approval_expiring_during_original_source_lock_wait_cannot_book_a_correc
             Utc::now() + Duration::seconds(2),
         )
         .await?;
-    f.f.controls.approve_change(&f.checker, execution).await?;
+    f.controls.approve_change(&f.checker, execution).await?;
     let mut guard = f.db.migrator.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,1))")
         .bind(original.to_string())
         .execute(&mut *guard)
         .await?;
-    let commands = f.f.corrections.clone();
-    let controls = f.f.controls.clone();
+    let commands = f.core.finance_corrections().clone();
+    let controls = f.controls.clone();
     let maker = f.maker.clone();
     let command = details.clone();
     let task = tokio::spawn(async move {
@@ -493,7 +495,8 @@ async fn approval_expiring_during_original_source_lock_wait_cannot_book_a_correc
     assert!(task.await?.is_err());
     assert_eq!(journal_count(&f).await?, 1);
     assert!(
-        f.f.corrections
+        f.core
+            .finance_corrections()
             .receipt(execution, &details)
             .await?
             .is_none()

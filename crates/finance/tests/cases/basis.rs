@@ -252,7 +252,7 @@ async fn key_scope_account_binding_current_roles_and_invalid_pages_fail_closed()
             .await
             .is_err()
     );
-    let person = f.f.controls.person(&f.maker).await?.0;
+    let person = f.controls.person(&f.maker).await?.0;
     sqlx::query("UPDATE controls.case_queue_members SET revoked_at=clock_timestamp() WHERE person_id=$1 AND capability='REVIEW'").bind(person).execute(&f.db.migrator).await?;
     assert!(
         f.f.capture_periodic_basis(&f.maker, key, &request)
@@ -363,15 +363,16 @@ async fn a_single_native_capture_view_stays_consistent_during_concurrent_financi
 async fn lost_audit_ack_is_repaired_after_cursor_passes_fifty_damaged_artifacts() -> Result<()> {
     let f = Fixture::new().await?;
     let (policy, account) = setup(&f).await?;
-    let a =
-        f.f.bases
-            .capture(
-                &f.f.controls,
-                &f.maker,
-                Uuid::new_v4(),
-                &input(policy, account),
-            )
-            .await?;
+    let a = f
+        .core
+        .periodic_bases()
+        .capture(
+            &f.controls,
+            &f.maker,
+            Uuid::new_v4(),
+            &input(policy, account),
+        )
+        .await?;
     for n in 1..=50 {
         sqlx::query("INSERT INTO core.periodic_bases(id,issuer,subject,client_id,request_key,actor_context,person_id,policy_id,account_id,period_start,document,digest,captured_at) SELECT $2,issuer,subject,client_id,$3,actor_context,person_id,policy_id,account_id,period_start,document,digest,captured_at FROM core.periodic_bases WHERE id=$1").bind(a.detail.basis.id).bind(Uuid::from_u128(n)).bind(Uuid::new_v4()).execute(&f.db.migrator).await?;
     }
@@ -398,8 +399,8 @@ async fn capture_authority_expiring_during_key_lock_wait_cannot_save_an_observat
     let key = Uuid::new_v4();
     let mut guard = f.db.migrator.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text,$4::uuid)::text,179))").bind(&f.maker.issuer).bind(&f.maker.subject).bind(&f.maker.client_id).bind(key).execute(&mut *guard).await?;
-    let records = f.f.bases.clone();
-    let controls = f.f.controls.clone();
+    let records = f.core.periodic_bases().clone();
+    let controls = f.controls.clone();
     let maker = f.maker.clone();
     let request = input(policy, account);
     let task = tokio::spawn(async move { records.capture(&controls, &maker, key, &request).await });
@@ -413,7 +414,7 @@ async fn capture_authority_expiring_during_key_lock_wait_cannot_save_an_observat
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     assert!(waiting);
-    let person = f.f.controls.person(&f.maker).await?.0;
+    let person = f.controls.person(&f.maker).await?.0;
     sqlx::query("UPDATE controls.role_grants SET valid_until=clock_timestamp()+interval '200 milliseconds' WHERE person_id=$1 AND role='finance_adjuster'").bind(person).execute(&f.db.migrator).await?;
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     guard.commit().await?;
@@ -429,7 +430,7 @@ async fn closed_monthly_basis_prices_the_exact_month_without_using_current_balan
 -> Result<()> {
     let f = Fixture::new().await?;
     let (daily, account) = setup(&f).await?;
-    let published = f.f.periodic.get(daily).await?.unwrap();
+    let published = f.core.periodic_policies().get(daily).await?.unwrap();
     let mut policy = published.policy;
     let first = Utc::now().date_naive().with_day(1).unwrap();
     let start = first.checked_sub_months(Months::new(1)).unwrap();

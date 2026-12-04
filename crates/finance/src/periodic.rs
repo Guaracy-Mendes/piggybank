@@ -76,7 +76,7 @@ impl Finance {
                 && !input.reason.chars().any(char::is_control),
             PeriodicInputError
         );
-        self.periodic.validate_product(&input.policy).await?;
+        self.ledger.validate_policy(&input.policy).await?;
         let maker = self.authority.person(actor).await?.0;
         let digest = fingerprint(&input.policy)?;
         let mut tx = self.pool.begin().await?;
@@ -133,7 +133,7 @@ impl Finance {
             .await?;
         let d = draft(&r)?;
         let control = self
-            .controls
+            .authority
             .change_record(id, ChangeKind::PeriodicPolicy)
             .await?;
         if let Some(c) = &control {
@@ -146,8 +146,8 @@ impl Finance {
             );
         }
         let publication = self
-            .periodic
-            .get(d.policy.id)
+            .ledger
+            .policy(d.policy.id)
             .await?
             .filter(|p| p.proposal_id == id);
         if let Some(p) = &publication {
@@ -242,9 +242,7 @@ impl Finance {
                 && ["APPROVED", "PUBLISHED"].contains(&r.state.as_str()),
             PeriodicConflict
         );
-        self.periodic
-            .publish(&self.controls, actor, id, &r.policy)
-            .await?;
+        self.ledger.publish_policy(actor, id, &r.policy).await?;
         // Core's immutable publication is the receipt, even when this response is lost.
         self.periodic_policy_request(actor, id).await
     }
