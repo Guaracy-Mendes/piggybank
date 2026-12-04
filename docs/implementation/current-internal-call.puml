@@ -1,0 +1,45 @@
+@startuml
+title Decoupled call - a customer withdraws a periodic enrollment (documents asks the ledger and controls; P5 steps 9C-9D)
+autonumber
+actor Customer
+participant "customer-bff" as bff
+participant "api-router" as router
+participant "documents-service" as docs
+participant "controls-service\n/internal/v1/controls" as controls
+participant "ledger-service\n/internal/v1/ledger" as ledger
+database "documents schema" as dschema
+Customer -> bff : POST /api/v1/accounts/{id}/periodic-offers/{offerId}/withdrawal\n(session cookie, CSRF, Idempotency-Key)
+bff -> router : same request with the customer's access token
+router -> docs : owning service (contracts/openapi/services/index.json)
+docs -> ledger : GET accounts/{id}/authority?action=READ_ACCOUNT
+docs -> controls : POST authorizations (actor, action, authority)
+docs -> controls : person of the actor
+docs -> ledger : GET periodic-accounts/{id}
+ledger --> docs : product, state, blocks, current owners, periodic clock
+docs -> docs : not allowed or not an owner -> 404
+docs -> ledger : POST periodic-consents/{consent}/withdrawal-block (documents' consent facts)
+ledger --> docs : blocked (refused once the consent is activated)
+docs -> dschema : BEGIN; advisory key 204 (account, offer)
+docs -> ledger : GET periodic-consents/{consent}/activation
+docs -> dschema : set_config bank.periodic_account,\nbank.periodic_activations, bank.withdrawal_clearance
+docs -> dschema : documents.request_periodic_enrollment(..., 'WITHDRAW', ...)
+note right of dschema
+SQL re-checks every reported fact: the actor's person
+is a current owner, the activation answer is current,
+and the guard_activated_withdrawal trigger requires
+the clearance for this consent. The outbox row
+periodic.enrollment.withdrawn is staged in the
+same transaction.
+end note
+docs -> ledger : GET periodic-accounts/{id} (still_owner)
+docs -> dschema : documents.periodic_owner(...) -> COMMIT
+docs --> router : 200 enrollment receipt
+router --> bff : 200
+bff --> Customer : localized result
+== Failure handling ==
+note over docs, ledger
+A transport failure or a refused service token answers 503 (an outage of the call); the owner's 404 / 403 / 409
+reach the customer unchanged. Internal calls carry a service token and x-bank-actor. A retry with the same
+Idempotency-Key replays; a block without its withdrawal leaves the consent unactivated, and the retry completes it.
+end note
+@enduml

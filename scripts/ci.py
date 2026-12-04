@@ -50,6 +50,7 @@ STAGES = [
         ("security", ["python3", "tests/acceptance/security/security.py"]),
         ("revocation-timing", ["python3", "tests/acceptance/security/revocation_timing.py"]),
         ("resilience-drills", ["python3", "tests/resilience/drills.py"]),
+        ("service-drills", ["python3", "tests/resilience/service_drills.py"]),
         ("partner-consents", ["python3", "tests/acceptance/partners/partners.py"]),
         ("assisted-channels", ["python3", "tests/acceptance/assisted/assisted.py"]),
         ("atm-channel", ["python3", "tests/acceptance/atm/atm.py"]),

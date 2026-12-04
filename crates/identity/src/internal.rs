@@ -127,7 +127,7 @@ impl ServiceClient {
         actor: Option<&ActorContext>,
     ) -> Result<T> {
         let url = format!("{}{path}", Self::base(service));
-        match self.send(service, self.http.get(&url), actor).await {
+        let answer = match self.send(service, self.http.get(&url), actor).await {
             Err(error)
                 if error
                     .downcast_ref::<reqwest::Error>()
@@ -137,7 +137,8 @@ impl ServiceClient {
                 self.send(service, self.http.get(&url), actor).await
             }
             other => other,
-        }
+        };
+        answer.map_err(|e| outage(service, e))
     }
 
     /// A command. Never retried here: commands carry their own idempotency (keys or approval proposals), and the
@@ -152,7 +153,22 @@ impl ServiceClient {
         let url = format!("{}{path}", Self::base(service));
         self.send(service, self.http.post(url).json(body), actor)
             .await
+            .map_err(|e| outage(service, e))
     }
+}
+
+/// Every failure of an internal call that is not the owner's own answer (the owner unreachable or timing out, the
+/// issuer refusing this service's token, an answer that does not decode) is an outage of the call: the caller's route
+/// answers 503, never a domain status such as 409 (P8 drill S2). The cause is logged, not shown.
+fn outage(service: Service, error: anyhow::Error) -> anyhow::Error {
+    if error.downcast_ref::<RemoteStatus>().is_some() {
+        return error;
+    }
+    tracing::warn!(service = service.name(), error = %format!("{error:#}"), "internal call failed");
+    anyhow::Error::new(RemoteStatus {
+        service: service.name(),
+        status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+    })
 }
 
 impl IdentityService {
@@ -171,5 +187,25 @@ impl IdentityService {
         self.authenticate(headers, Trust::Service, false)
             .await
             .map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_call_is_an_outage_and_an_owner_answer_keeps_its_status() {
+        let unreachable = outage(Service::Ledger, anyhow::anyhow!("connection refused"));
+        assert_eq!(bank_platform::remote::status_of(&unreachable), Some(503));
+        let answered = outage(
+            Service::Ledger,
+            RemoteStatus {
+                service: "ledger",
+                status: 409,
+            }
+            .into(),
+        );
+        assert_eq!(bank_platform::remote::status_of(&answered), Some(409));
     }
 }

@@ -48,6 +48,10 @@ pub fn router(identity: IdentityService, journeys: Arc<LocalJourneys>) -> Router
         .with_state(Arc::new((identity, journeys)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // An owner's answer over its internal API keeps its status; an unreachable owner is 503 (P8 drill S2).
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
         Some(sqlx::Error::Database(db))

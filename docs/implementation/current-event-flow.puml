@@ -1,0 +1,34 @@
+@startuml
+title Event-driven integration - outbox, RabbitMQ and inbox (ADR 0003, AsyncAPI contracts/asyncapi/piggybank.asyncapi.yaml)
+left to right direction
+rectangle "Producer service (e.g. ledger)" {
+  component "SQL command\n(owner role)" as cmd
+  database "<producer>.outbox" as outbox
+  component "<producer>-worker\noutbox relay" as relay
+}
+rectangle "RabbitMQ" {
+  queue "piggybank.<producer>\ntopic exchange\nrouting key = eventType" as exchange
+  queue "<consumer>-<topic>-v1\ndurable quorum queue" as q
+  queue "dead-letter exchange\nand queue" as dlx
+}
+rectangle "Consumer service (e.g. data)" {
+  component "<consumer>-worker\nconsumer" as consumer
+  database "<consumer>.inbox\nreceipt + aggregate version" as inbox
+  database "owned projection\n(CQRS read model)" as projection
+}
+cmd --> outbox : stages the event in the\nbusiness transaction
+relay --> outbox : leases unpublished rows
+relay --> exchange : publishes; marks published\nonly after the broker confirms
+exchange --> q : binding (event types or #)
+q --> consumer : at least once, may be out of order
+consumer --> inbox : duplicate receipt -> ack;\nstale version -> ignored
+consumer --> projection : applies in the inbox transaction
+q --> dlx : rejected after bounded attempts
+dlx ..> consumer : audited replay
+note bottom of outbox
+The database outbox, inbox, dead letters and replay
+are the source of truth; RabbitMQ carries no authority.
+30 event types from 8 producers, 12 queues
+(contracts/events/catalog.json, checked in CI).
+end note
+@enduml

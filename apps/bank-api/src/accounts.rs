@@ -58,6 +58,10 @@ pub fn router(identity: IdentityService, core: Core, controls: Authority) -> Rou
         .with_state(Arc::new((identity, core, controls)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
+    // An owner's answer over its internal API keeps its status; an unreachable owner is 503 (P8 drill S2).
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if e.downcast_ref::<bank_core::accruals::disclosures::DisclosureLimit>()
         .is_some()
     {

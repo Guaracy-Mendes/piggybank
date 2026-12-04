@@ -467,6 +467,23 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   - a local reference does not resolve;
   - the rendered document is stale.
 
+**P8 Documentation and verification, step 2: as-built models, the domain services runbook and per-service drills.** Gated pipeline `.local/ci/20261204T131941Z` passed 35 of 35 steps.
+- **Models.** `docs/implementation/current-containers.puml` showed the pre-refactoring single API and worker. It now shows the as-built containers: gateway, BFFs with SSR, api-router, iam-service and Keycloak, the platform services, the seven domain services and their workers, PostgreSQL with schema-per-service ownership, and RabbitMQ. New views:
+  - `current-kubernetes-deployment.puml`: tiers, workloads, jobs and policies;
+  - `current-internal-call.puml`: a customer's periodic withdrawal, where documents asks the ledger and controls over internal APIs and SQL re-checks the reported facts;
+  - `current-event-flow.puml`: outbox, exchange, quorum queue, inbox, dead letters and replay.
+  
+  The 22 target views stay as the PRD design.
+- **Runbook.** `docs/runbooks/microservices.md` covers each service's owned modules, ports, exchanges and queues, the health checks, what each failure symptom means and what to do, and rolling out one service.
+- **Drills.** `tests/resilience/service_drills.py` (CI step `service-drills`, `make test-resilience`) runs the split topology on an isolated database. Financial invariants are checked after every drill.
+  - **S1:** each domain service is killed in turn. Its paths answer the router's 503 envelope at once, the others stay live, and it serves again after restart.
+  - **S2:** when the ledger is down, documents answers 503 from its own process; when controls is down, the ledger does.
+  - **S3:** the core outbox relay is killed. Events wait and are projected exactly once.
+  - **S4:** the data consumer is killed. The queue holds the events, and the projection catches up exactly once.
+- **Fix found by S2.** With the ledger down, documents answered 409 Conflict. A transport failure from `ServiceClient` was neither an owner's status nor a database error, and the route mapper treats unknown errors as domain refusals.
+  - `ServiceClient` now turns every failure that is not the owner's answer into `RemoteStatus` 503 and logs the cause. That covers an unreachable owner, a timeout, an issuer refusing the service token, and an answer that does not decode.
+  - The eight route mappers that ignored remote statuses now keep them: accounts, cases, delegations, journeys, liquidity, operations, servicing and terms.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

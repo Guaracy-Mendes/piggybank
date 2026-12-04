@@ -28,7 +28,9 @@ async fn status(
         .await
         .map(Json)
         .map_err(|error| {
-            if error.downcast_ref::<sqlx::Error>().is_some() {
+            if let Some(status) = bank_platform::remote::status_of(&error) {
+                StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            } else if error.downcast_ref::<sqlx::Error>().is_some() {
                 StatusCode::SERVICE_UNAVAILABLE
             } else {
                 StatusCode::NOT_FOUND

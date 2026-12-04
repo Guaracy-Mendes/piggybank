@@ -237,6 +237,7 @@ test-load-measured:
 test-resilience:
 	scripts/cargo.sh build --workspace --locked
 	python3 tests/resilience/drills.py
+	python3 tests/resilience/service_drills.py
 
 .PHONY: test-partners
 # WP-33 partner consent, versioning, quota, signed callbacks, AT-21 in-flight revocation and delegation.
