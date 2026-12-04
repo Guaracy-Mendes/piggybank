@@ -276,6 +276,16 @@ impl BasisRecords {
             .await?
             .ok_or(sqlx::Error::RowNotFound)?;
         policy.policy.validate()?;
+        // P5 step 9B: the link controls reported (core's projection) and the person's standing, for this transaction.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT core.record_identity_person($1,$2,$3)")
+            .bind(&actor.issuer)
+            .bind(&actor.subject)
+            .bind(person)
+            .execute(&mut *tx)
+            .await?;
+        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        crate::approval_facts::people(&mut tx, &authority, &[person]).await?;
         let id: Uuid =
             match sqlx::query_scalar("SELECT core.capture_periodic_basis($1,$2,$3,$4,$5,$6)")
                 .bind(input.policy_id)
@@ -284,7 +294,7 @@ impl BasisRecords {
                 .bind(key)
                 .bind(serde_json::to_value(actor)?)
                 .bind(person)
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *tx)
                 .await
             {
                 Ok(id) => id,
@@ -293,6 +303,17 @@ impl BasisRecords {
                 }
                 Err(e) => return Err(e.into()),
             };
+        // The capture authority must still be current now that the capture holds its request lock.
+        crate::approval_facts::still(
+            &mut tx,
+            &authority,
+            None,
+            &[person],
+            sqlx::query_scalar("SELECT core.finance_standing($1,false,true)").bind(person),
+            "Current canonical Finance capture authority required",
+        )
+        .await?;
+        tx.commit().await?;
         self.get(id).await
     }
     pub async fn get(&self, id: Uuid) -> Result<BasisArchive> {

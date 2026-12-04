@@ -680,3 +680,86 @@ async fn canonical_parties_account_activation_and_closure_are_guarded() -> anyho
 mod consumer;
 #[path = "cases/partners.rs"]
 mod partners;
+
+/// P5 step 9B: the ledger's Finance bookings accept controls' answers only as reported for the transaction, and only
+/// for exactly the change, kind, resource, digest and people, while approved and unexpired, with the required role
+/// and queue.
+#[tokio::test]
+async fn finance_approval_facts_bind_exact_current_answers() -> anyhow::Result<()> {
+    let db = TestDatabase::new().await?;
+    let pool = db.module(Module::Core).await?;
+    let (change, resource, maker, checker) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let digest = "a".repeat(64);
+    let record = |state: &str, expires: &str| {
+        serde_json::json!({"kind":"FINANCE_CORRECTION","change":{"id":change,"resourceId":resource,"digest":digest,
+            "makerPerson":maker,"checkerPerson":checker,"state":state,"expiresAt":expires}})
+    };
+    let people = serde_json::json!({
+        maker.to_string(): {"adjuster":true,"approver":false,"review":true,"approve":false},
+        checker.to_string(): {"adjuster":false,"approver":true,"review":false,"approve":false},
+    });
+    let check = |approval: serde_json::Value, kind: &'static str, digest: Option<String>| {
+        let (pool, people) = (pool.clone(), people.clone());
+        async move {
+            let mut tx = pool.begin().await?;
+            sqlx::query("SELECT set_config('bank.ledger_approval',$1,true),set_config('bank.finance_people',$2,true)")
+                .bind(approval.to_string()).bind(people.to_string()).execute(&mut *tx).await?;
+            let answer: (bool, bool, bool, bool, bool) = sqlx::query_as("SELECT core.approved_change_fact($1,$2,$3,$4,$5,$6),core.finance_standing($5,false,true),core.finance_standing($6,true,false),core.finance_standing($6,true,true),core.finance_standing($5,true,false)")
+                .bind(change).bind(kind).bind(resource).bind(digest).bind(maker).bind(checker).fetch_one(&mut *tx).await?;
+            tx.rollback().await?;
+            anyhow::Ok(answer)
+        }
+    };
+    let current = record("APPROVED", "2999-01-01T00:00:00Z");
+    // Approved and current: the maker reviews, the checker approves (without the approve queue).
+    assert_eq!(
+        check(current.clone(), "FINANCE_CORRECTION", Some(digest.clone())).await?,
+        (true, true, true, false, false)
+    );
+    assert!(check(current.clone(), "FINANCE_CORRECTION", None).await?.0);
+    assert!(!check(current.clone(), "PERIODIC_POLICY", None).await?.0);
+    assert!(
+        !check(current, "FINANCE_CORRECTION", Some("b".repeat(64)))
+            .await?
+            .0
+    );
+    assert!(
+        !check(
+            record("PENDING", "2999-01-01T00:00:00Z"),
+            "FINANCE_CORRECTION",
+            None
+        )
+        .await?
+        .0
+    );
+    assert!(
+        !check(
+            record("APPROVED", "2000-01-01T00:00:00Z"),
+            "FINANCE_CORRECTION",
+            None
+        )
+        .await?
+        .0
+    );
+    assert!(
+        !check(
+            serde_json::json!({"kind":"FINANCE_CORRECTION","change":null}),
+            "FINANCE_CORRECTION",
+            None
+        )
+        .await?
+        .0
+    );
+    // Nothing reported: nothing holds.
+    let bare: (bool, bool) = sqlx::query_as("SELECT core.approved_change_fact($1,'FINANCE_CORRECTION',$2,NULL,$3,$4),core.finance_standing($3,false,false)")
+        .bind(change).bind(resource).bind(maker).bind(checker).fetch_one(&pool).await?;
+    assert_eq!(bare, (false, false));
+    pool.close().await;
+    db.close().await?;
+    Ok(())
+}

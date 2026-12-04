@@ -3335,7 +3335,8 @@
                   "details",
                   "digest",
                   "maker",
-                  "checker"
+                  "checker",
+                  "approval"
                 ],
                 "properties": {
                   "details": {
@@ -3351,6 +3352,10 @@
                   "checker": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "approval": {
+                    "type": "object",
+                    "description": "Finance's approval of the action as it presents it: actionId, details, digest, amountMinor, makerPerson, checkerPerson, outcome, decidedAt and the policy's version and limits. The ledger re-checks it (P5 step 9B)."
                   }
                 }
               }

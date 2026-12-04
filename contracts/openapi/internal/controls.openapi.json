@@ -1382,6 +1382,67 @@
         }
       }
     },
+    "/internal/v1/controls/people/{id}/finance-standing": {
+      "get": {
+        "operationId": "internalControlsFinanceStanding",
+        "summary": "The person's current Finance standing: finance_adjuster and finance_approver grants, and finance-operations queue membership to review and to approve",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "adjuster",
+                    "approver",
+                    "review",
+                    "approve"
+                  ],
+                  "properties": {
+                    "adjuster": {
+                      "type": "boolean"
+                    },
+                    "approver": {
+                      "type": "boolean"
+                    },
+                    "review": {
+                      "type": "boolean"
+                    },
+                    "approve": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
     "/internal/v1/controls/finance-cases": {
       "post": {
         "operationId": "internalControlsFinanceCase",

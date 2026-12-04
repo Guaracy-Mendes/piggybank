@@ -1,6 +1,7 @@
 //! Authoritative synthetic ledger. Channels must resolve current entitlements before invoking commands.
 pub mod accounts;
 pub mod accruals;
+mod approval_facts;
 pub mod consumer;
 pub mod corrections;
 pub mod credit;
@@ -264,6 +265,16 @@ impl Core {
             .await?;
         let (maker, checker) = approval.people();
         let mut tx = self.pool.begin().await?;
+        // P5 step 9B: controls' approval record and both people's standing, for this transaction.
+        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        approval_facts::approval(
+            &mut tx,
+            &authority,
+            approval.id(),
+            bank_controls::governance::ChangeKind::Correction,
+        )
+        .await?;
+        approval_facts::people(&mut tx, &authority, &[maker, checker]).await?;
         let row = sqlx::query("SELECT * FROM core.reverse_batch($1,$2,$3,$4,$5)")
             .bind(operation)
             .bind(original)

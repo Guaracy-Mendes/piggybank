@@ -251,6 +251,7 @@ async fn liquidity_forecasts_restrict_on_breach_escalate_reproduce_and_automate_
     assert_eq!(replay["batchId"], booked["batchId"]);
     let (details, digest, maker, checker): (Value, String, Uuid, Uuid) = sqlx::query_as("SELECT details,details_digest,maker_person,checker_person FROM core.liquidity_action_receipts WHERE execution_id=$1")
         .bind(action).fetch_one(&f.db.migrator).await?;
+    let authority = bank_controls::authority::Authority::Local(f.controls.clone());
     let mut tampered = details.clone();
     tampered["executionId"] = json!(Uuid::new_v4());
     tampered["amountMinor"] = json!("9999999");
@@ -261,15 +262,37 @@ async fn liquidity_forecasts_restrict_on_breach_escalate_reproduce_and_automate_
     let refused = f
         .core
         .finance_corrections()
-        .execute_liquidity_action(&tampered, &digest2, maker, checker)
+        .execute_liquidity_action(
+            &authority,
+            &tampered,
+            &digest2,
+            maker,
+            checker,
+            &Value::Null,
+        )
         .await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("Approved liquidity action required"));
     let swapped = f
         .core
         .finance_corrections()
-        .execute_liquidity_action(&details, &digest, checker, maker)
+        .execute_liquidity_action(&authority, &details, &digest, checker, maker, &Value::Null)
         .await;
     assert!(format!("{:#}", swapped.unwrap_err()).contains("identity conflict"));
+    // P5 step 9B: a new booking needs finance's approval as presented, for exactly this action, people and amount.
+    let presented: Value = sqlx::query_scalar("SELECT jsonb_build_object('actionId',a.id,'details',a.details,'digest',a.digest,'amountMinor',a.amount_minor::text,'makerPerson',c.maker_person,'checkerPerson',d.checker_person,'outcome',d.outcome,'decidedAt',d.decided_at,'policy',jsonb_build_object('version',p.version,'limits',p.document->'limits')) FROM finance.liquidity_actions a JOIN finance.liquidity_action_confirmations c ON c.action_id=a.id JOIN finance.liquidity_action_decisions d ON d.action_id=a.id JOIN finance.liquidity_policies p ON p.version=(a.details->>'policyVersion')::integer WHERE a.id=$1")
+        .bind(action).fetch_one(&f.db.migrator).await?;
+    let mut forged = presented.clone();
+    forged["actionId"] = tampered["executionId"].clone();
+    forged["details"] = tampered.clone();
+    forged["digest"] = json!(digest2);
+    forged["amountMinor"] = json!("9999999");
+    forged["decidedAt"] = json!("2000-01-01T00:00:00Z");
+    let stale = f
+        .core
+        .finance_corrections()
+        .execute_liquidity_action(&authority, &tampered, &digest2, maker, checker, &forged)
+        .await;
+    assert!(format!("{:#}", stale.unwrap_err()).contains("Approved liquidity action required"));
 
     // 6. Stale evidence supersedes a newer proposal: missing or stale evidence never justifies an automated action.
     let again = f.f.run_forecast(&f.maker).await?;

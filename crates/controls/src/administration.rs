@@ -30,6 +30,22 @@ impl Entitlements {
         self.finance_checker_current(self.person(actor).await?.0)
             .await
     }
+    /// The person's current Finance standing: unscoped `finance_adjuster` and `finance_approver` grants, and
+    /// finance-operations queue membership to review and to approve (what the ledger's Finance bookings re-check).
+    pub async fn finance_standing(
+        &self,
+        person: Uuid,
+    ) -> Result<crate::authority::FinanceStanding> {
+        let row = sqlx::query("SELECT EXISTS(SELECT 1 FROM controls.role_grants WHERE person_id=$1 AND role='finance_adjuster' AND scope IS NULL AND revoked_at IS NULL AND valid_from<=now() AND valid_until>now()) adjuster, EXISTS(SELECT 1 FROM controls.role_grants WHERE person_id=$1 AND role='finance_approver' AND scope IS NULL AND revoked_at IS NULL AND valid_from<=now() AND valid_until>now()) approver, EXISTS(SELECT 1 FROM controls.case_queue_members WHERE person_id=$1 AND queue='finance-operations' AND capability='REVIEW' AND revoked_at IS NULL) review, EXISTS(SELECT 1 FROM controls.case_queue_members WHERE person_id=$1 AND queue='finance-operations' AND capability='APPROVE' AND revoked_at IS NULL) approve")
+            .bind(person).fetch_one(&self.pool).await?;
+        use sqlx::Row;
+        Ok(crate::authority::FinanceStanding {
+            adjuster: row.get("adjuster"),
+            approver: row.get("approver"),
+            review: row.get("review"),
+            approve: row.get("approve"),
+        })
+    }
     pub async fn finance_checker_current(&self, person: Uuid) -> Result<bool> {
         Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM controls.role_grants WHERE person_id=$1 AND role='finance_approver' AND scope IS NULL AND revoked_at IS NULL AND valid_from<=now() AND valid_until>now()) AND EXISTS(SELECT 1 FROM controls.case_queue_members WHERE person_id=$1 AND queue='finance-operations' AND capability='APPROVE' AND revoked_at IS NULL)").bind(person).fetch_one(&self.pool).await?)
     }

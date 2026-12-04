@@ -147,6 +147,8 @@ pub struct LiquidityBooking {
     pub digest: String,
     pub maker: Uuid,
     pub checker: Uuid,
+    /// Finance's approval of the action and its policy limits (finance's `liquidity_action_command`).
+    pub approval: Value,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -488,18 +490,27 @@ impl FinanceLedger {
         }
     }
 
-    /// Books an approved liquidity action; replays return the same batch with `created` false.
+    /// Books an approved liquidity action; replays return the same batch with `created` false. `approval` is finance's
+    /// approval of the action and its policy limits, which the ledger re-checks.
     pub async fn execute_liquidity_action(
         &self,
         details: &Value,
         digest: &str,
         maker: Uuid,
         checker: Uuid,
+        approval: &Value,
     ) -> Result<(Uuid, bool)> {
         match self {
-            Self::Local { core, .. } => {
+            Self::Local { core, controls } => {
                 core.finance_corrections()
-                    .execute_liquidity_action(details, digest, maker, checker)
+                    .execute_liquidity_action(
+                        &bank_controls::authority::Authority::Local(controls.clone()),
+                        details,
+                        digest,
+                        maker,
+                        checker,
+                        approval,
+                    )
                     .await
             }
             Self::Remote(client) => {
@@ -508,6 +519,7 @@ impl FinanceLedger {
                     digest: digest.into(),
                     maker,
                     checker,
+                    approval: approval.clone(),
                 };
                 let booked: LiquidityBooked =
                     Self::post(client, "/liquidity-actions", None, &body).await?;

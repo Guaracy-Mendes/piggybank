@@ -62,6 +62,7 @@ impl Finance {
                 command["digest"].as_str().unwrap_or_default(),
                 maker,
                 checker,
+                &command["approval"],
             )
             .await?;
         // The ledger's receipt: it booked exactly these details (it re-checks the digest) as this batch.

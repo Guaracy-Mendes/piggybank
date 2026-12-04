@@ -214,6 +214,17 @@ impl Authority {
         }
     }
 
+    /// The person's current Finance roles and queue capabilities.
+    pub async fn finance_standing(&self, person: Uuid) -> Result<FinanceStanding> {
+        match self {
+            Authority::Local(controls) => controls.finance_standing(person).await,
+            Authority::Remote(client) => {
+                let path = format!("/internal/v1/controls/people/{person}/finance-standing");
+                client.get(Service::Controls, &path, None).await
+            }
+        }
+    }
+
     /// Proposes change `id` (identity persisted by the owner first), binding exactly `details`.
     pub async fn propose_change_id<T: Serialize>(
         &self,
@@ -326,6 +337,16 @@ impl FinanceAccess {
             .into_iter()
             .find(|a| a.code() == code)
     }
+}
+
+/// A person's current Finance roles and finance-operations queue capabilities.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FinanceStanding {
+    pub adjuster: bool,
+    pub approver: bool,
+    pub review: bool,
+    pub approve: bool,
 }
 
 #[derive(Serialize, Deserialize)]

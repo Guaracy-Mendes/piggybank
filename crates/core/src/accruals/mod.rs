@@ -368,14 +368,34 @@ impl PolicyRegistry {
             .await?;
         let (approved_maker, checker) = approved.people();
         ensure!(approved_maker == maker, PeriodicConflict);
-        sqlx::query("SELECT core.publish_periodic_policy($1,$2,$3,$4,$5)")
-            .bind(serde_json::to_value(policy)?)
-            .bind(fingerprint(policy)?)
-            .bind(proposal)
-            .bind(maker)
-            .bind(checker)
-            .execute(&self.pool)
+        // P5 step 9B: controls' approval record and both people's standing, for this transaction.
+        let mut tx = self.pool.begin().await?;
+        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let change = Some((proposal, ChangeKind::PeriodicPolicy));
+        crate::approval_facts::report(&mut tx, &authority, change, &[maker, checker]).await?;
+        let created: bool =
+            sqlx::query_scalar("SELECT core.publish_periodic_policy($1,$2,$3,$4,$5)")
+                .bind(serde_json::to_value(policy)?)
+                .bind(fingerprint(policy)?)
+                .bind(proposal)
+                .bind(maker)
+                .bind(checker)
+                .fetch_one(&mut *tx)
+                .await?;
+        if created {
+            // The approval and both people must still be current now that publication holds the rule lock.
+            crate::approval_facts::still(
+                &mut tx,
+                &authority,
+                change,
+                &[maker, checker],
+                sqlx::query_scalar("SELECT core.approved_change_fact($1,'PERIODIC_POLICY',$2,$3,$4,$5) AND core.finance_standing($4,false,true) AND core.finance_standing($5,true,true)")
+                    .bind(proposal).bind(policy.id).bind(fingerprint(policy)?).bind(maker).bind(checker),
+                "Current independent Finance role and queue required",
+            )
             .await?;
+        }
+        tx.commit().await?;
         self.get(policy.id)
             .await?
             .ok_or_else(|| PeriodicConflict.into())

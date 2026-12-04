@@ -595,7 +595,7 @@ async fn fl_liquidity_action(
 ) -> Response {
     caller!(s, h);
     fl_reply(
-        s.1.execute_liquidity_action(&b.details, &b.digest, b.maker, b.checker)
+        s.1.execute_liquidity_action(&b.details, &b.digest, b.maker, b.checker, &b.approval)
             .await
             .map(|(batch_id, created)| LiquidityBooked { batch_id, created }),
     )
@@ -1790,6 +1790,10 @@ pub fn controls(
             "/internal/v1/controls/people/{id}/finance-checker",
             get(finance_checker),
         )
+        .route(
+            "/internal/v1/controls/people/{id}/finance-standing",
+            get(finance_standing),
+        )
         .route("/internal/v1/controls/finance-cases", post(finance_case))
         .with_state(Arc::new((identity, controls)))
         .merge(journeys)
@@ -2094,6 +2098,17 @@ async fn finance_checker(
             .await
             .map(|allowed| bank_controls::authority::Allowed { allowed }),
     )
+}
+
+async fn finance_standing(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.finance_standing(id).await)
 }
 
 async fn finance_case(

@@ -58,25 +58,6 @@
         "documents.require_periodic_finance_person",
         "finance.chart_versions"
       ],
-      "core.capture_periodic_basis": [
-        "controls.case_queue_members",
-        "controls.person_links",
-        "controls.role_grants"
-      ],
-      "core.execute_finance_correction": [
-        "controls.case_queue_members",
-        "controls.change_proposals",
-        "controls.role_grants"
-      ],
-      "core.execute_liquidity_action": [
-        "controls.role_grants",
-        "finance.digest",
-        "finance.liquidity_action_confirmations",
-        "finance.liquidity_action_decisions",
-        "finance.liquidity_actions",
-        "finance.liquidity_policies",
-        "finance.minor_text"
-      ],
       "core.finalize_periodic_period": [
         "documents.periodic_enrollment_withdrawals",
         "documents.require_periodic_actor"
@@ -92,15 +73,6 @@
         "documents.periodic_enrollment_withdrawals",
         "documents.require_periodic_actor",
         "finance.chart_versions"
-      ],
-      "core.publish_periodic_policy": [
-        "controls.case_queue_members",
-        "controls.change_proposals",
-        "controls.role_grants"
-      ],
-      "core.reverse_batch": [
-        "controls.change_proposals",
-        "documents.require_periodic_finance_person"
       ],
       "core.stop_periodic_activation": [
         "documents.require_periodic_actor"

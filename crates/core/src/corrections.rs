@@ -302,6 +302,10 @@ impl CorrectionCommands {
         let (approved_maker, checker) = approval.people();
         ensure!(maker == approved_maker, CorrectionConflict);
         let mut tx = self.pool.begin().await?;
+        // P5 step 9B: controls' approval record and both people's standing, for this transaction.
+        let authority = bank_controls::authority::Authority::Local(controls.clone());
+        let change = Some((proposal, ChangeKind::FinanceCorrection));
+        crate::approval_facts::report(&mut tx, &authority, change, &[maker, checker]).await?;
         let row = sqlx::query("SELECT * FROM core.execute_finance_correction($1,$2,$3,$4,$5)")
             .bind(serde_json::to_value(details)?)
             .bind(fingerprint(details)?)
@@ -311,6 +315,17 @@ impl CorrectionCommands {
             .fetch_one(&mut *tx)
             .await?;
         if row.get("created") {
+            // The approval and both people must still be current now that the booking holds its locks.
+            crate::approval_facts::still(
+                &mut tx,
+                &authority,
+                change,
+                &[maker, checker],
+                sqlx::query_scalar("SELECT core.approved_change_fact($1,'FINANCE_CORRECTION',$2,$3,$4,$5) AND core.finance_standing($4,false,true) AND core.finance_standing($5,true,true)")
+                    .bind(proposal).bind(details.original_batch_id).bind(fingerprint(details)?).bind(maker).bind(checker),
+                "Current independent exact correction approval required",
+            )
+            .await?;
             Core::new(self.pool.clone())
                 .posted(&mut tx, row.get("batch_id"), details.execution_id)
                 .await?;
