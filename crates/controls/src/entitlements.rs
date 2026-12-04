@@ -219,15 +219,20 @@ impl Entitlements {
         Ok(())
     }
     pub async fn person(&self, actor: &ActorContext) -> Result<PartyId> {
-        let id: Uuid = sqlx::query_scalar(
+        self.linked_person(actor)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("No authoritative person link"))
+    }
+    /// The person linked to the actor's issuer and subject, or `None` when there is no link.
+    pub async fn linked_person(&self, actor: &ActorContext) -> Result<Option<PartyId>> {
+        Ok(sqlx::query_scalar::<_, Uuid>(
             "SELECT person_id FROM controls.person_links WHERE issuer=$1 AND subject=$2",
         )
         .bind(&actor.issuer)
         .bind(&actor.subject)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| anyhow::anyhow!("No authoritative person link"))?;
-        Ok(PartyId(id))
+        .map(PartyId))
     }
     /// The actor's linked person and current unscoped role grants (what services that do not own controls check).
     pub async fn current_roles(&self, actor: &ActorContext) -> Result<(PartyId, Vec<String>)> {

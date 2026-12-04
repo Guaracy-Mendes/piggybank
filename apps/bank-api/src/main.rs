@@ -119,8 +119,8 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_controls::cases::Cases::new(checks.pool.clone()),
             )?)
-            .merge(providers::router(checks))
-            .merge(internal::controls(identity.clone(), controls));
+            .merge(providers::router(checks.clone()))
+            .merge(internal::controls(identity.clone(), controls, checks)?);
     }
     if service.runs(Service::Onboarding) {
         let journeys = journeys().await?;

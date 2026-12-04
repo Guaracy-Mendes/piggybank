@@ -5,6 +5,7 @@ use bank_controls::{
     checks::{Checks, Outcome, Purpose},
     entitlements::{Action, Entitlements},
     evidence::{BlobStore, EvidenceService},
+    port::{ControlsPort, SupportCase},
 };
 use bank_core::{
     Core,
@@ -109,11 +110,14 @@ pub enum Progress {
 pub struct Journeys<T: BlobStore> {
     pub pool: PgPool,
     pub core: Core,
+    /// Only for the ledger's own calls that still take controls in process (profiles, contact changes); P5 step 6D
+    /// replaces them with the ledger port.
     pub checks: Checks,
     pub controls: Entitlements,
+    /// What journeys themselves ask of controls: person links, authorization, checks, evidence and support cases.
+    pub controls_port: ControlsPort<T>,
     pub terms: bank_documents::port::TermsPort,
     pub operations: Operations,
-    pub evidence: Arc<EvidenceService<T>>,
 }
 impl<T: BlobStore> Journeys<T> {
     pub async fn create(
@@ -200,7 +204,10 @@ impl<T: BlobStore> Journeys<T> {
                 && content.len() <= 32768,
             "Application is not awaiting evidence"
         );
-        let evidence = self.evidence.put(actor, "IDENTITY", content, id).await?;
+        let evidence = self
+            .controls_port
+            .put_evidence(actor, "IDENTITY", content, id)
+            .await?;
         let mut tx = self.pool.begin().await?;
         let changed=sqlx::query("UPDATE journeys.applications SET evidence_id=$2,version=version+1,updated_at=now() WHERE id=$1 AND version=$3 AND state IN ('DRAFT','INFORMATION_REQUIRED')").bind(id).bind(evidence.id).bind(app.version).execute(&mut *tx).await?;
         ensure!(
@@ -273,7 +280,7 @@ impl<T: BlobStore> Journeys<T> {
         let evidence = app
             .evidence_id
             .ok_or_else(|| anyhow::anyhow!("Identity evidence required"))?;
-        let data = self.evidence.get(actor, evidence, id).await?;
+        let data = self.controls_port.evidence(actor, evidence, id).await?;
         let input_digest =
             fingerprint(&(profile.decision_digest()?, evidence, fingerprint(&data)?))?;
         profile.marketing = false; // Optional purpose withdrawal cannot alter accepted legal work.
@@ -376,7 +383,7 @@ impl<T: BlobStore> Journeys<T> {
                 continue;
             }
             let gate = self
-                .checks
+                .controls_port
                 .evaluate(id, Purpose::Onboarding, &snapshot.input_digest)
                 .await?;
             if matches!(gate.outcome, Outcome::Allow | Outcome::Deny) {
@@ -407,15 +414,14 @@ impl<T: BlobStore> Journeys<T> {
             represented_party: None,
             roles: vec![],
         };
-        bank_controls::cases::Cases::new(self.controls.pool.clone())
-            .ensure(
+        self.controls_port
+            .support_case(
                 &worker,
-                bank_controls::cases::NewCase {
-                    kind: bank_controls::cases::CaseKind::Support,
+                SupportCase {
                     origin_id: operation,
                     resource_id: id,
-                    evidence_refs: vec![],
-                    customer: Some((initiator.issuer, initiator.subject)),
+                    customer_issuer: initiator.issuer,
+                    customer_subject: initiator.subject,
                 },
             )
             .await?;
@@ -467,7 +473,7 @@ impl<T: BlobStore> Journeys<T> {
             });
         }
         if self
-            .checks
+            .controls_port
             .evaluate(id, Purpose::Onboarding, &snapshot.input_digest)
             .await?
             .outcome
@@ -503,14 +509,16 @@ impl<T: BlobStore> Journeys<T> {
                 code: "CURRENT_TERMS_REQUIRED",
             });
         }
-        self.evidence.get(&actor, snapshot.evidence_id, id).await?;
+        self.controls_port
+            .evidence(&actor, snapshot.evidence_id, id)
+            .await?;
         for kind in Purpose::Onboarding.required() {
-            self.checks
-                .request(&actor, id, *kind, &snapshot.input_digest)
+            self.controls_port
+                .request_check(&actor, id, *kind, &snapshot.input_digest)
                 .await?;
         }
         let gates = self
-            .checks
+            .controls_port
             .evaluate(id, Purpose::Onboarding, &snapshot.input_digest)
             .await?;
         match gates.outcome {
@@ -536,16 +544,12 @@ impl<T: BlobStore> Journeys<T> {
             }
             Outcome::Allow => {}
         }
-        let linked = match self.controls.person(&actor).await {
-            Ok(person) => Some(person),
-            Err(error) if error.downcast_ref::<sqlx::Error>().is_none() => None,
-            Err(error) => return Err(error),
-        };
+        let linked = self.controls_port.person(&actor).await?;
         let party = self
             .core
             .ensure_party_linked(&actor, id, &snapshot.profile.identity_digest()?, linked)
             .await?;
-        self.controls.link_person(&actor, party).await?;
+        self.controls_port.link_person(&actor, party).await?;
         let request = OpeningRequest {
             application_id: id,
             party_id: party,
@@ -561,8 +565,8 @@ impl<T: BlobStore> Journeys<T> {
         let account = self.core.prepare_opening(&request, &policy).await?;
         let authority = self.core.authority(account, Action::ServiceAccount).await?;
         ensure!(
-            self.controls
-                .authorize(&actor, Action::ServiceAccount, Some(&authority), id)
+            self.controls_port
+                .authorize(&actor, Action::ServiceAccount, Some(authority), id)
                 .await?,
             "Current opening ownership denied"
         );
@@ -663,7 +667,7 @@ impl<T: BlobStore> OpeningPolicy for OpeningGates<'_, T> {
                 .ok_or_else(|| anyhow::anyhow!("Current acceptance scope mismatch"))?;
             let gates = self
                 .journeys
-                .checks
+                .controls_port
                 .evaluate(
                     request.application_id,
                     Purpose::Onboarding,
@@ -719,13 +723,19 @@ pub async fn local() -> Result<Arc<LocalJourneys>> {
     let store = bank_adapters::object_store::FilesystemStore::new(
         std::env::var("BANK_EVIDENCE_DIR").unwrap_or_else(|_| ".local/evidence".into()),
     )?;
+    let checks = Checks::new(controls_pool.clone())?;
+    let controls = Entitlements::new(controls_pool.clone());
     Ok(Arc::new(Journeys {
         pool: Module::Journeys.connect().await?,
         core: Core::new(Module::Core.connect().await?),
-        checks: Checks::new(controls_pool.clone())?,
-        controls: Entitlements::new(controls_pool.clone()),
+        controls_port: ControlsPort::Local {
+            entitlements: controls.clone(),
+            checks: checks.clone(),
+            evidence: Arc::new(EvidenceService::new(controls_pool, Arc::new(store))),
+        },
+        checks,
+        controls,
         terms: Terms::new(Module::Documents.connect().await?).into(),
         operations: Operations::new(Module::Platform.connect().await?),
-        evidence: Arc::new(EvidenceService::new(controls_pool, Arc::new(store))),
     }))
 }

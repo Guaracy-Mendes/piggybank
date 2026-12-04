@@ -4,6 +4,7 @@ use bank_controls::{
     entitlements::Entitlements,
     evidence::EvidenceService,
     governance::ChangeKind,
+    port::ControlsPort,
 };
 use bank_core::{Core, products::ProductVersion};
 use bank_documents::{Terms, TermsDraft};
@@ -36,13 +37,17 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         pool: pool.clone(),
         core: core.clone(),
         controls: controls.clone(),
+        controls_port: ControlsPort::Local {
+            entitlements: controls.clone(),
+            checks: checks.clone(),
+            evidence: Arc::new(EvidenceService::new(
+                cp.clone(),
+                Arc::new(FilesystemStore::new(&path)?),
+            )),
+        },
         terms: terms.clone().into(),
         checks: checks.clone(),
         operations: Operations::new(op.clone()),
-        evidence: Arc::new(EvidenceService::new(
-            cp.clone(),
-            Arc::new(FilesystemStore::new(&path)?),
-        )),
     });
     let actor = |subject: &str, trust| ActorContext {
         issuer: "urn:onboarding-fixture".into(),
@@ -197,6 +202,25 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
             .validate_acceptance(&customer, accepted, id, Uuid::new_v4())
             .await?
             .is_none()
+    );
+    // The controls port (P5 step 6C): no link is the customer's case (None), never an error; evidence reads back
+    // only for its owner.
+    assert!(journeys.controls_port.person(&customer).await?.is_none());
+    assert!(journeys.controls_port.person(&maker).await?.is_some());
+    let evidence = journeys.get(&customer, id).await?.evidence_id.unwrap();
+    assert_eq!(
+        journeys
+            .controls_port
+            .evidence(&customer, evidence, id)
+            .await?,
+        b"Synthetic identity evidence".to_vec()
+    );
+    assert!(
+        journeys
+            .controls_port
+            .evidence(&foreign, evidence, id)
+            .await
+            .is_err()
     );
     let operation = journeys.submit(&customer, id, "first-submit").await?;
     assert_eq!(

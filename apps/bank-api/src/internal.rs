@@ -12,10 +12,17 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use bank_adapters::object_store::FilesystemStore;
 use bank_controls::{
     authority::Authority,
+    checks::Checks,
     entitlements::{Action, Entitlements},
+    evidence::EvidenceService,
     governance::ChangeKind,
+    port::{
+        Authorization, AuthorizationRequest, CaseRef, CheckOrder, ControlsPort, EvidenceContent,
+        EvidenceUpload, GateRequest, PersonLink, SupportCase,
+    },
 };
 use bank_core::{Core, inquiry::HistoryCursor, products::ProductVersion};
 use bank_documents::{Terms, TermsDraft};
@@ -630,9 +637,37 @@ async fn publish_terms(
 
 type ControlsState = Arc<(IdentityService, Entitlements)>;
 
-/// What services that do not own controls ask of it: the person behind an actor and approved-change proofs.
-pub fn controls(identity: IdentityService, controls: Entitlements) -> Router {
-    Router::new()
+/// What services that do not own controls ask of it: the person behind an actor and approved-change proofs; for
+/// onboarding's journeys (P5 step 6C), person links, authorization, checks and their gate, identity evidence and
+/// support cases.
+pub fn controls(
+    identity: IdentityService,
+    controls: Entitlements,
+    checks: Checks,
+) -> anyhow::Result<Router> {
+    let store = bank_adapters::object_store::FilesystemStore::new(
+        std::env::var("BANK_EVIDENCE_DIR").unwrap_or_else(|_| ".local/evidence".into()),
+    )?;
+    let port = ControlsPort::Local {
+        entitlements: controls.clone(),
+        evidence: Arc::new(EvidenceService::new(checks.pool.clone(), Arc::new(store))),
+        checks,
+    };
+    let journeys = Router::new()
+        .route("/internal/v1/controls/person-link", get(person_link))
+        .route("/internal/v1/controls/person-link", post(link_person))
+        .route("/internal/v1/controls/authorizations", post(authorization))
+        .route("/internal/v1/controls/checks", post(check_order))
+        .route("/internal/v1/controls/gates", post(gate))
+        // 8 MiB of evidence, base64-encoded, with room for the envelope.
+        .route(
+            "/internal/v1/controls/evidence",
+            post(evidence_upload).layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024)),
+        )
+        .route("/internal/v1/controls/evidence/{id}", get(evidence_content))
+        .route("/internal/v1/controls/support-cases", post(support_case))
+        .with_state(Arc::new((identity.clone(), port)));
+    Ok(Router::new()
         .route("/internal/v1/controls/person", get(controls_person))
         .route("/internal/v1/controls/roles", get(controls_roles))
         .route("/internal/v1/controls/people/{id}", get(controls_known))
@@ -641,6 +676,147 @@ pub fn controls(identity: IdentityService, controls: Entitlements) -> Router {
             post(change_execution),
         )
         .with_state(Arc::new((identity, controls)))
+        .merge(journeys))
+}
+
+type JourneyControls = Arc<(IdentityService, ControlsPort<FilesystemStore>)>;
+
+async fn person_link(State(s): State<JourneyControls>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(s.1.person(&actor).await.map(|person| PersonLink {
+        person_id: person.map(|p| p.0),
+    }))
+}
+
+async fn link_person(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<PersonLink>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Some(person) = body.person_id else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.link_person(&actor, PartyId(person))
+            .await
+            .map(|()| PersonLink {
+                person_id: Some(person),
+            }),
+    )
+}
+
+async fn authorization(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<AuthorizationRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Some(action) = Action::parse(&body.action) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.authorize(&actor, action, body.resource, body.correlation_id)
+            .await
+            .map(|allowed| Authorization { allowed }),
+    )
+}
+
+async fn check_order(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<CheckOrder>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.request_check(&actor, body.resource_id, body.kind, &body.input_digest)
+            .await,
+    )
+}
+
+async fn gate(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<GateRequest>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.evaluate(body.resource_id, body.purpose, &body.input_digest)
+            .await,
+    )
+}
+
+async fn evidence_upload(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<EvidenceUpload>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Ok(data) = bank_controls::port::decode(&body.content) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.put_evidence(&actor, &body.purpose, data, body.correlation_id)
+            .await,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EvidenceQuery {
+    correlation_id: Uuid,
+}
+
+async fn evidence_content(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(query): Query<EvidenceQuery>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.evidence(&actor, id, query.correlation_id)
+            .await
+            .map(|data| EvidenceContent {
+                content: bank_controls::port::encode(&data),
+            }),
+    )
+}
+
+async fn support_case(
+    State(s): State<JourneyControls>,
+    h: HeaderMap,
+    Json(body): Json<SupportCase>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.support_case(&actor, body)
+            .await
+            .map(|case_id| CaseRef { case_id }),
+    )
 }
 
 async fn controls_person(State(s): State<ControlsState>, h: HeaderMap) -> Response {

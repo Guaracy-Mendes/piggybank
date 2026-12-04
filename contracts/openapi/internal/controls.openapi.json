@@ -3,7 +3,7 @@
   "info": {
     "title": "Piggybank controls internal API",
     "version": "1.0.0",
-    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker). Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
+    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker); for onboarding's journeys, person links, authorization, controls checks and their gate, identity evidence and support cases. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
   },
   "servers": [
     {
@@ -448,6 +448,512 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/person-link": {
+      "get": {
+        "operationId": "internalControlsPersonLink",
+        "summary": "The person linked to the actor, or null when there is no link",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "internalControlsLinkPerson",
+        "summary": "Links the actor to a person (idempotent; refused if already linked to someone else)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No person given"
+          },
+          "403": {
+            "description": "Existing link conflicts"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/authorizations": {
+      "post": {
+        "operationId": "internalControlsAuthorize",
+        "summary": "Whether the actor may perform an action, optionally on a resource whose authority its owner reported",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "correlationId"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "Action code, e.g. account.service"
+                  },
+                  "resource": {
+                    "type": "object",
+                    "description": "The resource authority the owner reported (ledger's /internal/v1/ledger/accounts/{id}/authority)"
+                  },
+                  "correlationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown action"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/checks": {
+      "post": {
+        "operationId": "internalControlsRequestCheck",
+        "summary": "Orders a controls check for an input, or returns the current one for the same input",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "resourceId",
+                  "kind",
+                  "inputDigest"
+                ],
+                "properties": {
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/CheckKind"
+                  },
+                  "inputDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Check request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/gates": {
+      "post": {
+        "operationId": "internalControlsGate",
+        "summary": "The combined gate of a purpose's required checks for an input",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "resourceId",
+                  "purpose",
+                  "inputDigest"
+                ],
+                "properties": {
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "ONBOARDING",
+                      "PAYMENT"
+                    ]
+                  },
+                  "inputDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/evidence": {
+      "post": {
+        "operationId": "internalControlsPutEvidence",
+        "summary": "Stores an evidence object owned by the actor",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "purpose",
+                  "correlationId",
+                  "content"
+                ],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "IDENTITY",
+                      "CASE",
+                      "SYNTHETIC"
+                    ]
+                  },
+                  "correlationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "content": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "description": "At most 8 MiB before encoding"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evidence reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Content is not base64"
+          },
+          "403": {
+            "description": "Unknown purpose or size limit exceeded"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/evidence/{id}": {
+      "get": {
+        "operationId": "internalControlsEvidence",
+        "summary": "The actor's own evidence object, integrity-checked",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "correlationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evidence content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "content"
+                  ],
+                  "properties": {
+                    "content": {
+                      "type": "string",
+                      "contentEncoding": "base64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Evidence unavailable to this actor"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/support-cases": {
+      "post": {
+        "operationId": "internalControlsSupportCase",
+        "summary": "Opens (or finds) the support case for a journey's operation, acting as the worker",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "originId",
+                  "resourceId",
+                  "customerIssuer",
+                  "customerSubject"
+                ],
+                "properties": {
+                  "originId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "customerIssuer": {
+                    "type": "string"
+                  },
+                  "customerSubject": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "caseId"
+                  ],
+                  "properties": {
+                    "caseId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Case scope mismatch"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -622,6 +1128,125 @@
         "type": "object",
         "additionalProperties": true,
         "description": "Counts by section (onboarding, accounts, journal, payments, reconciliation, makerChecker); each service reports only its own sections."
+      },
+      "PersonLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "personId"
+        ],
+        "properties": {
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "null when the actor has no authoritative link"
+          }
+        }
+      },
+      "CheckKind": {
+        "type": "string",
+        "enum": [
+          "IDENTITY",
+          "SANCTIONS",
+          "RISK",
+          "FRAUD"
+        ]
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "ALLOW",
+          "PENDING",
+          "REVIEW",
+          "DENY"
+        ]
+      },
+      "CheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "resourceId",
+          "kind",
+          "inputDigest",
+          "policyVersion"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CheckKind"
+          },
+          "inputDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "policyVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "GateSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outcome",
+          "revision",
+          "validUntil",
+          "checkIds"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "EvidenceRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "digest",
+          "size"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8388608
+          }
+        }
       }
     }
   }

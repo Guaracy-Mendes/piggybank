@@ -74,7 +74,7 @@ impl<T: BlobStore> Journeys<T> {
                 if self.operations.status(&actor, operation).await?.state == "REVIEW_REQUIRED" {
                     self.own_contact_exception(id, operation).await?;
                     let gate = self
-                        .checks
+                        .controls_port
                         .evaluate(
                             id,
                             Purpose::Onboarding,
@@ -124,15 +124,14 @@ impl<T: BlobStore> Journeys<T> {
             represented_party: None,
             roles: vec![],
         };
-        bank_controls::cases::Cases::new(self.controls.pool.clone())
-            .ensure(
+        self.controls_port
+            .support_case(
                 &worker,
-                bank_controls::cases::NewCase {
-                    kind: bank_controls::cases::CaseKind::Support,
+                bank_controls::port::SupportCase {
                     origin_id: operation,
                     resource_id: id,
-                    evidence_refs: vec![],
-                    customer: Some((initiator.issuer, initiator.subject)),
+                    customer_issuer: initiator.issuer,
+                    customer_subject: initiator.subject,
                 },
             )
             .await?;
@@ -168,7 +167,7 @@ impl<T: BlobStore> Journeys<T> {
             "Contact intent changed"
         );
         if self
-            .checks
+            .controls_port
             .evaluate(id, Purpose::Onboarding, &digest)
             .await?
             .outcome
@@ -187,10 +186,12 @@ impl<T: BlobStore> Journeys<T> {
             });
         }
         for kind in Purpose::Onboarding.required() {
-            self.checks.request(&actor, id, *kind, &digest).await?;
+            self.controls_port
+                .request_check(&actor, id, *kind, &digest)
+                .await?;
         }
         let gates = self
-            .checks
+            .controls_port
             .evaluate(id, Purpose::Onboarding, &digest)
             .await?;
         match gates.outcome {
