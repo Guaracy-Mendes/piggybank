@@ -33,6 +33,7 @@ mod remote;
 mod routing;
 mod security;
 mod servicing;
+mod terms;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -163,6 +164,9 @@ async fn main() -> anyhow::Result<()> {
         // Decoupled (P5): controls and the ledger through their internal APIs.
         let authority = bank_controls::authority::Authority::new(service).await?;
         app = app
+            .merge(terms::router(bank_documents::Terms::new(
+                Module::Documents.connect().await?,
+            )))
             .merge(documents::router(
                 identity.clone(),
                 bank_documents::statements::Records::new(

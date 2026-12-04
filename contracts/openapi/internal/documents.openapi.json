@@ -147,6 +147,203 @@
           }
         }
       }
+    },
+    "/internal/v1/documents/products/{id}/terms": {
+      "get": {
+        "operationId": "internalDocumentsCurrentTerms",
+        "summary": "A product's terms in force on a date (onboarding's journeys)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsDraft"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No terms in force"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/documents/acceptances": {
+      "post": {
+        "operationId": "internalDocumentsAcceptTerms",
+        "summary": "Records the customer's acceptance of terms for an application",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "termsId",
+                  "applicationId"
+                ],
+                "properties": {
+                  "termsId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "applicationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acceptance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceptance"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terms"
+          },
+          "409": {
+            "description": "Refused"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/documents/acceptances/{id}/validation": {
+      "post": {
+        "operationId": "internalDocumentsValidateAcceptance",
+        "summary": "Whether the customer's acceptance is still the current one for the application and product; current=false is the customer's case, an error status is an outage",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "applicationId",
+                  "productVersionId"
+                ],
+                "properties": {
+                  "applicationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "productVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "current"
+                  ],
+                  "properties": {
+                    "current": {
+                      "type": "boolean"
+                    },
+                    "acceptance": {
+                      "$ref": "#/components/schemas/Acceptance"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -244,6 +441,68 @@
               }
             }
           }
+        }
+      },
+      "TermsDraft": {
+        "type": "object",
+        "description": "`bank_documents::TermsDraft`",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "productVersionId",
+          "version",
+          "text"
+        ]
+      },
+      "Acceptance": {
+        "type": "object",
+        "required": [
+          "id",
+          "termsId",
+          "productVersionId",
+          "applicationId",
+          "digest",
+          "channel",
+          "acceptedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "termsId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Actor": {
+        "name": "x-bank-actor",
+        "in": "header",
+        "required": true,
+        "description": "The actor the caller built from verified identity (base64url JSON).",
+        "schema": {
+          "type": "string"
         }
       }
     }

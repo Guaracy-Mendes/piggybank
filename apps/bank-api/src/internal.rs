@@ -532,7 +532,76 @@ pub fn documents(
             "/internal/v1/documents/terms/{proposal}/publication",
             post(publish_terms),
         )
+        .route(
+            "/internal/v1/documents/products/{id}/terms",
+            get(current_terms),
+        )
+        .route("/internal/v1/documents/acceptances", post(accept_terms))
+        .route(
+            "/internal/v1/documents/acceptances/{id}/validation",
+            post(validate_acceptance),
+        )
         .with_state(Arc::new((identity, terms, ledger, controls)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TermsDate {
+    date: NaiveDate,
+}
+
+/// A product's terms in force on a date, for onboarding's journeys (P5 step 6B).
+async fn current_terms(
+    State(s): State<Documents>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Query(q): Query<TermsDate>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.current(id, q.date).await)
+}
+
+/// The customer's acceptance of terms for an application (their actor travels with the call).
+async fn accept_terms(
+    State(s): State<Documents>,
+    h: HeaderMap,
+    Json(body): Json<bank_documents::port::AcceptanceRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(s.1.accept(&actor, body.terms_id, body.application_id).await)
+}
+
+/// Whether the customer's acceptance is still the current one for the application and product: `current: false` is
+/// the customer's case, an error is an outage.
+async fn validate_acceptance(
+    State(s): State<Documents>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<bank_documents::port::ValidationRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        bank_documents::port::validation(
+            &s.1,
+            &actor,
+            id,
+            body.application_id,
+            body.product_version_id,
+        )
+        .await
+        .map(|acceptance| bank_documents::port::Validation {
+            current: acceptance.is_some(),
+            acceptance,
+        }),
+    )
 }
 
 async fn publish_terms(

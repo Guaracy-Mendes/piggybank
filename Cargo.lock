@@ -494,6 +494,7 @@ dependencies = [
  "bank-controls",
  "bank-core",
  "bank-data",
+ "bank-identity",
  "bank-platform",
  "chrono",
  "serde",

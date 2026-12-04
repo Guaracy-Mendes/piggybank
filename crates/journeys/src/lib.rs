@@ -111,7 +111,7 @@ pub struct Journeys<T: BlobStore> {
     pub core: Core,
     pub checks: Checks,
     pub controls: Entitlements,
-    pub terms: Terms,
+    pub terms: bank_documents::port::TermsPort,
     pub operations: Operations,
     pub evidence: Arc<EvidenceService<T>>,
 }
@@ -480,7 +480,8 @@ impl<T: BlobStore> Journeys<T> {
                 account_id: None,
             });
         }
-        if let Err(error) = self
+        // Not current is the customer's case; an error (documents unreachable) propagates and is retried.
+        if self
             .terms
             .validate_acceptance(
                 &actor,
@@ -488,13 +489,9 @@ impl<T: BlobStore> Journeys<T> {
                 id,
                 snapshot.product_version_id,
             )
-            .await
+            .await?
+            .is_none()
         {
-            if let Some(sql_error) = error.downcast_ref::<sqlx::Error>()
-                && !matches!(sql_error, sqlx::Error::RowNotFound)
-            {
-                return Err(error);
-            }
             self.state(
                 id,
                 generation,
@@ -662,7 +659,8 @@ impl<T: BlobStore> OpeningPolicy for OpeningGates<'_, T> {
                     request.application_id,
                     request.product_version_id,
                 )
-                .await?;
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("Current acceptance scope mismatch"))?;
             let gates = self
                 .journeys
                 .checks
@@ -726,7 +724,7 @@ pub async fn local() -> Result<Arc<LocalJourneys>> {
         core: Core::new(Module::Core.connect().await?),
         checks: Checks::new(controls_pool.clone())?,
         controls: Entitlements::new(controls_pool.clone()),
-        terms: Terms::new(Module::Documents.connect().await?),
+        terms: Terms::new(Module::Documents.connect().await?).into(),
         operations: Operations::new(Module::Platform.connect().await?),
         evidence: Arc::new(EvidenceService::new(controls_pool, Arc::new(store))),
     }))

@@ -8,6 +8,7 @@ license.workspace=true
 anyhow.workspace=true
 bank-core.workspace=true
 bank-controls.workspace=true
+bank-identity.workspace=true
 bank-platform.workspace=true
 chrono.workspace=true
 serde.workspace=true

@@ -35,9 +35,6 @@ struct Acceptance {
 }
 pub fn router(identity: IdentityService, journeys: Arc<LocalJourneys>) -> Router {
     Router::new()
-        .route("/api/v1/products", get(products))
-        .route("/api/v1/products/{id}/terms", get(current_terms))
-        .route("/api/v1/terms/{id}", get(terms_version))
         .route("/api/v1/applications", get(list).post(create))
         .route("/api/v1/applications/{id}", get(detail))
         .route("/api/v1/applications/{id}/profile", put(save))
@@ -70,33 +67,6 @@ fn key(headers: &HeaderMap) -> Result<&str, StatusCode> {
         .get("Idempotency-Key")
         .and_then(|v| v.to_str().ok())
         .ok_or(StatusCode::BAD_REQUEST)
-}
-async fn products(
-    State(app): State<App>,
-) -> Result<Json<Vec<bank_core::products::ProductVersion>>, StatusCode> {
-    app.1
-        .core
-        .products(chrono::Utc::now().date_naive())
-        .await
-        .map(Json)
-        .map_err(error)
-}
-async fn current_terms(
-    State(app): State<App>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<bank_documents::TermsDraft>, StatusCode> {
-    app.1
-        .terms
-        .current(id, chrono::Utc::now().date_naive())
-        .await
-        .map(Json)
-        .map_err(error)
-}
-async fn terms_version(
-    State(app): State<App>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<bank_documents::TermsDraft>, StatusCode> {
-    app.1.terms.version(id).await.map(Json).map_err(error)
 }
 async fn list(
     State(app): State<App>,

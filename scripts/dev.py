@@ -110,7 +110,7 @@ def main() -> None:
                     except urllib.error.HTTPError as error:
                         assert error.code == 401 and error.headers.get("x-bff") == channel, (path, error.code)
                 # P5: the internal router sends each contract path to the domain service that owns it.
-                for path, owner in [("/api/v1/products", "onboarding-service"), ("/api/v1/consumer", "ledger-service"),
+                for path, owner in [("/api/v1/products", "ledger-service"), ("/api/v1/consumer", "ledger-service"),
                                     ("/api/v1/staff/finance/reports", "finance-service")]:
                     try:
                         response = urllib.request.urlopen("http://127.0.0.1:4190" + path, timeout=3)

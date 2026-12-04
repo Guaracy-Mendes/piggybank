@@ -36,7 +36,7 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         pool: pool.clone(),
         core: core.clone(),
         controls: controls.clone(),
-        terms: terms.clone(),
+        terms: terms.clone().into(),
         checks: checks.clone(),
         operations: Operations::new(op.clone()),
         evidence: Arc::new(EvidenceService::new(
@@ -174,6 +174,30 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
         .attach_evidence(&customer, id, b"Synthetic identity evidence".to_vec())
         .await?;
     journeys.accept_terms(&customer, id, draft.id).await?;
+    // The terms port (P5 step 6B): the current acceptance validates; an unknown one, or another product's, is the
+    // customer's case (None), never an error.
+    let accepted = journeys.get(&customer, id).await?.acceptance_id.unwrap();
+    assert!(
+        journeys
+            .terms
+            .validate_acceptance(&customer, accepted, id, product.id)
+            .await?
+            .is_some()
+    );
+    assert!(
+        journeys
+            .terms
+            .validate_acceptance(&customer, Uuid::new_v4(), id, product.id)
+            .await?
+            .is_none()
+    );
+    assert!(
+        journeys
+            .terms
+            .validate_acceptance(&customer, accepted, id, Uuid::new_v4())
+            .await?
+            .is_none()
+    );
     let operation = journeys.submit(&customer, id, "first-submit").await?;
     assert_eq!(
         operation.id,

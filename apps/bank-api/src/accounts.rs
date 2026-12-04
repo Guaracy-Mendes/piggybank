@@ -1,5 +1,5 @@
 //! Account servicing (P5 step 6A, ADR 0003): a customer's accounts, balances, history, periodic disclosures, freeze,
-//! closure, profile and service requests. They are the ledger's routes: every one reads or changes core's accounts,
+//! closure, profile and service requests, and the product catalogue (6B). They are the ledger's routes: every one reads or changes core's accounts,
 //! so they run in the ledger service, not in onboarding. The public paths are unchanged.
 use axum::{
     Json, Router,
@@ -42,6 +42,7 @@ pub fn router(
     terms: Terms,
 ) -> Router {
     Router::new()
+        .route("/api/v1/products", get(products))
         .route("/api/v1/accounts", get(accounts))
         .route("/api/v1/accounts/{id}/balance", get(balance))
         .route("/api/v1/accounts/{id}/transactions", get(history))
@@ -357,5 +358,15 @@ async fn acknowledge_periodic_preview(
         )
         .await
         .map(|r| (StatusCode::CREATED, Json(r)))
+        .map_err(error)
+}
+
+async fn products(
+    State(app): State<App>,
+) -> Result<Json<Vec<bank_core::products::ProductVersion>>, StatusCode> {
+    app.1
+        .products(chrono::Utc::now().date_naive())
+        .await
+        .map(Json)
         .map_err(error)
 }

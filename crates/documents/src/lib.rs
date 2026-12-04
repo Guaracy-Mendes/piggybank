@@ -1,6 +1,7 @@
 //! Immutable synthetic terms and attributable, scope-bound acceptance evidence.
 pub mod offers;
 pub mod periodic;
+pub mod port;
 pub mod retention;
 pub mod statements;
 use anyhow::{Result, ensure};
@@ -42,7 +43,7 @@ impl TermsDraft {
         Ok(())
     }
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Acceptance {
     pub id: Uuid,
