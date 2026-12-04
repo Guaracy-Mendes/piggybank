@@ -21,6 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+/// The internal route family for controlled changes; payments uses `payment-changes` (`payments_port`).
+const CHANGES: &str = "changes";
+
 /// `{"change": null}` when controls has no such proposal.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -220,6 +223,19 @@ impl Authority {
         resource: Uuid,
         details: &T,
     ) -> Result<ApprovedChange> {
+        self.approved_change_at(CHANGES, actor, id, kind, resource, details)
+            .await
+    }
+
+    pub(crate) async fn approved_change_at<T: Serialize>(
+        &self,
+        scope: &str,
+        actor: &ActorContext,
+        id: Uuid,
+        kind: ChangeKind,
+        resource: Uuid,
+        details: &T,
+    ) -> Result<ApprovedChange> {
         match self {
             Authority::Local(controls) => {
                 controls
@@ -227,7 +243,7 @@ impl Authority {
                     .await
             }
             Authority::Remote(client) => {
-                let path = format!("/internal/v1/controls/changes/{id}/execution");
+                let path = format!("/internal/v1/controls/{scope}/{id}/execution");
                 let body = json!({"kind": kind.code(), "resourceId": resource, "details": details});
                 let proof: Proof = client
                     .post(Service::Controls, &path, Some(actor), &body)
@@ -323,6 +339,23 @@ impl Authority {
         details: &T,
         until: DateTime<Utc>,
     ) -> Result<Uuid> {
+        self.propose_change_at(CHANGES, actor, id, kind, resource, details, until)
+            .await
+    }
+
+    /// `propose_change_id` through the internal route family `scope` (`changes`, or `payment-changes`, which answers
+    /// refusals as payments' public routes do).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn propose_change_at<T: Serialize>(
+        &self,
+        scope: &str,
+        actor: &ActorContext,
+        id: Uuid,
+        kind: ChangeKind,
+        resource: Uuid,
+        details: &T,
+        until: DateTime<Utc>,
+    ) -> Result<Uuid> {
         match self {
             Authority::Local(controls) => {
                 controls
@@ -334,7 +367,7 @@ impl Authority {
                 let made: Proposal = client
                     .post(
                         Service::Controls,
-                        &format!("/internal/v1/controls/changes/{id}"),
+                        &format!("/internal/v1/controls/{scope}/{id}"),
                         Some(actor),
                         &body,
                     )
@@ -347,13 +380,22 @@ impl Authority {
 
     /// Records the actor's approval of change `id`.
     pub async fn approve_change(&self, actor: &ActorContext, id: Uuid) -> Result<()> {
+        self.approve_change_at(CHANGES, actor, id).await
+    }
+
+    pub(crate) async fn approve_change_at(
+        &self,
+        scope: &str,
+        actor: &ActorContext,
+        id: Uuid,
+    ) -> Result<()> {
         match self {
             Authority::Local(controls) => controls.approve_change(actor, id).await,
             Authority::Remote(client) => {
                 client
                     .post::<(), _>(
                         Service::Controls,
-                        &format!("/internal/v1/controls/changes/{id}/approval"),
+                        &format!("/internal/v1/controls/{scope}/{id}/approval"),
                         Some(actor),
                         &json!({}),
                     )

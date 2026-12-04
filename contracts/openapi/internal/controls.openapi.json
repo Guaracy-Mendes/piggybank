@@ -2226,6 +2226,271 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/payment-changes/{id}": {
+      "post": {
+        "operationId": "paymentInternalControlsProposeChange",
+        "summary": "Proposes change {id} (identity persisted by the owner first), binding exactly the details",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "resourceId",
+                  "details",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "details": {
+                    "description": "The exact details the approval binds"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown change kind"
+          },
+          "403": {
+            "description": "Proposal denied or identity conflict"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+      }
+    },
+    "/internal/v1/controls/payment-changes/{id}/approval": {
+      "post": {
+        "operationId": "paymentInternalControlsApproveChange",
+        "summary": "Records the actor's approval of change {id}",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "403": {
+            "description": "Approval denied"
+          },
+          "404": {
+            "description": "Unknown change"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+      }
+    },
+    "/internal/v1/controls/payment-changes/{id}/execution": {
+      "post": {
+        "operationId": "paymentInternalChangeExecution",
+        "summary": "Proof that an approved change binds exactly these details and its checker is still authorized",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "resourceId",
+                  "details"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PRODUCT",
+                      "CORRECTION",
+                      "TERMS",
+                      "MASTER_REFERENCE",
+                      "RAIL_POLICY",
+                      "FINANCE_CHART",
+                      "FINANCE_REPORT",
+                      "PERIODIC_POLICY",
+                      "PERIODIC_OFFER",
+                      "PERIODIC_ACTIVATION",
+                      "FINANCE_CORRECTION"
+                    ]
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "details": {
+                    "description": "The exact material details the change was approved for; their canonical digest must match.",
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved-change proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "kind",
+                    "resourceId",
+                    "digest",
+                    "makerPerson",
+                    "checkerPerson"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "resourceId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "makerPerson": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "checkerPerson": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "403": {
+            "description": "Not approved, approval authority revoked, or scope changed"
+          },
+          "404": {
+            "description": "No approved, unexpired change"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+      }
     }
   },
   "components": {

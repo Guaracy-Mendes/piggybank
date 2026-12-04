@@ -4,6 +4,8 @@ These two packages deploy the **implemented synthetic evaluation system**. They 
 
 These packages include the grouped-clearing workbench, independently approved periodic preview-policy workspace, funding and native periodic corrections, native ledger basis observations, durable audit delivery with native Controls receipts, owner-scoped disclosures and retained customer preview reviews. The current release examples target schema 56. Separately approved financial terms, explicit customer consent and independent Core activation enable essential fee/accrual posting; preview rules and review acknowledgments keep their original meaning. See the [financial runbook](../runbooks/periodic-finance-r1.md).
 
+**Microservices (2026-12-04).** These VM packages install the sealed schema-56 archive, which runs one API and one worker process. They predate the microservices refactoring ([ADR 0003](../decisions/0003-microservices-architecture.md)). The refactored system deploys to Kubernetes instead: `infra/kubernetes/base` with the `local-kind` overlay (a kind cluster on Podman) or the `cloud` overlay (public HTTPS names, issuer forwarding off). It runs the gateway, iam-service, both BFFs with SSR, api-router, the platform services, and the seven domain services each with its own worker and database role. See the [Kubernetes runbook](../runbooks/kubernetes.md) and the [domain services runbook](../runbooks/microservices.md). The cloud overlay renders and passes the manifest checks, but it has not been applied to a live cluster.
+
 | Package | Step-by-step deployment | Day-two operations | Infrastructure |
 | --- | --- | --- | --- |
 | Google Cloud | [GCP runbook](gcp/RUNBOOK.md) | [GCP operations](gcp/OPERATIONS.md) | [Terraform and scripts](../../infra/cloud/gcp/) |

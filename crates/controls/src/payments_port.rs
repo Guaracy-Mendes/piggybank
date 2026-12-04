@@ -129,6 +129,10 @@ impl PaymentCase {
 }
 
 const BASE: &str = "/internal/v1/controls";
+/// Controlled changes for payments go through `/internal/v1/controls/payment-changes/...`, which answers refusals as
+/// payments' public routes do (`payment_status`): in process a refused rail approval was 409, and it stays 409 when
+/// payments is decoupled (P8, found by the persistent browser suite).
+const PAYMENT_CHANGES: &str = "payment-changes";
 
 impl PaymentControls {
     pub async fn new(service: Service, identity: IdentityService) -> Result<Self> {
@@ -443,12 +447,22 @@ impl PaymentControls {
         until: DateTime<Utc>,
     ) -> Result<Uuid> {
         self.authority()
-            .propose_change_id(actor, Uuid::new_v4(), kind, resource, details, until)
+            .propose_change_at(
+                PAYMENT_CHANGES,
+                actor,
+                Uuid::new_v4(),
+                kind,
+                resource,
+                details,
+                until,
+            )
             .await
     }
 
     pub async fn approve_change(&self, actor: &ActorContext, id: Uuid) -> Result<()> {
-        self.authority().approve_change(actor, id).await
+        self.authority()
+            .approve_change_at(PAYMENT_CHANGES, actor, id)
+            .await
     }
 
     pub async fn approved_change<T: Serialize>(
@@ -460,7 +474,7 @@ impl PaymentControls {
         details: &T,
     ) -> Result<ApprovedChange> {
         self.authority()
-            .approved_change(actor, id, kind, resource, details)
+            .approved_change_at(PAYMENT_CHANGES, actor, id, kind, resource, details)
             .await
     }
 }

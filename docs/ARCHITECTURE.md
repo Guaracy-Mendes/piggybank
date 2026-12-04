@@ -2,6 +2,8 @@
 
 **Version:** 1.0, 2026-10-22. **Status:** Proposed logical/implementation design derived from the supplied image. Read with the [PRD](PRD.md), [traceability](TRACEABILITY.md), and [diagram gallery](diagrams/README.md). No service, endpoint, event, datastore technology or infrastructure topology below is an observed implementation.
 
+**As built (2026-12-04).** The local synthetic implementation now follows this decomposition as microservices: see [As-built implementation](#as-built-implementation-adr-0003) below and [ADR 0003](decisions/0003-microservices-architecture.md). Everything else in this document is still the proposed target.
+
 ## Interpretation and boundaries
 
 The image supplies a capability architecture. This specification proposes a deployable decomposition while preserving every named capability. It does not require one microservice per source box. A **C4 container** is a deployable application or data store; a **component** is internal to one container. The proposed container groupings can be consolidated for delivery if ownership, authorization and financial invariants are preserved. The [official C4 abstractions](https://c4model.com/abstractions/component) support this distinction.
@@ -232,6 +234,31 @@ Use a provider-neutral topology: an edge tier, horizontally scalable application
 The deployment diagram identifies replicated instances for the logical application containers and storage groups whose logical store membership is enumerated above. “Multi-zone” does not automatically imply synchronous protection for every store. Financial intent/core/payment/critical control stores need an agreed acknowledgement durability boundary. Analytics may tolerate longer recovery, while financial writes require fencing and reconciliation.
 
 A recovery sequence is: pause new financial commands, fence old writers, restore/fail over authoritative stores, identify unreplicated acknowledged intent and uncertain external submissions, reconcile provider/core evidence, replay deduplicated events, verify journal/GL/hold invariants, and reopen a bounded pilot before general traffic. A regional RPO of five minutes can lose acknowledged local records; operations must recover those gaps before new spending is allowed. The source does not specify disaster recovery; all targets and topology are proposed.
+
+## As-built implementation (ADR 0003)
+
+The local synthetic implementation realizes this design as microservices ([ADR 0003](decisions/0003-microservices-architecture.md), [program](implementation/MICROSERVICES_PROGRAM.md)). The proposal above stays the target. This table maps its containers to what runs today ([containers model](implementation/current-containers.svg), [Kubernetes deployment](implementation/current-kubernetes-deployment.svg)).
+
+| Proposed container | Implemented deployable | Notes |
+| --- | --- | --- |
+| API Gateway | `gateway-service` (library-tools) | The only public entry: routes, quotas, correlation, trusted-proxy client addresses |
+| Experience APIs | `customer-bff` and `workforce-bff`, each with a Node SSR sidecar, plus `api-router` | BFFs hold sessions, sealed tokens and CSRF, and render the first page server-side; the SPA hydrates. The router sends each public path to its owner from the contract |
+| Open APIs (R2) | Partner routes through the gateway and router to controls (consents) and payments (partner drafts) | Registered clients from a separate issuer realm |
+| IAM | `iam-service` (library-tools) with Keycloak as its token engine | Customer, workforce and partner issuers; PKCE; action-bound re-authentication |
+| Journey processes | `onboarding-service` and worker | Applications, opening, profile and contact changes |
+| Core banking | `ledger-service` and worker | The only money authority: accounts, products, holds, journal |
+| Payments engine | `payments-service` and worker | Instructions, approvals, routing, rails, ATM and batch channels (simulated providers) |
+| Controls | `controls-service` and worker | Persons, entitlements and authorization decisions, cases, audit, monitoring, assisted channels |
+| Data & engagement services | `data-service` and worker, plus `notification-service` (library-tools) | Projections (CQRS read models), notifications, insights, data quality |
+| Finance | `finance-service` and worker | GL exports, reconciliation, reporting, liquidity |
+| Documentation | `documents-service` and worker | Terms, statements, retention, periodic offers and enrollments |
+| Enterprise data processing | `data-service` (governed warehouse adapter) | One local adapter as the template |
+| Event Bus | RabbitMQ | One topic exchange per producer and a quorum queue per consumer; the database outbox and inbox stay the source of truth ([event catalog](../contracts/events/catalog.json)) |
+| Owned stores | One PostgreSQL cluster with a schema and role per service | A service holds only its own roles. Facts it needs from other owners come over their internal APIs and are re-checked in SQL. Cross-schema reads are ratcheted to zero by `scripts/coupling.py` |
+| Restricted evidence / document objects | Private filesystem adapter | Opaque IDs and digest verification |
+| Platform support | `discovery-service`, `configuration-service` (library-tools) | Service registry, projected configuration and sealed secrets |
+
+The [domain services runbook](runbooks/microservices.md) covers operation, and its per-service drills verify outage isolation. Multi-zone and regional recovery remain unverified (NFR-06/07).
 
 ## Decision rationale
 

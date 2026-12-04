@@ -84,6 +84,23 @@ fn reply<T: serde::Serialize>(result: anyhow::Result<T>) -> Response {
     }
 }
 
+fn reply_with<T: serde::Serialize>(
+    result: anyhow::Result<T>,
+    fail: fn(anyhow::Error) -> Response,
+) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => fail(error),
+    }
+}
+
+/// A refusal answered as payments' public routes answer it (`payment_status`: a domain refusal is 409).
+fn payments_refusal(error: anyhow::Error) -> Response {
+    StatusCode::from_u16(payment_status(&error))
+        .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+        .into_response()
+}
+
 fn done(result: anyhow::Result<()>) -> Response {
     match result {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -1842,6 +1859,18 @@ pub fn controls(
             "/internal/v1/controls/changes/{id}/execution",
             post(change_execution),
         )
+        .route(
+            "/internal/v1/controls/payment-changes/{id}",
+            post(payment_change_proposal),
+        )
+        .route(
+            "/internal/v1/controls/payment-changes/{id}/approval",
+            post(payment_change_approval),
+        )
+        .route(
+            "/internal/v1/controls/payment-changes/{id}/execution",
+            post(payment_change_execution),
+        )
         .route("/internal/v1/controls/changes/{id}", post(change_proposal))
         .route("/internal/v1/controls/changes/{id}", get(change_record))
         .route(
@@ -1906,10 +1935,30 @@ struct ChangeProposal {
 }
 
 async fn change_proposal(
+    state: State<ControlsState>,
+    h: HeaderMap,
+    id: Path<Uuid>,
+    body: Json<ChangeProposal>,
+) -> Response {
+    proposal_with(state, h, id, body, failure).await
+}
+
+/// The same proposal, answering refusals as payments' public routes do.
+async fn payment_change_proposal(
+    state: State<ControlsState>,
+    h: HeaderMap,
+    id: Path<Uuid>,
+    body: Json<ChangeProposal>,
+) -> Response {
+    proposal_with(state, h, id, body, payments_refusal).await
+}
+
+async fn proposal_with(
     State(s): State<ControlsState>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<ChangeProposal>,
+    fail: fn(anyhow::Error) -> Response,
 ) -> Response {
     let actor = match s.0.internal_actor(&h).await {
         Ok(actor) => actor,
@@ -1918,7 +1967,7 @@ async fn change_proposal(
     let Some(kind) = ChangeKind::from_code(&body.kind) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    reply(
+    reply_with(
         s.1.propose_change_id(
             &actor,
             id,
@@ -1929,6 +1978,7 @@ async fn change_proposal(
         )
         .await
         .map(|id| bank_controls::authority::Proposal { id }),
+        fail,
     )
 }
 
@@ -1958,16 +2008,33 @@ async fn change_record(
     )
 }
 
-async fn change_approval(
+async fn change_approval(state: State<ControlsState>, h: HeaderMap, id: Path<Uuid>) -> Response {
+    approval_with(state, h, id, failure).await
+}
+
+/// The same approval, answering refusals as payments' public routes do.
+async fn payment_change_approval(
+    state: State<ControlsState>,
+    h: HeaderMap,
+    id: Path<Uuid>,
+) -> Response {
+    approval_with(state, h, id, payments_refusal).await
+}
+
+async fn approval_with(
     State(s): State<ControlsState>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
+    fail: fn(anyhow::Error) -> Response,
 ) -> Response {
     let actor = match s.0.internal_actor(&h).await {
         Ok(actor) => actor,
         Err(status) => return status.into_response(),
     };
-    done(s.1.approve_change(&actor, id).await)
+    match s.1.approve_change(&actor, id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => fail(error),
+    }
 }
 
 #[derive(Deserialize)]
@@ -2455,10 +2522,30 @@ struct ChangeExecution {
 }
 
 async fn change_execution(
+    state: State<ControlsState>,
+    h: HeaderMap,
+    id: Path<Uuid>,
+    body: Json<ChangeExecution>,
+) -> Response {
+    execution_with(state, h, id, body, failure).await
+}
+
+/// The same proof, answering refusals as payments' public routes do.
+async fn payment_change_execution(
+    state: State<ControlsState>,
+    h: HeaderMap,
+    id: Path<Uuid>,
+    body: Json<ChangeExecution>,
+) -> Response {
+    execution_with(state, h, id, body, payments_refusal).await
+}
+
+async fn execution_with(
     State(s): State<ControlsState>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<ChangeExecution>,
+    fail: fn(anyhow::Error) -> Response,
 ) -> Response {
     let actor = match s.0.internal_actor(&h).await {
         Ok(actor) => actor,
@@ -2467,10 +2554,11 @@ async fn change_execution(
     let Some(kind) = ChangeKind::from_code(&body.kind) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    reply(
+    reply_with(
         s.1.approved_change(&actor, id, kind, body.resource_id, &body.details)
             .await
             .map(|proof| proof.view()),
+        fail,
     )
 }
 // ===================== Operations (every service; controls composes them, data checks outboxes) =====================

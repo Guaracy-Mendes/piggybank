@@ -1,6 +1,22 @@
 # Implementation completion status
 
-Updated 2026-11-22.
+Updated 2026-12-04.
+
+## Microservices refactoring (ADR 0003)
+
+The [microservices program](MICROSERVICES_PROGRAM.md) is complete through P8 ([ADR 0003](../decisions/0003-microservices-architecture.md)).
+
+| Phase | Result |
+| --- | --- |
+| P0–P1 | Foundations, gateway in front, domain events moved to RabbitMQ (exchange per producer, quorum queues, dead letters) |
+| P2–P3 | OIDC through `iam-service` with Keycloak as the token engine; customer and workforce BFFs with SSR, hydrating the SPAs |
+| P4 | API first: authored public and internal OpenAPI contracts, `api-router` driven by the contract, drift checks |
+| P5 | Seven domain services (controls, onboarding, ledger, documents, data, payments, finance), each with its own API, worker, database role, outbox and inbox. Every service reads only its own schema (coupling baseline 0); facts from other owners come over internal APIs and are re-checked in SQL |
+| P6 | Internationalization: pt-BR (default), English and es-MX across portals, SSR, the native app, login themes, problem messages and notifications |
+| P7 | Kubernetes: generated base manifests, `local-kind` and `cloud` overlays, platform services (discovery, configuration, notification), per-workload policies |
+| P8 | [Event catalog](../../contracts/events/catalog.json) generating the AsyncAPI document; as-built C4/UML models; the [domain services runbook](../runbooks/microservices.md); per-service resilience drills S1–S4 |
+
+The per-service drills found that an unreachable owner reached customers as 409. Internal-call failures are now 503. The local Kubernetes deployment was verified in P7; the cloud overlay has not been applied to a live cluster. REST/GraphQL/gRPC API styles are recorded for after the refactoring ([ADR 0004](../decisions/0004-api-styles.md)).
 
 ## Official UI and wealth extension
 
@@ -55,26 +71,29 @@ The [scope decision](wp24-essential-scope.md) explicitly defers non-UTC/DST, mor
 
 ## Current verification
 
-Latest local run: 2026-11-22, schema 81. Gated pipeline `.local/ci/20261122T031133Z` (03:11–03:40 UTC) passed 38 of 38 steps, including the new measured revocation timing ([UI evidence](ui/EVIDENCE.md)). An earlier run that day failed one browser test because a branch checkout had replaced the issuer theme folder under the running Keycloak container; restarting the container fixed it. GitHub Actions now runs the static stage and unit tests remotely ([operations tooling](operations-tooling.md)); no remote run has happened yet. The load stage is not part of the gated run; it last ran in `.local/ci/20261118T004715Z` ([WP-30 evidence](evidence/WP-30.md)). The cloud archive row still refers to the sealed schema-56 release.
+Latest local run: 2026-12-04, schema 103, after the microservices refactoring. Full gated pipeline `.local/ci/20261204T142423Z` passed 44 of 44 steps (`scripts/ci.py --apply-local --device`), with the persistent development database migrated from schema 87 to 103. The persistent-local stage had not run since P5 step 2. Its first run found two regressions from decoupling (see the [program](MICROSERVICES_PROGRAM.md), P8 step 3), now fixed. The load stage is not part of the gated run; it last ran in `.local/ci/20261118T004715Z` ([WP-30 evidence](evidence/WP-30.md)), and no load test was run for the refactoring. The cloud archive row still refers to the sealed schema-56 release.
 
 | Check | Executed result |
 | --- | --- |
-| Integration suite | 177 passed, 0 failed |
-| Library tests | 21 passed, plus 2 API binary tests |
+| Integration suite | 180 passed, 0 failed |
+| Library tests | 53 passed, plus 8 API binary tests and 26 platform service tests (gateway, notification, iam, configuration, discovery) |
 | Acceptance manifest | Valid: 30 scenarios, 79 branches (PASS 63, FAIL 1, PENDING 15) |
-| R2/R3 acceptance (WP-33 to WP-40) | Partner consents, assisted channels, ATM channel, batch rail, governed warehouse, audiences and journeys, payment routing, liquidity forecasting and outcome KPIs all passed |
-| Load (local single host, 2026-11-18) | Sustained 600 s at 200 reads/s and 50 commands/s passed: read p95 18.2 ms, command p95 46.9 ms. Core 958 transfers/s, p95 20.1 ms. The 5-minute 3x burst **failed** for payment intents (about 69/s of 75). Invariants held. |
-| Resilience | D1 worker crash, D2 API crash, D3 broker outage, D4 issuer outage and D5 provider kill all passed, with invariants held |
-| Native mobile | Native API contract and Android emulator journey (Pixel 9 Pro XL AVD) passed; iOS pending |
-| Security | Real-issuer identity and security acceptance passed. Measured revocation (AT-14/NFR-09, no issuer logout): revoked staff grant 0.07 s, disabled customer 32.2 s (browser session and bearer token), disabled staff 32.9 s, within the 60 s objective |
-| Browser regression | 39 flows passed: 22 consumer (including QR codes, registration, email verification, savings interest and the spending trend), 14 payment/Finance, and one each for customer, workforce and issuer |
-| HTTP acceptance | All 251 implemented ingress paths passed |
-| Source / contracts / portals | Formatting, locked Clippy with warnings denied, implemented OpenAPI, generated client, strict web types and both portal builds passed |
-| Cloud / infrastructure | Last verified for the sealed schema-56 archive on 2026-11-16. The Podman conversion of the host scripts passed shell and Python syntax checks only; `make cloud-check` needs the pinned `podman-compose` installed and has not been rerun |
-| Models / documents | All 83 C4/UML sources passed the PlantUML syntax check; 129 Markdown files with 1,091 local links, requirement and UI-source checks passed (32 screens mapped) |
-| Immutable history | 81 migrations locked by SHA-384 (`make migrations-check`) |
+| R2/R3 acceptance (WP-33 to WP-41) | Partner consents, assisted channels, ATM channel, batch rail, governed warehouse, audiences and journeys, payment routing, liquidity forecasting and outcome KPIs all passed |
+| Load (local single host, 2026-11-18) | Sustained 600 s at 200 reads/s and 50 commands/s passed: read p95 18.2 ms, command p95 46.9 ms. Core 958 transfers/s, p95 20.1 ms. The 5-minute 3x burst **failed** for payment intents (about 69/s of 75). Invariants held. Not rerun on the split topology |
+| Resilience | Co-located D1–D5 (worker crash, API crash, broker outage, issuer outage, provider kill) passed. On the split topology, S1 (each domain service killed in turn: 503 at once, others live, recovery within 1 s), S2 (owner outage answered 503 by the caller), S3 (producer relay killed) and S4 (consumer killed) passed, with invariants held |
+| Native mobile | Native API contract and the Android emulator journey (Pixel 9 Pro XL AVD) passed; iOS pending |
+| Security | Real-issuer identity and security acceptance passed. Measured revocation (AT-14/NFR-09) passed within the 60 s objective |
+| Browser regression | 41 flows passed: 24 consumer (including SSR first HTML without tokens and clean hydration), 14 payment/Finance, and one each for customer, workforce and issuer |
+| HTTP acceptance | All 251 implemented ingress paths passed through the gateway, with safe errors, size limits, a shared two-instance quota and spoofed forwarded addresses rejected |
+| Contracts | 251 implemented public route patterns and the generated client checked; every internal route declared in its owner's contract; event catalog current (30 events, 8 producers, 12 queues) |
+| Service boundaries | Coupling ratchet at 0 cross-schema references; each decoupled service holds only its own database roles |
+| Kubernetes | Base manifests match their specification; the cloud overlay renders 161 objects and local-kind 170, each workload with its own ServiceAccount, restricted security context, resources, probes, PodDisruptionBudget and NetworkPolicy |
+| Source / portals | Formatting, locked Clippy with warnings denied, strict web types and both portal builds passed |
+| Cloud / infrastructure | VM packages last verified for the sealed schema-56 archive on 2026-11-16 |
+| Models / documents | All 86 C4/UML sources passed the PlantUML syntax check; 138 Markdown files with 1,162 local links, requirement and UI-source checks passed |
+| Immutable history | 103 migrations locked by SHA-384 (`make migrations-check`) |
 
-Source state: `main` on <https://github.com/Guaracy-Mendes/piggybank> holds everything through `df6b033` (schema 80, the deployment runbook and the remote setup). Schema 81, measured revocation timing, the Podman-only runtime and the GitHub Actions workflow are committed after it.
+Source state: `origin/main` on <https://github.com/Guaracy-Mendes/piggybank> holds everything through `df6b033`. The refactoring commits (P0 `a542b57` through P8) are on local `main` and not pushed.
 
 ## Deployment boundary
 

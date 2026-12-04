@@ -3839,7 +3839,7 @@ test("Finance audit delivery passes poisoned records, recovers original native e
   const bare = "ffffffff-ffff-ffff-ffff-fffffffffffc";
   const bareRecord = { ...record, resource: bare, correlationId: bare };
   sql(
-    `BEGIN; INSERT INTO finance.audit_pending(id,record) VALUES('${bare}',$audit$${JSON.stringify(bareRecord)}$audit$::jsonb); SELECT controls.append_audit('${bare}','finance',$audit$${JSON.stringify(bareRecord)}$audit$::jsonb); SELECT finance.confirm_audit_delivery('${bare}'); COMMIT`,
+    `BEGIN; INSERT INTO finance.audit_pending(id,record) VALUES('${bare}',$audit$${JSON.stringify(bareRecord)}$audit$::jsonb); SELECT controls.append_audit('${bare}','finance',$audit$${JSON.stringify(bareRecord)}$audit$::jsonb); SELECT finance.confirm_audit_delivery('${bare}',(SELECT jsonb_build_object('id',id,'stream',stream,'payload',payload,'previousDigest',previous_digest,'sequence',sequence,'digest',digest) FROM controls.audit_events WHERE id='${bare}')); COMMIT`,
   );
   expect(
     (
