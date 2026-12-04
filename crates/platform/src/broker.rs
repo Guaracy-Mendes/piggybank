@@ -85,6 +85,31 @@ impl Broker {
         Self::connect_named(url, &namespace()?).await
     }
 
+    /// Connects and declares the consumer topology. Every worker declares it at start, so several processes can
+    /// declare the same quorum queue at once, and the broker may refuse one of them while that queue's cluster is
+    /// still starting ("home node ... is down or inaccessible"). The refusal closes the channel, so each retry
+    /// reconnects; declaration is idempotent.
+    pub async fn connect_declared(url: &str, subscriptions: &[Subscription]) -> Result<Self> {
+        let mut attempt = 0u64;
+        loop {
+            let declared = async {
+                let broker = Self::connect(url).await?;
+                broker.declare(subscriptions).await?;
+                anyhow::Ok(broker)
+            }
+            .await;
+            match declared {
+                Ok(broker) => return Ok(broker),
+                Err(error) if attempt < 5 => {
+                    attempt += 1;
+                    tracing::warn!(attempt, error = %error, "broker topology declaration failed; retrying");
+                    tokio::time::sleep(std::time::Duration::from_millis(300 * attempt)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     pub async fn connect_named(url: &str, namespace: &str) -> Result<Self> {
         validate_name(namespace)?;
         let connection = Connection::connect(url, ConnectionProperties::default()).await?;

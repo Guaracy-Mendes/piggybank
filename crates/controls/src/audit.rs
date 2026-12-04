@@ -87,7 +87,11 @@ pub fn control_stream(resource: Uuid) -> String {
 /// controls' queue for the audit records other services announce (`audit.recorded`, P5 step 5G).
 pub const AUDIT_CONSUMER: &str = "controls-audit-v1";
 /// The audit streams each producer may append to.
-const PRODUCER_STREAMS: [(&str, &str); 2] = [("data", "analytics"), ("finance", "liquidity")];
+const PRODUCER_STREAMS: [(&str, &str); 3] = [
+    ("data", "analytics"),
+    ("finance", "liquidity"),
+    ("payments", "routing"),
+];
 
 #[derive(Clone)]
 pub struct AuditLog {

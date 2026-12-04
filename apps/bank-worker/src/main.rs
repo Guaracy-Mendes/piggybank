@@ -972,10 +972,9 @@ async fn main() -> anyhow::Result<()> {
     // P5 (ADR 0003): BANK_SERVICE selects one domain service's jobs, outboxes and consumers (default `all`).
     let service = Service::from_env()?;
     let config = Config::load(service.worker_port())?;
-    let broker = Broker::connect(&config.broker_url).await?;
     // Every worker declares the whole consumer topology before relaying, so an event published by one service's
     // worker always has its queue even if the consuming service's worker has not started yet.
-    broker.declare(&subscriptions()).await?;
+    let broker = Broker::connect_declared(&config.broker_url, &subscriptions()).await?;
     // A decoupled service connects only the modules it may use (P5, ADR 0003); the rest it never touches.
     let mut stores = Vec::new();
     for module in [

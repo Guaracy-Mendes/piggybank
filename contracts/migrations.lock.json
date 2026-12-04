@@ -98,6 +98,7 @@
     "0095_data_kpi_facts.sql": "7b1bc5149cec48baeb22bbc0761bb31e4a0c9c2cb871c7e0046346ad475507718bb8596002fd4514cc61c152cae8930f",
     "0096_data_fact_checks.sql": "4c549d4bd69ab42c1eb7cbb58b51c64dbdd1fd42f9bd7026f82eee19bc44c883e1fc3d3fc8deb0fcc158b831bcd8adde",
     "0097_finance_liquidity_facts.sql": "a055f69dd5c05a415e64c4c98b7da429b1ebb52e61e13ce4d6f2c6786653a10968cca26baddca90cee3dd84bee9e35e4",
-    "0098_finance_audit_receipts.sql": "848000bf061bfcbb4161061433b3c5defa96af6ce7af5313b52319c5bee42a5fc9baf400e4e5ea845a9592d97c85681e"
+    "0098_finance_audit_receipts.sql": "848000bf061bfcbb4161061433b3c5defa96af6ce7af5313b52319c5bee42a5fc9baf400e4e5ea845a9592d97c85681e",
+    "0099_payments_routing_facts.sql": "3e91ac0438c29caa52ff12bd8fdf9d7c67d3d1001818b8703301eb350b6426517ba91d073a30209c218e574821f69acb"
   }
 }

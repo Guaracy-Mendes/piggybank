@@ -55,6 +55,7 @@ pub fn subscriptions() -> Vec<Subscription> {
             bindings: vec![
                 (Module::Data, "audit.recorded"),
                 (Module::Finance, "audit.recorded"),
+                (Module::Payments, "audit.recorded"),
             ],
         },
         Subscription {

@@ -2336,6 +2336,27 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
         f.p.routing_view(&checker).await?["head"]["activeVersion"],
         1
     );
+    // Routing audit records reach controls' chain as `audit.recorded` events (stream `routing`), each exactly once.
+    let audit = bank_controls::audit::AuditLog::new(f.p.controls.pool.clone());
+    let events: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT document FROM payments.outbox WHERE document->>'eventType'='audit.recorded' ORDER BY created_at,event_id",
+    )
+    .fetch_all(&f.db.migrator)
+    .await?;
+    assert!(!events.is_empty());
+    for document in &events {
+        let event: bank_platform::domain::EventEnvelope = serde_json::from_value(document.clone())?;
+        assert_eq!(event.data["stream"], "routing");
+        assert!(audit.recorded(&event).await?);
+        assert!(audit.recorded(&event).await?);
+    }
+    let appended: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM controls.audit_events WHERE stream='routing' AND id IN (SELECT (document->'data'->>'auditId')::uuid FROM payments.outbox WHERE document->>'eventType'='audit.recorded')",
+    )
+    .fetch_one(&f.db.migrator)
+    .await?;
+    assert_eq!(appended as usize, events.len());
+    assert!(audit.verify("routing").await?);
     let provider: String =
         sqlx::query_scalar("SELECT provider FROM payments.rail_submissions WHERE payment_id=$1")
             .bind(p4.id)

@@ -123,29 +123,6 @@
       "core.stop_periodic_activation": [
         "documents.require_periodic_actor"
       ]
-    },
-    "payments": {
-      "payments.decide_route_change": [
-        "controls.require_staff"
-      ],
-      "payments.propose_route_change": [
-        "controls.require_staff"
-      ],
-      "payments.provider_health": [
-        "core.nonexecution_reasons"
-      ],
-      "payments.route_audit": [
-        "controls.append_audit"
-      ],
-      "payments.route_fallback_allowed": [
-        "core.nonexecution_reasons"
-      ],
-      "payments.routing_view": [
-        "controls.require_staff"
-      ],
-      "payments.valid_route_policy": [
-        "core.nonexecution_reasons"
-      ]
     }
   }
 }
