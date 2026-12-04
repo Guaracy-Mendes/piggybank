@@ -14,6 +14,7 @@ pub mod inquiry;
 pub mod liquidity;
 pub mod payment_accounting;
 pub mod payments;
+pub mod payments_port;
 pub mod port;
 pub mod products;
 pub mod profile;

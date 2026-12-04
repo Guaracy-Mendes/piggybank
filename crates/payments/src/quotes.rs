@@ -41,7 +41,7 @@ impl Payments {
             Some(policy.id)
         } else {
             ensure!(
-                self.core
+                self.ledger
                     .resolve_receiver(&recipient.receiving_reference)
                     .await?
                     == payee,
@@ -49,7 +49,7 @@ impl Payments {
             );
             None
         };
-        let product = self.core.payment_product(payer).await?;
+        let product = self.ledger.payment_product(payer).await?;
         ensure!(
             date >= product.effective_from && date < product.effective_until,
             "Product policy expired"
@@ -159,11 +159,11 @@ impl Payments {
                 && payee == q.instruction.payee_account_id
                 && b.rail == q.instruction.details.rail
                 && (b.rail == "SIMULATED"
-                    || self.core.resolve_receiver(&b.receiving_reference).await? == payee),
+                    || self.ledger.resolve_receiver(&b.receiving_reference).await? == payee),
             "Beneficiary changed or restricted"
         );
         let product = self
-            .core
+            .ledger
             .payment_product(q.instruction.details.payer_account_id)
             .await?;
         ensure!(

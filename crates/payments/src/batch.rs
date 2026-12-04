@@ -172,7 +172,10 @@ impl Payments {
         if row.get::<Option<Uuid>, _>("challenge_id").is_none() {
             let created: chrono::DateTime<chrono::Utc> = row.get("created_at");
             let details = Self::batch_details(account, recipient, amount, id, created.date_naive());
-            let authority = self.core.authority(account, Action::CreatePayment).await?;
+            let authority = self
+                .ledger
+                .authority(account, Action::CreatePayment)
+                .await?;
             let challenge = self
                 .controls
                 .challenge(actor, id, &details, &authority, id)
@@ -228,7 +231,10 @@ impl Payments {
         // Re-checked at confirmation: a revoked delegation or new restriction applies now.
         self.authorize_amount(actor, account, &details.amount)
             .await?;
-        let authority = self.core.authority(account, Action::CreatePayment).await?;
+        let authority = self
+            .ledger
+            .authority(account, Action::CreatePayment)
+            .await?;
         self.controls
             .approve_payment(
                 actor,
@@ -241,7 +247,7 @@ impl Payments {
                 id,
             )
             .await?;
-        self.core.reserve(id, account, details.amount).await?;
+        self.ledger.reserve(id, account, details.amount).await?;
         sqlx::query("UPDATE payments.batch_entries SET state='QUEUED',settlement_date=payments.batch_settlement_date(clock_timestamp()),updated_at=clock_timestamp() WHERE id=$1 AND state='DRAFT'")
             .bind(id).execute(&self.pool).await?;
         self.batch_detail(actor, id).await
@@ -260,7 +266,7 @@ impl Payments {
         .ok_or(crate::ResourceUnavailable)?;
         match state.as_str() {
             "DRAFT" => {}
-            "QUEUED" => self.core.release(id).await?,
+            "QUEUED" => self.ledger.release(id).await?,
             "CANCELLED" => return self.batch_detail(actor, id).await,
             _ => anyhow::bail!("Only an unsubmitted entry can be cancelled"),
         }
@@ -375,7 +381,7 @@ impl Payments {
             ensure!(ok, "Unknown rejection reason");
             let open: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM payments.batch_entries WHERE id=$1 AND file_id=$2 AND state='SUBMITTED')").bind(r.entry_id).bind(file).fetch_one(&self.pool).await?;
             if open {
-                self.core.release(r.entry_id).await?;
+                self.ledger.release(r.entry_id).await?;
                 sqlx::query("UPDATE payments.batch_entries SET state='REJECTED',reason_code=$2,updated_at=clock_timestamp() WHERE id=$1 AND state='SUBMITTED'")
                     .bind(r.entry_id).bind(&r.reason_code).execute(&self.pool).await?;
                 rejected += 1;
@@ -404,7 +410,7 @@ impl Payments {
         for e in entries {
             let id: Uuid = e.get("id");
             let batch = self
-                .core
+                .ledger
                 .batch_credit(
                     id,
                     AccountId(e.get("account_id")),
@@ -443,7 +449,7 @@ impl Payments {
             ),
             "SETTLED" if e.get::<bool, _>("in_window") => {
                 let batch = self
-                    .core
+                    .ledger
                     .batch_return(
                         id,
                         AccountId(e.get("account_id")),

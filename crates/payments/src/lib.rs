@@ -20,12 +20,8 @@ pub use reconciliation::ReconciliationBreak;
 mod submission;
 mod types;
 use anyhow::{Result, ensure};
-use bank_controls::{
-    audit::AuditPort,
-    entitlements::{Action, Entitlements},
-    payments_port::PaymentControls,
-};
-use bank_core::Core;
+use bank_controls::{audit::AuditPort, entitlements::Action, payments_port::PaymentControls};
+use bank_core::payments_port::PaymentLedger;
 use bank_identity::IdentityService;
 use bank_platform::{
     database::Module,
@@ -47,13 +43,12 @@ impl std::error::Error for ResourceUnavailable {}
 #[derive(Clone)]
 pub struct Payments {
     pub pool: PgPool,
-    pub core: Core,
+    /// What payments asks of the ledger (P5 step 8C): authority, accounts, holds, execution, rail reservations and
+    /// finality, credits and returns. In process or through the ledger's internal API; core alone owns money.
+    pub ledger: PaymentLedger,
     /// What payments asks of controls (P5 step 8B): people, authorization, approvals and step-up proofs, checks,
     /// cases and rail change governance. In process or through controls' internal API.
     pub controls: PaymentControls,
-    /// Only for the ledger's own calls that still take controls in process (the receiving reference); P5 step 8C
-    /// replaces them with the ledger port.
-    pub entitlements: Entitlements,
     /// Controls' audit log, for the payments stream's relay.
     pub audit: AuditPort,
     pub operations: Operations,
@@ -75,7 +70,7 @@ impl Payments {
             matches!(actor.trust, TrustContext::Customer | TrustContext::Partner),
             "Customer payment context required"
         );
-        let resource = self.core.authority(account, action).await?;
+        let resource = self.ledger.authority(account, action).await?;
         ensure!(
             self.controls
                 .authorize(actor, action, Some(&resource), account.0)
@@ -97,7 +92,10 @@ impl Payments {
             "Customer payment context required"
         );
         // One authority read serves both the Controls decision and the delegate limit (WP-41, CF-04).
-        let resource = self.core.authority(account, Action::CreatePayment).await?;
+        let resource = self
+            .ledger
+            .authority(account, Action::CreatePayment)
+            .await?;
         ensure!(
             self.controls
                 .authorize(actor, Action::CreatePayment, Some(&resource), account.0)
@@ -149,9 +147,8 @@ pub async fn local() -> Result<Arc<Payments>> {
     let service = bank_platform::service::Service::from_env()?;
     Ok(Arc::new(Payments {
         pool: Module::Payments.connect().await?,
-        core: Core::new(Module::Core.connect().await?),
+        ledger: PaymentLedger::new(service).await?,
         controls: PaymentControls::new(service, IdentityService::new().await?).await?,
-        entitlements: Entitlements::new(Module::Controls.connect().await?),
         audit: AuditPort::new(service).await?,
         operations: Operations::new(Module::Platform.connect().await?),
         rail_client: bank_rails::RailClient::local()?,

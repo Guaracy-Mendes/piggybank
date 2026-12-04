@@ -6,7 +6,7 @@ use bank_platform::{
 };
 use bank_rails::{CreditEvidence, CreditKind};
 use futures_util::future::BoxFuture;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 pub trait CreditPolicy: Send + Sync {
@@ -15,7 +15,7 @@ pub trait CreditPolicy: Send + Sync {
         evidence: &'a CreditEvidence,
     ) -> BoxFuture<'a, Result<ExecutionPermit>>;
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreditRecord {
     pub movement_id: Uuid,
@@ -154,7 +154,7 @@ impl Core {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReturnSummary {
     pub status: String,

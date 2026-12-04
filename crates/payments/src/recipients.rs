@@ -41,7 +41,7 @@ impl Payments {
    ensure!(row.get::<String,_>("fingerprint")==digest,"Beneficiary request identity conflict");return Ok(record(&row));
   }
         let payee = if rail == "INTERNAL" {
-            self.core.resolve_receiver(reference).await?
+            self.ledger.resolve_receiver(reference).await?
         } else {
             self.rail_client.verify_recipient(reference).await?;
             bank_platform::domain::AccountId(crate::policy::SIMULATED_CLEARING)

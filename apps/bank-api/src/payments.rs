@@ -133,7 +133,7 @@ async fn receiving(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let a = s.0.authenticate(&h, Trust::Customer, true).await?;
     let authority =
-        s.1.core
+        s.1.ledger
             .authority(
                 AccountId(id),
                 bank_controls::entitlements::Action::ReadAccount,
@@ -154,8 +154,8 @@ async fn receiving(
     {
         return Err(StatusCode::NOT_FOUND);
     }
-    s.1.core
-        .receiving_reference(&a.actor, &s.1.entitlements, AccountId(id))
+    s.1.ledger
+        .receiving_reference(&a.actor, AccountId(id))
         .await
         .map(|r| Json(serde_json::json!({"reference":r})))
         .map_err(error)

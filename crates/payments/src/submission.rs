@@ -35,7 +35,7 @@ impl Payments {
                 .await?;
         intent.state = current.get("state");
         intent.challenge = current.get("challenge_id");
-        if let Some(batch) = self.core.payment_receipt(&q.instruction).await? {
+        if let Some(batch) = self.ledger.payment_receipt(&q.instruction).await? {
             self.transition(
                 &mut tx,
                 &intent.actor,
@@ -50,7 +50,7 @@ impl Payments {
                 state: "SETTLED".into(),
             });
         }
-        let prior = self.core.external_reservation(&q.instruction).await?;
+        let prior = self.ledger.external_reservation(&q.instruction).await?;
         let already_submitted = prior.as_ref().is_some_and(|r| r.submitted);
         if already_submitted
             && prior.as_ref().is_some_and(|r| r.state == "ACTIVE")
@@ -97,7 +97,7 @@ impl Payments {
                     .is_some_and(|r| r.authority_until <= Utc::now())
             {
                 if prior.is_some() {
-                    self.core
+                    self.ledger
                         .release_external_unsubmitted(&q.instruction)
                         .await?;
                 }
@@ -165,7 +165,7 @@ impl Payments {
                 Ok(g) => g,
                 Err(e) if business_guard(&e) => {
                     if prior.is_some() {
-                        self.core
+                        self.ledger
                             .release_external_unsubmitted(&q.instruction)
                             .await?;
                     }
@@ -193,7 +193,7 @@ impl Payments {
             };
             if gate.outcome != Outcome::Allow {
                 if gate.outcome == Outcome::Deny && prior.is_some() {
-                    self.core
+                    self.ledger
                         .release_external_unsubmitted(&q.instruction)
                         .await?;
                 }
@@ -218,21 +218,21 @@ impl Payments {
             };
             let reserve = async {
                 let permit=gates.validate(&q.instruction).await?;
-                let r=self.core.reserve_external_payment(&q.instruction,&gates).await?;
+                let r=self.ledger.reserve_external_payment(&q.instruction,&gates).await?;
                 ensure!(r.state=="ACTIVE", "Active reservation required");
                 // WP-39: the active routing policy chooses the provider; Core records the route (idempotently).
                 let decision:serde_json::Value=sqlx::query_scalar("SELECT payments.route_decide($1,1,'{}')").bind(id).fetch_one(&mut *tx).await?;
                 let chosen=decision["provider"].as_str().unwrap_or(bank_rails::PROVIDER).to_owned();
-                let (provider,attempt)=self.core.route_external(&q.instruction,&chosen,None).await?;
+                let (provider,attempt)=self.ledger.route_external(&q.instruction,&chosen,None).await?;
                 let instruction=RailInstruction{instruction_id:id,payment_id:id,beneficiary_reference:recipient.receiving_reference.clone(),amount:q.instruction.details.amount,requested_date:q.instruction.details.requested_date,input_digest:fingerprint(&q.instruction)?,rail:"SIMULATED".into(),authority_until:r.authority_until};
                 sqlx::query("INSERT INTO payments.rail_submissions(payment_id,instruction_id,document,fingerprint,provider,route_attempt) VALUES($1,$1,$2,$3,$4,$5) ON CONFLICT(payment_id) DO NOTHING").bind(id).bind(serde_json::to_value(&instruction)?).bind(fingerprint(&instruction)?).bind(&provider).bind(attempt).execute(&mut *tx).await?;
-                self.core.mark_external_submitted(&q.instruction,permit.valid_until.min(r.authority_until)).await?;
+                self.ledger.mark_external_submitted(&q.instruction,permit.valid_until.min(r.authority_until)).await?;
                 Ok::<_,anyhow::Error>(())
             }.await;
             if let Err(e) = reserve {
                 // Core may have committed before acknowledgement loss. Submitted holds stay owned and recoverable.
                 if self
-                    .core
+                    .ledger
                     .external_reservation(&q.instruction)
                     .await?
                     .is_some_and(|r| r.submitted)
@@ -243,12 +243,12 @@ impl Payments {
                     return Err(e);
                 }
                 if self
-                    .core
+                    .ledger
                     .external_reservation(&q.instruction)
                     .await?
                     .is_some()
                 {
-                    self.core
+                    self.ledger
                         .release_external_unsubmitted(&q.instruction)
                         .await?;
                 }
@@ -286,7 +286,7 @@ impl Payments {
             };
             // Core's route is authoritative (pre-WP-39 submissions resolve to the original provider).
             let (provider, attempt) = self
-                .core
+                .ledger
                 .route_external(&q.instruction, bank_rails::PROVIDER, None)
                 .await?;
             sqlx::query("INSERT INTO payments.rail_submissions(payment_id,instruction_id,document,fingerprint,provider,route_attempt) VALUES($1,$1,$2,$3,$4,$5) ON CONFLICT(payment_id) DO NOTHING").bind(id).bind(serde_json::to_value(&instruction)?).bind(fingerprint(&instruction)?).bind(&provider).bind(attempt).execute(&mut *tx).await?;
@@ -532,7 +532,7 @@ impl Payments {
         let intent = self.intent(id).await?;
         let q = self.quote_record(intent.quote_id).await?;
         let (provider, routed) = match self
-            .core
+            .ledger
             .route_external(&q.instruction, next, Some(packet))
             .await
         {

@@ -124,12 +124,13 @@ impl Service {
     /// Services whose data is decoupled (P5 later steps): their processes may connect only to their own modules and the
     /// shared platform runtime (the job queue, operation status and ingress quotas). Everything else they need comes
     /// from the owning service's internal API (`bank_identity::internal`). Grows one service per extraction.
-    pub const DECOUPLED: [Service; 5] = [
+    pub const DECOUPLED: [Service; 6] = [
         Service::Controls,
         Service::Documents,
         Service::Data,
         Service::Onboarding,
         Service::Finance,
+        Service::Payments,
     ];
 
     pub fn decoupled(self) -> bool {
@@ -235,6 +236,17 @@ mod tests {
             Module::Data,
         ] {
             assert!(!Service::Finance.may_use(foreign), "{}", foreign.name());
+        }
+        assert!(Service::Payments.may_use(Module::Payments));
+        assert!(Service::Payments.may_use(Module::Platform));
+        for foreign in [
+            Module::Identity,
+            Module::Controls,
+            Module::Core,
+            Module::Finance,
+            Module::Data,
+        ] {
+            assert!(!Service::Payments.may_use(foreign), "{}", foreign.name());
         }
     }
 

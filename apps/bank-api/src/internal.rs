@@ -40,6 +40,13 @@ use bank_core::{
     },
     finance_snapshot::ReportRange,
     inquiry::HistoryCursor,
+    payments::InternalInstruction,
+    payments_port::{
+        AccountRef as PlAccountRef, BatchRef, Destination, Finalization, Hold, MaybeBatch,
+        MaybeCredit, MaybeFinality, MaybeReservation, PaymentLedger, Permitted, Posting,
+        PresentedPermit, Readiness, Reference as PlReference, Route, RouteRequest,
+        State as PlState, Submission,
+    },
     port::{
         AccountRef, ContactResult, LedgerPort, OpeningCommand, PartyLinkRequest, PartyRef,
         PresentedEvidence,
@@ -50,11 +57,13 @@ use bank_core::{
 use bank_documents::{Terms, TermsDraft};
 use bank_identity::IdentityService;
 use bank_payments::finance::LineageRequest;
+use bank_platform::authenticity::SignedDocument;
 use bank_platform::{
     domain::{AccountId, Money, PartyId},
     remote::classify,
     service::Service,
 };
+use bank_rails::CreditEvidence;
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::Value;
@@ -169,7 +178,12 @@ pub fn ledger(
         )
         .with_state(Arc::new((identity.clone(), core.clone(), controls.clone())))
         .merge(journeys)
-        .merge(finance_ledger(identity, core, controls))
+        .merge(finance_ledger(
+            identity.clone(),
+            core.clone(),
+            controls.clone(),
+        ))
+        .merge(payment_ledger(identity, core, controls))
 }
 
 // ----- what finance asks of the ledger (P5 step 7D) -----
@@ -583,6 +597,451 @@ async fn fl_liquidity_action(
         s.1.execute_liquidity_action(&b.details, &b.digest, b.maker, b.checker)
             .await
             .map(|(batch_id, created)| LiquidityBooked { batch_id, created }),
+    )
+}
+
+// ----- what payments asks of the ledger (P5 step 8C) -----
+
+type PaymentLedgerState = Arc<(IdentityService, PaymentLedger)>;
+
+fn payment_ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/ledger/payments/accounts/{id}/receiving-reference",
+            get(pl_receiving_reference),
+        )
+        .route(
+            "/internal/v1/ledger/payments/receivers",
+            post(pl_resolve_receiver),
+        )
+        .route(
+            "/internal/v1/ledger/payments/accounts/{id}/product",
+            get(pl_payment_product),
+        )
+        .route(
+            "/internal/v1/ledger/payments/people/{id}/delegated-accounts",
+            get(pl_delegated_accounts),
+        )
+        .route(
+            "/internal/v1/ledger/payments/accounts/{id}/state",
+            get(pl_account_state),
+        )
+        .route(
+            "/internal/v1/ledger/payments/accounts/{id}/credit-readiness",
+            get(pl_credit_readiness),
+        )
+        .route("/internal/v1/ledger/payments/holds", post(pl_reserve))
+        .route(
+            "/internal/v1/ledger/payments/holds/{id}/release",
+            post(pl_release),
+        )
+        .route(
+            "/internal/v1/ledger/payments/internal-payments/receipt",
+            post(pl_payment_receipt),
+        )
+        .route(
+            "/internal/v1/ledger/payments/internal-payments",
+            post(pl_execute_internal),
+        )
+        .route(
+            "/internal/v1/ledger/payments/atm-withdrawals",
+            post(pl_atm_withdrawal),
+        )
+        .route(
+            "/internal/v1/ledger/payments/batch-credits",
+            post(pl_batch_credit),
+        )
+        .route(
+            "/internal/v1/ledger/payments/batch-returns",
+            post(pl_batch_return),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/reservation",
+            post(pl_external_reservation),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/reservations",
+            post(pl_reserve_external),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/releases",
+            post(pl_release_external),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/submissions",
+            post(pl_mark_submitted),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/routes",
+            post(pl_route_external),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/finality",
+            post(pl_external_finality),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/finalizations",
+            post(pl_finalize_external),
+        )
+        .route(
+            "/internal/v1/ledger/payments/external/positions",
+            get(pl_external_positions),
+        )
+        .route(
+            "/internal/v1/ledger/payments/credits",
+            post(pl_record_credit),
+        )
+        .route(
+            "/internal/v1/ledger/payments/credits/{id}",
+            get(pl_credit_record),
+        )
+        .route(
+            "/internal/v1/ledger/payments/credits/destination",
+            post(pl_credit_destination),
+        )
+        .route(
+            "/internal/v1/ledger/payments/credits/allocations",
+            post(pl_allocate_credit),
+        )
+        .route(
+            "/internal/v1/ledger/payments/returns/{id}",
+            get(pl_payment_returns),
+        )
+        .route(
+            "/internal/v1/ledger/payments/returns/{id}/original-state",
+            get(pl_return_original_state),
+        )
+        .with_state(Arc::new((
+            identity,
+            PaymentLedger::Local { core, controls },
+        )))
+}
+
+/// The ledger answers payments' calls as payments' public routes answer (404, 409, 503).
+fn pl_reply<T: serde::Serialize>(result: anyhow::Result<T>) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => StatusCode::from_u16(payment_status(&error))
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            .into_response(),
+    }
+}
+
+fn pl_done(result: anyhow::Result<()>) -> Response {
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => pl_reply::<()>(Err(error)),
+    }
+}
+
+async fn pl_receiving_reference(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    let actor = acting!(s, h);
+    pl_reply(
+        s.1.receiving_reference(&actor, AccountId(id))
+            .await
+            .map(|reference| PlReference { reference }),
+    )
+}
+
+async fn pl_resolve_receiver(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<PlReference>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.resolve_receiver(&b.reference)
+            .await
+            .map(|account_id| PlAccountRef { account_id }),
+    )
+}
+
+async fn pl_payment_product(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.payment_product(AccountId(id)).await)
+}
+
+async fn pl_delegated_accounts(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.delegated_accounts(PartyId(id)).await)
+}
+
+async fn pl_account_state(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.account_state(AccountId(id)).await)
+}
+
+async fn pl_credit_readiness(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.credit_target_ready(AccountId(id))
+            .await
+            .map(|(ready, version)| Readiness { ready, version }),
+    )
+}
+
+async fn pl_reserve(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Hold>,
+) -> Response {
+    caller!(s, h);
+    pl_done(s.1.reserve(b.operation_id, b.account_id, b.amount).await)
+}
+
+async fn pl_release(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_done(s.1.release(id).await)
+}
+
+async fn pl_payment_receipt(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(instruction): Json<InternalInstruction>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.payment_receipt(&instruction)
+            .await
+            .map(|batch_id| MaybeBatch { batch_id }),
+    )
+}
+
+async fn pl_execute_internal(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Permitted<InternalInstruction>>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.execute_internal_payment(&b.request, &PresentedPermit(b.permit))
+            .await
+            .map(|batch_id| BatchRef { batch_id }),
+    )
+}
+
+async fn pl_atm_withdrawal(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Hold>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.atm_withdrawal(b.operation_id, b.account_id, b.amount)
+            .await
+            .map(|batch_id| BatchRef { batch_id }),
+    )
+}
+
+async fn pl_batch_credit(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Posting>,
+) -> Response {
+    caller!(s, h);
+    if b.original_id.is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    pl_reply(
+        s.1.batch_credit(b.entry_id, b.account_id, b.amount)
+            .await
+            .map(|batch_id| BatchRef { batch_id }),
+    )
+}
+
+async fn pl_batch_return(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Posting>,
+) -> Response {
+    caller!(s, h);
+    let Some(original) = b.original_id else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    pl_reply(
+        s.1.batch_return(b.entry_id, b.account_id, b.amount, original)
+            .await
+            .map(|batch_id| BatchRef { batch_id }),
+    )
+}
+
+async fn pl_external_reservation(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(instruction): Json<InternalInstruction>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.external_reservation(&instruction)
+            .await
+            .map(|reservation| MaybeReservation { reservation }),
+    )
+}
+
+async fn pl_reserve_external(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Permitted<InternalInstruction>>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.reserve_external_payment(&b.request, &PresentedPermit(b.permit))
+            .await,
+    )
+}
+
+async fn pl_release_external(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(instruction): Json<InternalInstruction>,
+) -> Response {
+    caller!(s, h);
+    pl_done(s.1.release_external_unsubmitted(&instruction).await)
+}
+
+async fn pl_mark_submitted(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Submission>,
+) -> Response {
+    caller!(s, h);
+    pl_done(s.1.mark_external_submitted(&b.instruction, b.until).await)
+}
+
+async fn pl_route_external(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<RouteRequest>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.route_external(&b.instruction, &b.provider, b.nonexecution.as_ref())
+            .await
+            .map(|(provider, attempt)| Route { provider, attempt }),
+    )
+}
+
+async fn pl_external_finality(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(instruction): Json<InternalInstruction>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.external_finality(&instruction)
+            .await
+            .map(|finality| MaybeFinality { finality }),
+    )
+}
+
+async fn pl_finalize_external(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Finalization>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.finalize_external(&b.instruction, &b.packet).await)
+}
+
+async fn pl_external_positions(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Query(q): Query<After>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.external_positions(q.after).await)
+}
+
+async fn pl_record_credit(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(packet): Json<SignedDocument>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.record_rail_credit(&packet).await)
+}
+
+async fn pl_credit_record(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.credit_record(id)
+            .await
+            .map(|credit| MaybeCredit { credit }),
+    )
+}
+
+async fn pl_credit_destination(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(e): Json<CreditEvidence>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.credit_destination(&e)
+            .await
+            .map(|destination| Destination { destination }),
+    )
+}
+
+async fn pl_allocate_credit(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Json(b): Json<Permitted<CreditEvidence>>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.allocate_rail_credit(&b.request, &PresentedPermit(b.permit))
+            .await,
+    )
+}
+
+async fn pl_payment_returns(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(s.1.payment_returns(id).await)
+}
+
+async fn pl_return_original_state(
+    State(s): State<PaymentLedgerState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    caller!(s, h);
+    pl_reply(
+        s.1.return_original_state(id)
+            .await
+            .map(|state| PlState { state }),
     )
 }
 

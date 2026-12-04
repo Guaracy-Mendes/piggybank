@@ -3,10 +3,10 @@ use crate::{Core, payments::InternalInstruction};
 use anyhow::{Result, ensure};
 use bank_platform::{authenticity::SignedDocument, domain::fingerprint};
 use bank_rails::{RailEvidence, RailStatus};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialFinality {
     pub outcome: String,

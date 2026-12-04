@@ -37,6 +37,13 @@ pub trait OpeningPolicy: Send + Sync {
         request: &'a OpeningRequest,
     ) -> BoxFuture<'a, Result<ActivationEvidence>>;
 }
+/// An account's state as payments' ATM checks need it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountState {
+    pub active: bool,
+    pub debit_blocked: bool,
+}
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountSummary {
@@ -180,6 +187,19 @@ impl Core {
             .await?;
         tx.commit().await?;
         Ok(())
+    }
+    /// Whether the account is active and whether its debits are blocked (ATM inquiry and decline reasons).
+    pub async fn account_state(&self, account: AccountId) -> Result<AccountState> {
+        let row = sqlx::query(
+            "SELECT state='ACTIVE' AS active,debit_blocked FROM core.ledger_accounts WHERE id=$1",
+        )
+        .bind(account.0)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(AccountState {
+            active: row.get("active"),
+            debit_blocked: row.get("debit_blocked"),
+        })
     }
     pub async fn authority(&self, account: AccountId, action: Action) -> Result<ResourceAuthority> {
         let row = sqlx::query("SELECT state,debit_blocked FROM core.ledger_accounts WHERE id=$1")

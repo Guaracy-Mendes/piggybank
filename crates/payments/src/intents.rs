@@ -104,9 +104,9 @@ impl Payments {
         }
         ensure!(
             state == "DRAFT"
-                && self.core.payment_receipt(&q.instruction).await?.is_none()
+                && self.ledger.payment_receipt(&q.instruction).await?.is_none()
                 && self
-                    .core
+                    .ledger
                     .external_reservation(&q.instruction)
                     .await?
                     .is_none(),
@@ -185,7 +185,7 @@ impl Payments {
             "Customer approval required"
         );
         let resource = self
-            .core
+            .ledger
             .authority(
                 q.instruction.details.payer_account_id,
                 Action::CreatePayment,
@@ -213,7 +213,7 @@ impl Payments {
             .challenge
             .ok_or_else(|| anyhow::anyhow!("Action approval required"))?;
         let resource = self
-            .core
+            .ledger
             .authority(
                 q.instruction.details.payer_account_id,
                 Action::CreatePayment,
@@ -284,12 +284,20 @@ impl Payments {
         let ids:Vec<Uuid>=sqlx::query_scalar("SELECT id FROM payments.intents WHERE issuer=$1 AND subject=$2 ORDER BY created_at DESC,id LIMIT 100").bind(&actor.issuer).bind(&actor.subject).fetch_all(&self.pool).await?;
         let person = match self.controls.person(actor).await {
             Ok(p) => p,
-            Err(e) if e.downcast_ref::<sqlx::Error>().is_none() => return Ok(vec![]),
+            // No person link yet (controls refused, in process or over its API): nothing to list. An outage is an error.
+            Err(e)
+                if match bank_platform::remote::status_of(&e) {
+                    Some(status) => status == 403 || status == 404,
+                    None => e.downcast_ref::<sqlx::Error>().is_none(),
+                } =>
+            {
+                return Ok(vec![]);
+            }
             Err(e) => return Err(e),
         };
-        let owned = self.core.accounts_for(person).await?;
+        let owned = self.ledger.accounts_for(person).await?;
         // A current delegate also sees the payments they started on the delegated account (WP-33).
-        let delegated = self.core.delegated_accounts(person).await?;
+        let delegated = self.ledger.delegated_accounts(person).await?;
         let mut result = vec![];
         for id in ids {
             let status = self.status_record(id).await?;
@@ -310,7 +318,7 @@ impl Payments {
         let state: String = r.get("state");
         if state == "SETTLED"
             && (r.get::<Option<Uuid>, _>("batch_id").is_none()
-                || self.core.payment_receipt(&instruction).await?
+                || self.ledger.payment_receipt(&instruction).await?
                     != r.get::<Option<Uuid>, _>("batch_id"))
         {
             return Err(
@@ -320,12 +328,12 @@ impl Payments {
         if instruction.details.rail == "SIMULATED"
             && ["DECLINED", "EXPIRED", "BLOCKED", "CANCELLED"].contains(&state.as_str())
             && self
-                .core
+                .ledger
                 .external_reservation(&instruction)
                 .await?
                 .is_some_and(|r| r.submitted)
             && self
-                .core
+                .ledger
                 .external_finality(&instruction)
                 .await?
                 .is_none_or(|f| f.outcome != state)
@@ -369,7 +377,7 @@ impl Payments {
             approval_ready: ready,
             state,
             reason_code: r.get("reason_code"),
-            returns: self.core.payment_returns(id).await?,
+            returns: self.ledger.payment_returns(id).await?,
             cancellation: cancellation.clone(),
             allowed_actions: if r.get::<String, _>("state") == "DRAFT" {
                 vec!["CANCEL_DRAFT".into()]

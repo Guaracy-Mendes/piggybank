@@ -132,11 +132,12 @@ impl Payments {
             return Ok(decline("CARD_NOT_ACTIVE"));
         };
         // The card works only while its holder still owns the account (Core is the relationship authority).
-        let owned: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM core.account_relationships WHERE account_id=$1 AND person_id=$2 AND kind='OWNER' AND revoked_at IS NULL)")
-            .bind(card.get::<Uuid, _>("account_id"))
-            .bind(card.get::<Uuid, _>("person_id"))
-            .fetch_one(&self.core.pool)
-            .await?;
+        let owned = self
+            .ledger
+            .authority(AccountId(card.get("account_id")), Action::ReadAccount)
+            .await?
+            .owners
+            .contains(&bank_platform::domain::PartyId(card.get("person_id")));
         if !owned {
             return Ok(decline("CARD_NOT_ACTIVE"));
         }
@@ -147,18 +148,12 @@ impl Payments {
         let account = AccountId(card.get("account_id"));
         match m.kind.as_str() {
             "INQUIRY" => {
-                let restricted: bool = sqlx::query_scalar(
-                    "SELECT state<>'ACTIVE' FROM core.ledger_accounts WHERE id=$1",
-                )
-                .bind(account.0)
-                .fetch_one(&self.core.pool)
-                .await?;
-                if restricted {
+                if !self.ledger.account_state(account).await?.active {
                     return Ok(decline("ACCOUNT_RESTRICTED"));
                 }
-                let balance = self.core.balance(account).await?;
+                let available = self.ledger.available(account).await?;
                 Ok(
-                    json!({"result": "APPROVED", "availableMinor": balance.available.minor_units().to_string()}),
+                    json!({"result": "APPROVED", "availableMinor": available.minor_units().to_string()}),
                 )
             }
             "AUTHORIZATION" => self.atm_authorize(m, card_id, account).await,
@@ -179,7 +174,7 @@ impl Payments {
                 if m.kind == "COMPLETION" {
                     match state.as_str() {
                         "APPROVED" if auth.get::<bool, _>("open") => {
-                            let batch = self.core.atm_withdrawal(id, account, amount).await?;
+                            let batch = self.ledger.atm_withdrawal(id, account, amount).await?;
                             sqlx::query("UPDATE payments.atm_authorizations SET state='COMPLETED',completion_batch=$2,updated_at=clock_timestamp() WHERE id=$1 AND state='APPROVED'")
                                 .bind(id)
                                 .bind(batch)
@@ -197,7 +192,7 @@ impl Payments {
                 } else {
                     match state.as_str() {
                         "APPROVED" => {
-                            self.core.release(id).await?;
+                            self.ledger.release(id).await?;
                             sqlx::query("UPDATE payments.atm_authorizations SET state='REVERSED',updated_at=clock_timestamp() WHERE id=$1 AND state='APPROVED'")
                                 .bind(id)
                                 .execute(&self.pool)
@@ -281,16 +276,14 @@ impl Payments {
             Some("LIMIT_EXCEEDED".to_owned())
         } else {
             match self
-                .core
+                .ledger
                 .reserve(id, account, Money::new(amount, Currency::synthetic()))
                 .await
             {
                 Ok(()) => None,
                 Err(_) => {
-                    let restricted: bool = sqlx::query_scalar("SELECT state<>'ACTIVE' OR debit_blocked FROM core.ledger_accounts WHERE id=$1")
-                        .bind(account.0)
-                        .fetch_one(&self.core.pool)
-                        .await?;
+                    let state = self.ledger.account_state(account).await?;
+                    let restricted = !state.active || state.debit_blocked;
                     Some(
                         if restricted {
                             "ACCOUNT_RESTRICTED"
@@ -327,7 +320,7 @@ impl Payments {
             .await?;
         let mut count = 0;
         for id in due {
-            self.core.release(id).await?;
+            self.ledger.release(id).await?;
             count += sqlx::query("UPDATE payments.atm_authorizations SET state='EXPIRED',updated_at=clock_timestamp() WHERE id=$1 AND state='APPROVED'")
                 .bind(id)
                 .execute(&self.pool)
@@ -439,7 +432,10 @@ impl Payments {
             .await?)
     }
     async fn authorize_service(&self, actor: &ActorContext, account: AccountId) -> Result<()> {
-        let resource = self.core.authority(account, Action::ServiceAccount).await?;
+        let resource = self
+            .ledger
+            .authority(account, Action::ServiceAccount)
+            .await?;
         ensure!(
             self.controls
                 .authorize(actor, Action::ServiceAccount, Some(&resource), account.0)

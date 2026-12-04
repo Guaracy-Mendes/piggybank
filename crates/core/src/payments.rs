@@ -19,7 +19,12 @@ pub struct InternalInstruction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail_policy_version_id: Option<Uuid>,
 }
-/// Trusted domain evidence, never deserialized from a channel.
+/// Trusted domain evidence: payments' answer that current controls allow exactly this request until `valid_until`.
+/// Never deserialized from a client. Since P5 step 8C the payments service may present it to the ledger's internal
+/// API with the request (first-party service token only), and the ledger checks it exactly as it checks its
+/// in-process policy's answer: bound to the request's digest and unexpired.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExecutionPermit {
     pub request_digest: String,
     pub valid_until: DateTime<Utc>,

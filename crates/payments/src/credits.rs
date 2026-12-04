@@ -83,7 +83,7 @@ impl Payments {
             return Err(error);
         }
         let digest = fingerprint(&e)?;
-        let target = self.core.credit_destination(&e).await?;
+        let target = self.ledger.credit_destination(&e).await?;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,152))")
             .bind(e.evidence_id.to_string())
@@ -184,7 +184,7 @@ impl Payments {
         let (packet, e) = self.credit_document(id).await?;
         if e.event_type == CreditKind::ReturnSettled {
             let original = self
-                .core
+                .ledger
                 .return_original_state(e.original_payment_id.expect("validated return"))
                 .await?;
             if original == "RESERVED" {
@@ -193,7 +193,7 @@ impl Payments {
                 return Ok(Progress::Pending);
             }
         }
-        let record = match self.core.record_rail_credit(&packet).await {
+        let record = match self.ledger.record_rail_credit(&packet).await {
             Ok(r) => r,
             Err(error) if crate::execution::business_guard(&error) => {
                 self.quarantine_rail(Some(e.movement_id), &packet, "FINANCIAL_CREDIT_GUARD")
@@ -213,7 +213,7 @@ impl Payments {
                 state: "CREDITED".into(),
             });
         }
-        let target = self.core.credit_destination(&e).await?;
+        let target = self.ledger.credit_destination(&e).await?;
         let Some((account, customer)) = target else {
             self.credit_state(id, "DESTINATION_RESTRICTED", "UNMATCHED_RECEIVER")
                 .await?;
@@ -222,7 +222,7 @@ impl Payments {
                 code: "UNMATCHED_RECEIVER".into(),
             });
         };
-        if !self.core.credit_target_ready(account).await?.0 {
+        if !self.ledger.credit_target_ready(account).await?.0 {
             self.credit_state(id, "DESTINATION_RESTRICTED", "CURRENT_CREDIT_RESTRICTION")
                 .await?;
             self.own_credit_exception(id).await?;
@@ -256,7 +256,7 @@ impl Payments {
             }
             Outcome::Allow => {}
         }
-        match self.core.allocate_rail_credit(&e, &Gates(self)).await {
+        match self.ledger.allocate_rail_credit(&e, &Gates(self)).await {
             Ok(_) => {
                 ensure!(
                     !lose_core_ack,
@@ -313,18 +313,18 @@ impl Payments {
             }
             self.own_credit_exception(id).await?;
             let (_, e) = self.credit_document(id).await?;
-            let record = self.core.credit_record(id).await?;
-            let Some((account, _)) = self.core.credit_destination(&e).await? else {
+            let record = self.ledger.credit_record(id).await?;
+            let Some((account, _)) = self.ledger.credit_destination(&e).await? else {
                 continue;
             };
-            let (ready, version) = self.core.credit_target_ready(account).await?;
+            let (ready, version) = self.ledger.credit_target_ready(account).await?;
             let gate = self
                 .controls
                 .evaluate(id, Purpose::Payment, &fingerprint(&e)?)
                 .await?;
             let original_ready = e.original_payment_id.is_some()
                 && self
-                    .core
+                    .ledger
                     .return_original_state(e.original_payment_id.unwrap())
                     .await?
                     == "SETTLED"
@@ -359,7 +359,7 @@ impl Payments {
             .fetch_one(&self.pool)
             .await?;
         let (_, e) = self.credit_document(id).await?;
-        let record = self.core.credit_record(id).await?;
+        let record = self.ledger.credit_record(id).await?;
         if let Some(record) = &record {
             ensure!(
                 record.request_digest == fingerprint(&e)?,

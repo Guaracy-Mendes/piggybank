@@ -3,11 +3,11 @@ use crate::Core;
 use anyhow::Result;
 use bank_platform::domain::{AccountId, Currency, Money};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalPosition {
     pub payment_id: Uuid,

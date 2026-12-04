@@ -74,6 +74,8 @@ impl PaymentPolicy for FinancialPermit {
 struct Fixture {
     db: TestDatabase,
     p: Payments,
+    /// The ledger in process, for tests that set up or inspect money directly.
+    core: Core,
     /// Controls in process, for tests that act on controls directly or record check results.
     controls: Entitlements,
     checks: Checks,
@@ -160,13 +162,15 @@ impl Fixture {
         let checks = Checks::new(controls.pool.clone())?;
         let p = Payments {
             pool: db.module(Module::Payments).await?,
-            core,
+            ledger: bank_core::payments_port::PaymentLedger::Local {
+                core: core.clone(),
+                controls: controls.clone(),
+            },
             controls: bank_controls::payments_port::PaymentControls::Local {
                 entitlements: controls.clone(),
                 checks: checks.clone(),
                 identity,
             },
-            entitlements: controls.clone(),
             audit: bank_controls::audit::AuditPort::Local(bank_controls::audit::AuditLog::new(
                 controls.pool.clone(),
             )),
@@ -176,6 +180,7 @@ impl Fixture {
         Ok(Self {
             db,
             p,
+            core,
             controls,
             checks,
             alice,
@@ -187,7 +192,6 @@ impl Fixture {
     }
     async fn draft(&self, amount: i64) -> Result<PaymentStatus> {
         let reference = self
-            .p
             .core
             .receiving_reference(&self.bob, &self.controls, self.to)
             .await?;
@@ -258,12 +262,12 @@ impl Fixture {
 async fn scoped_approval_controlled_posting_and_lost_ack_recover_one_economic_payment() -> Result<()>
 {
     let f = Fixture::new().await?;
-    let reference =
-        f.p.core
-            .receiving_reference(&f.bob, &f.controls, f.to)
-            .await?;
+    let reference = f
+        .core
+        .receiving_reference(&f.bob, &f.controls, f.to)
+        .await?;
     assert!(
-        f.p.core
+        f.core
             .receiving_reference(&f.alice, &f.controls, f.to)
             .await
             .is_err()
@@ -326,10 +330,10 @@ async fn scoped_approval_controlled_posting_and_lost_ack_recover_one_economic_pa
         f.p.confirm(&f.alice, draft.id).await?.operation_id
     );
     assert!(matches!(f.p.process(draft.id).await?, Progress::Pending));
-    assert_eq!(f.p.core.balance(f.from).await?.booked, money(100000));
+    assert_eq!(f.core.balance(f.from).await?.booked, money(100000));
     f.allow_controls(&draft, Outcome::Allow).await?;
     assert!(f.p.process_with_ack_fault(draft.id, true).await.is_err());
-    assert_eq!(f.p.core.balance(f.from).await?.booked, money(89968));
+    assert_eq!(f.core.balance(f.from).await?.booked, money(89968));
     assert_ne!(f.p.detail(&f.alice, draft.id).await?.state, "SETTLED");
     let (first, second) = tokio::join!(f.p.process(draft.id), f.p.process(draft.id));
     first?;
@@ -337,9 +341,9 @@ async fn scoped_approval_controlled_posting_and_lost_ack_recover_one_economic_pa
     let done = f.p.detail(&f.alice, draft.id).await?;
     assert_eq!(done.state, "SETTLED");
     assert!(done.batch_id.is_some());
-    assert_eq!(f.p.core.balance(f.to).await?.booked, money(10000));
+    assert_eq!(f.core.balance(f.to).await?.booked, money(10000));
     assert_eq!(
-        f.p.core
+        f.core
             .balance(AccountId(Uuid::parse_str(
                 "4f1a780b-3e31-48ef-a294-000000000004"
             )?))
@@ -453,8 +457,8 @@ async fn core_serializes_daily_limits_fees_and_authority_expiring_during_lock_wa
     let second = instruction(Uuid::new_v4());
     let permit = FinancialPermit(Utc::now() + Duration::minutes(1));
     let (a, b) = tokio::join!(
-        f.p.core.execute_internal_payment(&first, &permit),
-        f.p.core.execute_internal_payment(&second, &permit)
+        f.core.execute_internal_payment(&first, &permit),
+        f.core.execute_internal_payment(&second, &permit)
     );
     assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
     let (committed, batch) = if let Ok(batch) = a {
@@ -463,7 +467,7 @@ async fn core_serializes_daily_limits_fees_and_authority_expiring_during_lock_wa
         (&second, b?)
     };
     assert_eq!(
-        f.p.core
+        f.core
             .execute_internal_payment(
                 committed,
                 &FinancialPermit(Utc::now() - Duration::seconds(1))
@@ -474,12 +478,12 @@ async fn core_serializes_daily_limits_fees_and_authority_expiring_during_lock_wa
     let mut altered = committed.clone();
     altered.details.fee = money(33);
     assert!(
-        f.p.core
+        f.core
             .execute_internal_payment(&altered, &permit)
             .await
             .is_err()
     );
-    assert_eq!(f.p.core.balance(f.from).await?.booked, money(89968));
+    assert_eq!(f.core.balance(f.from).await?.booked, money(89968));
     let mut waiting = instruction(Uuid::new_v4());
     waiting.details.amount = money(1);
     waiting.details.fee = money(7);
@@ -488,7 +492,7 @@ async fn core_serializes_daily_limits_fees_and_authority_expiring_during_lock_wa
         .bind(f.from.0)
         .fetch_one(&mut *lock)
         .await?;
-    let core = f.p.core.clone();
+    let core = f.core.clone();
     let expired = FinancialPermit(Utc::now() + Duration::milliseconds(200));
     let job = tokio::spawn(async move { core.execute_internal_payment(&waiting, &expired).await });
     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
@@ -611,7 +615,7 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
         .send()
         .await?
         .error_for_status()?;
-    let before = f.p.core.balance(f.from).await?;
+    let before = f.core.balance(f.from).await?;
     let (a, b) = tokio::join!(f.p.process(payment.id), f.p.process(payment.id));
     a?;
     b?;
@@ -619,22 +623,22 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
         f.p.detail(&f.alice, payment.id).await?.state,
         "OUTCOME_UNKNOWN"
     );
-    let held =
-        f.p.core
-            .external_reservation(&f.instruction(&payment).await?)
-            .await?
-            .unwrap();
+    let held = f
+        .core
+        .external_reservation(&f.instruction(&payment).await?)
+        .await?
+        .unwrap();
     assert!(held.submitted);
     assert_eq!(held.state, "ACTIVE");
     assert_eq!(held.amount, payment.total);
-    let after = f.p.core.balance(f.from).await?;
+    let after = f.core.balance(f.from).await?;
     assert_eq!(after.booked, before.booked);
     assert_eq!(
         after.available,
         money(before.available.minor_units() - payment.total.minor_units())
     );
     assert!(
-        f.p.core
+        f.core
             .release_external_unsubmitted(&f.instruction(&payment).await?)
             .await
             .is_err()
@@ -643,7 +647,7 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
     f.p.process(other.id).await?;
     assert_eq!(f.p.detail(&f.alice, other.id).await?.state, "RAIL_PAUSED");
     assert!(
-        f.p.core
+        f.core
             .external_reservation(&f.instruction(&other).await?)
             .await?
             .is_none()
@@ -684,18 +688,18 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
     assert!(!f.p.rail_policy().await?.paused);
     f.p.process(other.id).await?;
     assert_eq!(f.p.detail(&f.alice, other.id).await?.state, "SUBMITTED");
-    assert_eq!(f.p.core.balance(f.from).await?.booked, before.booked);
+    assert_eq!(f.core.balance(f.from).await?.booked, before.booked);
     // Crash after Core submission marking, before Payments work commits: inquiry cannot become a blind resend.
     let crash = rail_draft(&f, 3000).await?;
     let instruction = f.instruction(&crash).await?;
-    let reserved =
-        f.p.core
-            .reserve_external_payment(
-                &instruction,
-                &FinancialPermit(Utc::now() + Duration::minutes(1)),
-            )
-            .await?;
-    f.p.core
+    let reserved = f
+        .core
+        .reserve_external_payment(
+            &instruction,
+            &FinancialPermit(Utc::now() + Duration::minutes(1)),
+        )
+        .await?;
+    f.core
         .mark_external_submitted(&instruction, reserved.authority_until)
         .await?;
     f.p.process(crash.id).await?;
@@ -710,7 +714,7 @@ async fn external_lost_response_restart_pause_and_independent_resume_keep_one_re
             .await?;
     assert_eq!(attempts, 0);
     assert_eq!(
-        f.p.core
+        f.core
             .external_reservation(&instruction)
             .await?
             .unwrap()
@@ -732,12 +736,9 @@ async fn active_external_reservations_share_atomic_daily_budget_and_cannot_be_re
     external.rail_policy_version_id = Some(Uuid::new_v4());
     external.payee_account_id = AccountId(bank_payments::policy::SIMULATED_CLEARING);
     let permit = FinancialPermit(Utc::now() + Duration::minutes(2));
-    let r =
-        f.p.core
-            .reserve_external_payment(&external, &permit)
-            .await?;
+    let r = f.core.reserve_external_payment(&external, &permit).await?;
     assert!(!r.submitted);
-    let positions = bank_core::finance::FinanceRecords::positions(&f.p.core).await?;
+    let positions = bank_core::finance::FinanceRecords::positions(&f.core).await?;
     assert_eq!(positions.reserved_outgoing_principal, "8000");
     assert_eq!(positions.submitted_outgoing_principal, "0");
     assert_eq!(
@@ -745,44 +746,40 @@ async fn active_external_reservations_share_atomic_daily_budget_and_cannot_be_re
         (external.details.amount.minor_units() + external.details.fee.minor_units()).to_string()
     );
     assert!(
-        f.p.core
+        f.core
             .execute_internal_payment(&internal, &permit)
             .await
             .is_err()
     );
-    f.p.core.release_external_unsubmitted(&external).await?;
-    f.p.core.release_external_unsubmitted(&external).await?;
+    f.core.release_external_unsubmitted(&external).await?;
+    f.core.release_external_unsubmitted(&external).await?;
     assert_eq!(
-        bank_core::finance::FinanceRecords::positions(&f.p.core)
+        bank_core::finance::FinanceRecords::positions(&f.core)
             .await?
             .reserved_outgoing_principal,
         "0"
     );
     assert!(
-        f.p.core
+        f.core
             .reserve_external_payment(&external, &permit)
             .await
             .is_err()
     );
-    f.p.core
-        .execute_internal_payment(&internal, &permit)
-        .await?;
+    f.core.execute_internal_payment(&internal, &permit).await?;
     external.operation_id = Uuid::new_v4();
     external.details.amount = money(7000);
     external.details.fee = f.product.fee(money(7000))?;
-    f.p.core
-        .reserve_external_payment(&external, &permit)
-        .await?;
+    f.core.reserve_external_payment(&external, &permit).await?;
     assert!(
-        f.p.core
+        f.core
             .mark_external_submitted(&external, Utc::now() - Duration::seconds(1))
             .await
             .is_err()
     );
-    f.p.core
+    f.core
         .mark_external_submitted(
             &external,
-            f.p.core
+            f.core
                 .external_reservation(&external)
                 .await?
                 .unwrap()
@@ -790,7 +787,7 @@ async fn active_external_reservations_share_atomic_daily_budget_and_cannot_be_re
         )
         .await?;
     assert!(
-        f.p.core
+        f.core
             .release_external_unsubmitted(&external)
             .await
             .is_err()
@@ -799,19 +796,14 @@ async fn active_external_reservations_share_atomic_daily_budget_and_cannot_be_re
         sqlx::query("SELECT core.release_hold($1,$2)")
             .bind(external.operation_id)
             .bind(Uuid::new_v4())
-            .execute(&f.p.core.pool)
+            .execute(&f.core.pool)
             .await
             .is_err()
     );
-    assert!(f.p.core.release(external.operation_id).await.is_err());
+    assert!(f.core.release(external.operation_id).await.is_err());
+    assert!(f.core.mark_submitted(external.operation_id).await.is_err());
     assert!(
-        f.p.core
-            .mark_submitted(external.operation_id)
-            .await
-            .is_err()
-    );
-    assert!(
-        f.p.core
+        f.core
             .transfer(
                 Uuid::new_v4(),
                 f.from,
@@ -827,14 +819,14 @@ async fn active_external_reservations_share_atomic_daily_budget_and_cannot_be_re
         ..internal
     };
     assert!(
-        f.p.core
+        f.core
             .execute_internal_payment(&changed, &permit)
             .await
             .is_err()
     );
     assert!(
         sqlx::query("UPDATE core.external_reservations SET authority_until=now()+interval '1 day'")
-            .execute(&f.p.core.pool)
+            .execute(&f.core.pool)
             .await
             .is_err()
     );
@@ -926,7 +918,7 @@ async fn generic_hold_commands_recheck_external_binding_after_waiting_for_its_co
         .bind(Utc::now() + Duration::minutes(1))
         .execute(&mut *tx)
         .await?;
-    let core = f.p.core.clone();
+    let core = f.core.clone();
     let id = instruction.operation_id;
     let mark = tokio::spawn(async move { core.mark_submitted(id).await });
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -934,13 +926,13 @@ async fn generic_hold_commands_recheck_external_binding_after_waiting_for_its_co
     tx.commit().await?;
     assert!(mark.await?.is_err());
     assert!(
-        !f.p.core
+        !f.core
             .external_reservation(&instruction)
             .await?
             .unwrap()
             .submitted
     );
-    f.p.core.release_external_unsubmitted(&instruction).await?;
+    f.core.release_external_unsubmitted(&instruction).await?;
     f.close().await
 }
 
@@ -973,12 +965,12 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
     )?;
     let ack = f.p.rail_client.inquire(&work).await?;
     assert!(
-        f.p.core
+        f.core
             .finalize_external(&instruction, &ack.document)
             .await
             .is_err()
     );
-    f.p.core
+    f.core
         .restrict(&f.alice, &f.controls, f.from, true, false)
         .await?;
     f.p.pause_rail(&maker).await?;
@@ -995,7 +987,7 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
     assert!(f.p.accept_rail_evidence(&forged).await.is_err());
     let wrong_scope = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &forged.body)?;
     assert!(f.p.accept_rail_evidence(&wrong_scope).await.is_err());
-    assert_eq!(f.p.core.balance(f.from).await?.booked, money(100000));
+    assert_eq!(f.core.balance(f.from).await?.booked, money(100000));
     f.p.accept_rail_evidence(&packet).await?;
     f.p.accept_rail_evidence(&packet).await?;
     assert!(
@@ -1004,7 +996,7 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
             .is_err()
     );
     assert_eq!(f.p.detail(&f.alice, settled.id).await?.state, "RECONCILING");
-    let booked = f.p.core.payment_receipt(&instruction).await?.unwrap();
+    let booked = f.core.payment_receipt(&instruction).await?.unwrap();
     assert!(matches!(f.p.process(settled.id).await?,Progress::Done{state} if state=="SETTLED"));
     assert_eq!(
         f.p.detail(&f.alice, settled.id).await?.batch_id,
@@ -1017,11 +1009,11 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
             .bind(Uuid::new_v4())
             .bind(Uuid::new_v4())
             .bind(Uuid::new_v4())
-            .execute(&f.p.core.pool)
+            .execute(&f.core.pool)
             .await
             .is_err()
     );
-    let balance = f.p.core.balance(f.from).await?;
+    let balance = f.core.balance(f.from).await?;
     assert_eq!(balance.booked, money(100000 - settled.total.minor_units()));
     assert_eq!(
         balance.held,
@@ -1038,12 +1030,12 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
     let contradiction = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &contradiction)?;
     assert!(f.p.accept_rail_evidence(&contradiction).await.is_err());
     assert!(
-        f.p.core
+        f.core
             .finalize_external(&instruction, &contradiction)
             .await
             .is_err()
     );
-    assert_eq!(f.p.core.balance(f.from).await?.booked, balance.booked);
+    assert_eq!(f.core.balance(f.from).await?.booked, balance.booked);
     let response = reqwest::Client::new()
         .post(format!("{base}/admin/rail-events"))
         .header("X-Rail-Key", bank_rails::signing_key())
@@ -1056,7 +1048,7 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
     f.p.process(rejected.id).await?;
     f.p.process(rejected.id).await?;
     assert_eq!(f.p.detail(&f.alice, rejected.id).await?.state, "DECLINED");
-    assert_eq!(f.p.core.balance(f.from).await?.held, cancelled.total);
+    assert_eq!(f.core.balance(f.from).await?.held, cancelled.total);
     let cancel_work: bank_rails::RailInstruction = serde_json::from_value(
         sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT document FROM payments.rail_submissions WHERE payment_id=$1",
@@ -1069,8 +1061,8 @@ async fn authenticated_finality_books_once_after_freeze_recovers_lost_ack_and_re
     f.p.accept_rail_evidence(&cancellation.document).await?;
     f.p.process(cancelled.id).await?;
     assert_eq!(f.p.detail(&f.alice, cancelled.id).await?.state, "CANCELLED");
-    assert_eq!(f.p.core.balance(f.from).await?.held, money(0));
-    assert_eq!(f.p.core.balance(f.from).await?.booked, balance.booked);
+    assert_eq!(f.core.balance(f.from).await?.held, money(0));
+    assert_eq!(f.core.balance(f.from).await?.booked, balance.booked);
     // A provider cancellation attempted after final settlement returns that original
     // settlement. It cannot release a consumed hold or undo the journal.
     let too_late = f.p.rail_client.cancel(&work).await?;
@@ -1129,36 +1121,31 @@ fn incoming(reference: String, amount: i64) -> bank_rails::CreditEvidence {
 async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_original_principal_caps()
 -> Result<()> {
     let f = Fixture::new().await?;
-    let reference =
-        f.p.core
-            .receiving_reference(&f.bob, &f.controls, f.to)
-            .await?;
+    let reference = f
+        .core
+        .receiving_reference(&f.bob, &f.controls, f.to)
+        .await?;
     let inbound = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &inbound)?;
-    let saved = f.p.core.record_rail_credit(&packet).await?;
+    let saved = f.core.record_rail_credit(&packet).await?;
     assert!(saved.allocation_batch_id.is_none());
-    assert_eq!(f.p.core.balance(f.to).await?.available, money(0));
-    f.p.core.record_rail_credit(&packet).await?;
-    let credited =
-        f.p.core
-            .allocate_rail_credit(&inbound, &CreditPermit)
-            .await?;
+    assert_eq!(f.core.balance(f.to).await?.available, money(0));
+    f.core.record_rail_credit(&packet).await?;
+    let credited = f.core.allocate_rail_credit(&inbound, &CreditPermit).await?;
     assert!(credited.allocation_batch_id.is_some());
-    f.p.core
-        .allocate_rail_credit(&inbound, &CreditPermit)
-        .await?;
-    assert_eq!(f.p.core.balance(f.to).await?.available, money(500));
+    f.core.allocate_rail_credit(&inbound, &CreditPermit).await?;
+    assert_eq!(f.core.balance(f.to).await?.available, money(500));
     let unknown = incoming("PB00000000000000000000000000000000".into(), 200);
     let unknown_packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &unknown)?;
     assert!(
-        f.p.core
+        f.core
             .record_rail_credit(&unknown_packet)
             .await?
             .target_account_id
             .is_none()
     );
     assert!(
-        f.p.core
+        f.core
             .allocate_rail_credit(&unknown, &CreditPermit)
             .await
             .is_err()
@@ -1169,19 +1156,19 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
         .execute(&f.db.migrator)
         .await?;
     let restricted = incoming(inbound.receiving_reference.clone().unwrap(), 100);
-    f.p.core
+    f.core
         .record_rail_credit(&SignedDocument::sign(
             bank_rails::signing_key().as_bytes(),
             &restricted,
         )?)
         .await?;
     assert!(
-        f.p.core
+        f.core
             .allocate_rail_credit(&restricted, &CreditPermit)
             .await
             .is_err()
     );
-    assert_eq!(f.p.core.balance(f.to).await?.booked, money(500));
+    assert_eq!(f.core.balance(f.to).await?.booked, money(500));
     sqlx::query("SELECT core.restrict_account($1,false,false,false)")
         .bind(f.to.0)
         .execute(&f.db.migrator)
@@ -1192,14 +1179,14 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     instruction.details.rail = "SIMULATED".into();
     instruction.payee_account_id = AccountId(bank_payments::policy::SIMULATED_CLEARING);
     instruction.rail_policy_version_id = Some(Uuid::new_v4());
-    let reserved =
-        f.p.core
-            .reserve_external_payment(
-                &instruction,
-                &FinancialPermit(Utc::now() + Duration::minutes(1)),
-            )
-            .await?;
-    f.p.core
+    let reserved = f
+        .core
+        .reserve_external_payment(
+            &instruction,
+            &FinancialPermit(Utc::now() + Duration::minutes(1)),
+        )
+        .await?;
+    f.core
         .mark_external_submitted(&instruction, reserved.authority_until)
         .await?;
     let finality = bank_rails::RailEvidence {
@@ -1215,43 +1202,41 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
         settlement_date: Some(Utc::now().date_naive()),
         reason_code: "SYNTHETIC_SETTLED".into(),
     };
-    let original =
-        f.p.core
-            .finalize_external(
-                &instruction,
-                &SignedDocument::sign(bank_rails::signing_key().as_bytes(), &finality)?,
-            )
-            .await?;
-    let before = f.p.core.balance(f.from).await?.booked;
+    let original = f
+        .core
+        .finalize_external(
+            &instruction,
+            &SignedDocument::sign(bank_rails::signing_key().as_bytes(), &finality)?,
+        )
+        .await?;
+    let before = f.core.balance(f.from).await?.booked;
     let mut returned = incoming("PB00000000000000000000000000000000".into(), 600);
     returned.event_type = bank_rails::CreditKind::ReturnSettled;
     returned.receiving_reference = None;
     returned.original_payment_id = Some(instruction.operation_id);
     let first = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &returned)?;
-    let r = f.p.core.record_rail_credit(&first).await?;
+    let r = f.core.record_rail_credit(&first).await?;
     assert_eq!(r.original_payment_id, Some(instruction.operation_id));
     let mut second = returned.clone();
     second.movement_id = Uuid::new_v4();
     second.evidence_id = Uuid::new_v4();
     second.amount = money(500);
     let excessive = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &second)?;
-    assert!(f.p.core.record_rail_credit(&excessive).await.is_err());
+    assert!(f.core.record_rail_credit(&excessive).await.is_err());
     second.amount = money(400);
     let second_packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &second)?;
-    f.p.core.record_rail_credit(&second_packet).await?;
-    f.p.core
+    f.core.record_rail_credit(&second_packet).await?;
+    f.core
         .allocate_rail_credit(&returned, &CreditPermit)
         .await?;
-    f.p.core
-        .allocate_rail_credit(&second, &CreditPermit)
-        .await?;
-    f.p.core.record_rail_credit(&first).await?;
+    f.core.allocate_rail_credit(&second, &CreditPermit).await?;
+    f.core.record_rail_credit(&first).await?;
     assert_eq!(
-        f.p.core.balance(f.from).await?.booked,
+        f.core.balance(f.from).await?.booked,
         money(before.minor_units() + 1000)
     );
     assert_eq!(
-        f.p.core.payment_receipt(&instruction).await?,
+        f.core.payment_receipt(&instruction).await?,
         original.batch_id
     );
     let count: i64 = sqlx::query_scalar(
@@ -1264,7 +1249,7 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     let mut cross = incoming(inbound.receiving_reference.unwrap(), 1);
     cross.evidence_id = finality.evidence_id;
     assert!(
-        f.p.core
+        f.core
             .record_rail_credit(&SignedDocument::sign(
                 bank_rails::signing_key().as_bytes(),
                 &cross
@@ -1279,7 +1264,7 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
             .await?;
     assert_eq!(budget, "POSTED");
     assert_eq!(
-        f.p.core
+        f.core
             .balance(AccountId(Uuid::parse_str(
                 "4f1a780b-3e31-48ef-a294-000000000004"
             )?))
@@ -1290,14 +1275,14 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     // Competing partial returns serialize against the original principal even before either allocation.
     let mut second_original = instruction.clone();
     second_original.operation_id = Uuid::new_v4();
-    let reserved =
-        f.p.core
-            .reserve_external_payment(
-                &second_original,
-                &FinancialPermit(Utc::now() + Duration::minutes(1)),
-            )
-            .await?;
-    f.p.core
+    let reserved = f
+        .core
+        .reserve_external_payment(
+            &second_original,
+            &FinancialPermit(Utc::now() + Duration::minutes(1)),
+        )
+        .await?;
+    f.core
         .mark_external_submitted(&second_original, reserved.authority_until)
         .await?;
     let mut settled_again = finality.clone();
@@ -1305,7 +1290,7 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     settled_again.instruction_id = second_original.operation_id;
     settled_again.payment_id = second_original.operation_id;
     settled_again.input_digest = fingerprint(&second_original)?;
-    f.p.core
+    f.core
         .finalize_external(
             &second_original,
             &SignedDocument::sign(bank_rails::signing_key().as_bytes(), &settled_again)?,
@@ -1321,8 +1306,8 @@ async fn incoming_and_partial_returns_use_suspense_exact_credit_and_atomic_origi
     let pa = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &a)?;
     let pb = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &b)?;
     let (a, b) = tokio::join!(
-        f.p.core.record_rail_credit(&pa),
-        f.p.core.record_rail_credit(&pb)
+        f.core.record_rail_credit(&pa),
+        f.core.record_rail_credit(&pb)
     );
     assert_ne!(a.is_ok(), b.is_ok());
     let total: String =
@@ -1360,10 +1345,10 @@ async fn allow_credit(
 async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_allocation_ack_are_recoverable()
 -> Result<()> {
     let f = Fixture::new().await?;
-    let reference =
-        f.p.core
-            .receiving_reference(&f.alice, &f.controls, f.from)
-            .await?;
+    let reference = f
+        .core
+        .receiving_reference(&f.alice, &f.controls, f.from)
+        .await?;
     let e = incoming(reference, 500);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &e)?;
     f.p.accept_rail_evidence(&packet).await?;
@@ -1372,9 +1357,9 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
         f.p.process_credit(e.movement_id).await?,
         Progress::Pending
     ));
-    assert_eq!(f.p.core.balance(f.from).await?.available, money(100000));
+    assert_eq!(f.core.balance(f.from).await?.available, money(100000));
     assert!(
-        f.p.core
+        f.core
             .credit_record(e.movement_id)
             .await?
             .unwrap()
@@ -1387,7 +1372,7 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
             .await
             .is_err()
     );
-    assert_eq!(f.p.core.balance(f.from).await?.available, money(100500));
+    assert_eq!(f.core.balance(f.from).await?.available, money(100500));
     assert!(
         matches!(f.p.process_credit(e.movement_id).await?,Progress::Done{state} if state=="CREDITED")
     );
@@ -1405,12 +1390,12 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
         .await
         .is_err()
     );
-    assert_eq!(f.p.core.balance(f.from).await?.available, money(100500));
-    let bob_reference =
-        f.p.core
-            .receiving_reference(&f.bob, &f.controls, f.to)
-            .await?;
-    f.p.core.close_account(&f.bob, &f.controls, f.to).await?;
+    assert_eq!(f.core.balance(f.from).await?.available, money(100500));
+    let bob_reference = f
+        .core
+        .receiving_reference(&f.bob, &f.controls, f.to)
+        .await?;
+    f.core.close_account(&f.bob, &f.controls, f.to).await?;
     let closed = incoming(bob_reference, 200);
     let packet = SignedDocument::sign(bank_rails::signing_key().as_bytes(), &closed)?;
     f.p.accept_rail_evidence(&packet).await?;
@@ -1422,7 +1407,7 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
         f.p.credit_status(closed.movement_id).await?.state,
         "DESTINATION_RESTRICTED"
     );
-    assert_eq!(f.p.core.balance(f.to).await?.available, money(0));
+    assert_eq!(f.core.balance(f.to).await?.available, money(0));
     let case_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM controls.cases WHERE origin_id=$1 AND state<>'CLOSED'",
     )
@@ -1442,7 +1427,7 @@ async fn credit_ingress_controls_owned_suspense_closed_destinations_and_lost_all
         "DESTINATION_RESTRICTED"
     );
     assert!(
-        f.p.core
+        f.core
             .credit_record(unknown.movement_id)
             .await?
             .unwrap()
@@ -1470,9 +1455,9 @@ async fn only_owned_unconfirmed_drafts_can_be_cancelled_without_financial_effect
         "CANCELLED"
     );
     assert!(matches!(f.p.process(draft.id).await?,Progress::Done{state} if state=="CANCELLED"));
-    assert_eq!(f.p.core.balance(f.from).await?.available, money(100000));
+    assert_eq!(f.core.balance(f.from).await?.available, money(100000));
     assert!(
-        f.p.core
+        f.core
             .payment_receipt(&f.instruction(&draft).await?)
             .await?
             .is_none()
@@ -1510,7 +1495,7 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
     let (maker, _) = rail_policy(&f).await?;
     let before = rail_draft(&f, 1000).await?;
     let original = f.instruction(&before).await?;
-    f.p.core
+    f.core
         .reserve_external_payment(
             &original,
             &FinancialPermit(Utc::now() + Duration::minutes(1)),
@@ -1530,7 +1515,7 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
         command.id
     );
     // Core release committed, then the workflow acknowledgment was lost.
-    f.p.core.release_external_unsubmitted(&original).await?;
+    f.core.release_external_unsubmitted(&original).await?;
     assert!(
         matches!(f.p.process_recovery(command.id).await?,Progress::Done{state} if state=="CANCELLED")
     );
@@ -1542,7 +1527,7 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
             .reason_code,
         "CANCELLATION_CONFIRMED"
     );
-    assert_eq!(f.p.core.balance(f.from).await?.held, money(0));
+    assert_eq!(f.core.balance(f.from).await?.held, money(0));
     let provider_count: i64 =
         sqlx::query_scalar("SELECT count(*) FROM simulator.rail_instructions")
             .fetch_one(&f.db.migrator)
@@ -1573,7 +1558,7 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
         f.p.customer_cancellation(&f.alice, pending.id, Uuid::new_v4())
             .await?;
     assert_ne!(f.p.detail(&f.alice, pending.id).await?.state, "CANCELLED");
-    assert_eq!(f.p.core.balance(f.from).await?.held, pending.total);
+    assert_eq!(f.core.balance(f.from).await?.held, pending.total);
     assert!(matches!(
         f.p.process_recovery(cancel.id).await?,
         Progress::Pending
@@ -1584,13 +1569,13 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
         f.p.process_recovery(cancel.id).await?,
         Progress::Pending
     ));
-    assert_eq!(f.p.core.balance(f.from).await?.held, pending.total);
+    assert_eq!(f.core.balance(f.from).await?.held, pending.total);
     assert!(
         f.p.reconcile_external_with_ack_fault(pending.id, true)
             .await
             .is_err()
     );
-    assert_eq!(f.p.core.balance(f.from).await?.held, money(0));
+    assert_eq!(f.core.balance(f.from).await?.held, money(0));
     assert!(
         matches!(f.p.process_recovery(cancel.id).await?,Progress::Done{state} if state=="CANCELLED")
     );
@@ -1607,9 +1592,9 @@ async fn durable_cancellation_covers_unsubmitted_release_loss_and_unknown_provid
         },
         bank_rails::RailStatus::Cancelled
     );
-    assert_eq!(f.p.core.balance(f.from).await?.booked, money(100000));
+    assert_eq!(f.core.balance(f.from).await?.booked, money(100000));
     assert!(
-        f.p.core
+        f.core
             .payment_receipt(&f.instruction(&pending).await?)
             .await?
             .is_none()
@@ -1678,7 +1663,7 @@ async fn operator_inquiry_repairs_aged_unknown_false_failure_and_lost_booking_ac
             .iter()
             .any(|b| b.code == "SUBMITTED_HOLD_WITHOUT_FINALITY" && b.case_id.is_some())
     );
-    assert_eq!(f.p.core.balance(f.from).await?.held, payment.total);
+    assert_eq!(f.core.balance(f.from).await?.held, payment.total);
     assert!(
         f.p.staff_recovery(
             &f.alice,
@@ -1751,11 +1736,11 @@ async fn operator_inquiry_repairs_aged_unknown_false_failure_and_lost_booking_ac
             .await
             .is_err()
     );
-    let booked =
-        f.p.core
-            .payment_receipt(&f.instruction(&payment).await?)
-            .await?
-            .unwrap();
+    let booked = f
+        .core
+        .payment_receipt(&f.instruction(&payment).await?)
+        .await?
+        .unwrap();
     assert!(
         matches!(f.p.process_recovery(command.id).await?,Progress::Done{state} if state=="SETTLED")
     );
@@ -1863,7 +1848,7 @@ async fn exhausted_recovery_budget_owns_the_uncertain_hold_and_requires_another_
         f.p.recovery_history(&maker, payment.id).await?[0].state,
         "REVIEW_REQUIRED"
     );
-    assert_eq!(f.p.core.balance(f.from).await?.held, payment.total);
+    assert_eq!(f.core.balance(f.from).await?.held, payment.total);
     let cases: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM controls.cases WHERE origin_id=$1 AND state<>'CLOSED'",
     )
@@ -1885,7 +1870,7 @@ async fn exhausted_recovery_budget_owns_the_uncertain_hold_and_requires_another_
     f.p.process_recovery(cancel.id).await?;
     f.p.process_recovery(cancel.id).await?;
     assert_eq!(f.p.detail(&f.alice, payment.id).await?.state, "CANCELLED");
-    assert_eq!(f.p.core.balance(f.from).await?.held, money(0));
+    assert_eq!(f.core.balance(f.from).await?.held, money(0));
     drop(server);
     f.close().await
 }
@@ -1941,14 +1926,14 @@ async fn reconciliation_owns_orphaned_submitted_commitments_and_seeded_hold_mism
     instruction.details.rail = "SIMULATED".into();
     instruction.payee_account_id = AccountId(bank_payments::policy::SIMULATED_CLEARING);
     instruction.rail_policy_version_id = Some(Uuid::new_v4());
-    let reservation =
-        f.p.core
-            .reserve_external_payment(
-                &instruction,
-                &FinancialPermit(Utc::now() + Duration::minutes(1)),
-            )
-            .await?;
-    f.p.core
+    let reservation = f
+        .core
+        .reserve_external_payment(
+            &instruction,
+            &FinancialPermit(Utc::now() + Duration::minutes(1)),
+        )
+        .await?;
+    f.core
         .mark_external_submitted(&instruction, reservation.authority_until)
         .await?;
     sqlx::query(
@@ -1979,11 +1964,11 @@ async fn reconciliation_owns_orphaned_submitted_commitments_and_seeded_hold_mism
     }
     assert!(f.p.staff_reconciliation(&f.alice).await.is_err());
     assert_eq!(
-        f.p.core.balance(f.from).await?.held,
+        f.core.balance(f.from).await?.held,
         money(reservation.amount.minor_units() + 1)
     );
     assert!(
-        f.p.core
+        f.core
             .release_external_unsubmitted(&instruction)
             .await
             .is_err()
@@ -2007,10 +1992,10 @@ async fn reconciliation_owns_orphaned_submitted_commitments_and_seeded_hold_mism
 async fn payment_create_replay_repairs_committed_intent_before_challenge_ack_without_bypassing_step_up()
 -> Result<()> {
     let f = Fixture::new().await?;
-    let reference =
-        f.p.core
-            .receiving_reference(&f.bob, &f.controls, f.to)
-            .await?;
+    let reference = f
+        .core
+        .receiving_reference(&f.bob, &f.controls, f.to)
+        .await?;
     let recipient =
         f.p.add_beneficiary(
             &f.alice,
@@ -2129,12 +2114,12 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
         json!({"instructionId":p1.id,"mode":"REJECT_CAPACITY"}),
     )
     .await?;
-    let before = f.p.core.balance(f.from).await?;
+    let before = f.core.balance(f.from).await?;
     f.p.process(p1.id).await?;
     assert_eq!(f.p.detail(&f.alice, p1.id).await?.state, "SUBMITTING");
     assert_eq!(count(&f, ROUTES, p1.id).await?, 2);
     assert_eq!(
-        f.p.core.external_reservation(&i1).await?.unwrap().state,
+        f.core.external_reservation(&i1).await?.unwrap().state,
         "ACTIVE",
         "hold kept across the re-route"
     );
@@ -2171,7 +2156,7 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
     assert_eq!(f.p.detail(&f.alice, p1.id).await?.state, "SETTLED");
     assert_eq!(count(&f, BOOKED, p1.id).await?, 1);
     assert_eq!(
-        f.p.core.balance(f.from).await?.booked,
+        f.core.balance(f.from).await?.booked,
         money(before.booked.minor_units() - p1.total.minor_units())
     );
     // 2. Provider A contradicting its own non-execution is quarantined; Core never books it.
@@ -2185,7 +2170,7 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
     )?;
     assert!(f.p.accept_rail_evidence(&lie).await.is_err());
     assert_eq!(count(&f, "SELECT count(*) FROM payments.rail_quarantine WHERE payment_id=$1 AND reason_code='IMMUTABLE_PROVIDER_CONFLICT'", p1.id).await?, 1);
-    assert!(f.p.core.finalize_external(&i1, &lie).await.is_err());
+    assert!(f.core.finalize_external(&i1, &lie).await.is_err());
     assert_eq!(count(&f, BOOKED, p1.id).await?, 1);
     // 3. Unknown outcome at A is not proof of non-execution: no fallback; inquiry resolves at A.
     let p2 = rail_draft(&f, 1100).await?;
@@ -2225,7 +2210,7 @@ async fn routing_falls_back_only_on_proven_nonexecution_books_once_and_policies_
         "SIMULATED_RAIL_RESULT",
     )?;
     assert!(
-        f.p.core
+        f.core
             .route_external(&i3, bank_rails::PROVIDER_B, Some(&ordinary))
             .await
             .is_err()

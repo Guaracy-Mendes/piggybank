@@ -141,14 +141,18 @@ impl Payments {
             q.instruction.details.rail == "SIMULATED",
             "External rail required"
         );
-        let mut finality = self.core.external_finality(&q.instruction).await?;
+        let mut finality = self.ledger.external_finality(&q.instruction).await?;
         if finality.is_none() {
             let packet:Option<serde_json::Value>=sqlx::query_scalar("SELECT document FROM payments.rail_receipts WHERE payment_id=$1 AND route_attempt=(SELECT route_attempt FROM payments.rail_submissions WHERE payment_id=payments.rail_receipts.payment_id) AND document->'body'->>'status' IN ('SETTLED','REJECTED','CANCELLED') ORDER BY provider_version DESC LIMIT 1").bind(id).fetch_optional(&self.pool).await?;
             let Some(packet) = packet else {
                 return Ok(None);
             };
             let packet: SignedDocument = serde_json::from_value(packet)?;
-            finality = Some(self.core.finalize_external(&q.instruction, &packet).await?);
+            finality = Some(
+                self.ledger
+                    .finalize_external(&q.instruction, &packet)
+                    .await?,
+            );
             ensure!(
                 !lose_core_ack,
                 "Simulated finality acknowledgement loss after Core commit"

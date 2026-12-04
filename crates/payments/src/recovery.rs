@@ -150,7 +150,7 @@ impl Payments {
             ensure!(
                 quote.instruction.details.rail == "SIMULATED"
                     && self
-                        .core
+                        .ledger
                         .external_reservation(&quote.instruction)
                         .await?
                         .is_some_and(|r| r.submitted),
@@ -224,11 +224,11 @@ impl Payments {
         if !Self::cancellation_requested_in(tx, id).await? {
             return Ok(false);
         }
-        if let Some(reservation) = self.core.external_reservation(&q.instruction).await? {
+        if let Some(reservation) = self.ledger.external_reservation(&q.instruction).await? {
             if reservation.submitted {
                 return Ok(false);
             }
-            self.core
+            self.ledger
                 .release_external_unsubmitted(&q.instruction)
                 .await?;
         }
@@ -296,8 +296,12 @@ impl Payments {
                     self.own_exception(payment).await?;
                     let intent = self.intent(payment).await?;
                     let q = self.quote_record(intent.quote_id).await?;
-                    if self.core.payment_receipt(&q.instruction).await?.is_some()
-                        || self.core.external_finality(&q.instruction).await?.is_some()
+                    if self.ledger.payment_receipt(&q.instruction).await?.is_some()
+                        || self
+                            .ledger
+                            .external_finality(&q.instruction)
+                            .await?
+                            .is_some()
                     {
                         self.process_recovery(id).await?;
                     }

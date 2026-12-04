@@ -76,7 +76,7 @@ impl Payments {
         )
         .fetch_one(&mut *tx)
         .await?;
-        let page = self.core.external_positions(after).await?;
+        let page = self.ledger.external_positions(after).await?;
         let next = page.last().map(|p| p.payment_id).unwrap_or(Uuid::nil());
         sqlx::query("UPDATE payments.reconciliation_cursor SET last_id=$1 WHERE id")
             .bind(next)
@@ -112,7 +112,7 @@ impl Payments {
                 // Re-read immutable finality after the workflow observation. Core may
                 // have committed between the independent module reads; retry that
                 // position on the next sweep instead of inventing a financial break.
-                let current = self.core.external_finality(&instruction).await?;
+                let current = self.ledger.external_finality(&instruction).await?;
                 if current.as_ref().map(|f| f.outcome.as_str()) != p.final_outcome.as_deref() {
                     return Ok(());
                 }

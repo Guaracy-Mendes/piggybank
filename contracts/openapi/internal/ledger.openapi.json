@@ -3399,6 +3399,1693 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/payments/accounts/{id}/receiving-reference": {
+      "get": {
+        "operationId": "internalLedgerPaymentsReceivingReference",
+        "summary": "An account's receiving reference, for an actor the ledger lets read it",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "reference"
+                  ],
+                  "properties": {
+                    "reference": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/receivers": {
+      "post": {
+        "operationId": "internalLedgerPaymentsResolveReceiver",
+        "summary": "The account behind a receiving reference",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reference"
+                ],
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "accountId"
+                  ],
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/accounts/{id}/product": {
+      "get": {
+        "operationId": "internalLedgerPaymentsProduct",
+        "summary": "The account's product version for payment limits",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/people/{id}/delegated-accounts": {
+      "get": {
+        "operationId": "internalLedgerPaymentsDelegatedAccounts",
+        "summary": "A person's current delegated accounts",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/accounts/{id}/state": {
+      "get": {
+        "operationId": "internalLedgerPaymentsAccountState",
+        "summary": "Whether the account is active and whether debits are blocked",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "active",
+                    "debitBlocked"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "debitBlocked": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/accounts/{id}/credit-readiness": {
+      "get": {
+        "operationId": "internalLedgerPaymentsCreditReadiness",
+        "summary": "Whether the account can receive a credit, and its version",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ready",
+                    "version"
+                  ],
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/holds": {
+      "post": {
+        "operationId": "internalLedgerPaymentsReserve",
+        "summary": "Places a hold for an operation",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "operationId",
+                  "accountId",
+                  "amount"
+                ],
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "object",
+                    "description": "`Money`: minor units and currency."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/holds/{id}/release": {
+      "post": {
+        "operationId": "internalLedgerPaymentsRelease",
+        "summary": "Releases an operation's hold",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/internal-payments/receipt": {
+      "post": {
+        "operationId": "internalLedgerPaymentsReceipt",
+        "summary": "The batch that booked an internal instruction, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/internal-payments": {
+      "post": {
+        "operationId": "internalLedgerPaymentsExecuteInternal",
+        "summary": "Books an internal payment with payments' presented permit",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "request",
+                  "permit"
+                ],
+                "properties": {
+                  "request": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "permit": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "requestDigest",
+                      "validUntil"
+                    ],
+                    "properties": {
+                      "requestDigest": {
+                        "type": "string"
+                      },
+                      "validUntil": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/atm-withdrawals": {
+      "post": {
+        "operationId": "internalLedgerPaymentsAtmWithdrawal",
+        "summary": "Books an authorized ATM withdrawal",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "operationId",
+                  "accountId",
+                  "amount"
+                ],
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "object",
+                    "description": "`Money`: minor units and currency."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/batch-credits": {
+      "post": {
+        "operationId": "internalLedgerPaymentsBatchCredit",
+        "summary": "Books a batch file credit entry",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "entryId",
+                  "accountId",
+                  "amount"
+                ],
+                "properties": {
+                  "entryId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "object",
+                    "description": "`Money`: minor units and currency."
+                  },
+                  "originalId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/batch-returns": {
+      "post": {
+        "operationId": "internalLedgerPaymentsBatchReturn",
+        "summary": "Books a batch file return entry against its original",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "entryId",
+                  "accountId",
+                  "amount"
+                ],
+                "properties": {
+                  "entryId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "object",
+                    "description": "`Money`: minor units and currency."
+                  },
+                  "originalId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "batchId"
+                  ],
+                  "properties": {
+                    "batchId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/reservation": {
+      "post": {
+        "operationId": "internalLedgerPaymentsExternalReservation",
+        "summary": "An external instruction's reservation, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "reservation"
+                  ],
+                  "properties": {
+                    "reservation": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/reservations": {
+      "post": {
+        "operationId": "internalLedgerPaymentsReserveExternal",
+        "summary": "Reserves an external payment with payments' presented permit",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "request",
+                  "permit"
+                ],
+                "properties": {
+                  "request": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "permit": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "requestDigest",
+                      "validUntil"
+                    ],
+                    "properties": {
+                      "requestDigest": {
+                        "type": "string"
+                      },
+                      "validUntil": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/releases": {
+      "post": {
+        "operationId": "internalLedgerPaymentsReleaseExternal",
+        "summary": "Releases an unsubmitted external reservation",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/submissions": {
+      "post": {
+        "operationId": "internalLedgerPaymentsMarkSubmitted",
+        "summary": "Marks an external instruction submitted until a bound",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "instruction",
+                  "until"
+                ],
+                "properties": {
+                  "instruction": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/routes": {
+      "post": {
+        "operationId": "internalLedgerPaymentsRouteExternal",
+        "summary": "The current route, re-routing only on the provider's signed non-execution",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "instruction",
+                  "provider"
+                ],
+                "properties": {
+                  "instruction": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "nonexecution": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "provider",
+                    "attempt"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "attempt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/finality": {
+      "post": {
+        "operationId": "internalLedgerPaymentsExternalFinality",
+        "summary": "An external instruction's financial finality, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "finality"
+                  ],
+                  "properties": {
+                    "finality": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/finalizations": {
+      "post": {
+        "operationId": "internalLedgerPaymentsFinalizeExternal",
+        "summary": "Finalizes an external instruction from the provider's signed packet",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "instruction",
+                  "packet"
+                ],
+                "properties": {
+                  "instruction": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "packet": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/external/positions": {
+      "get": {
+        "operationId": "internalLedgerPaymentsExternalPositions",
+        "summary": "The next page of external positions for reconciliation",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/credits": {
+      "post": {
+        "operationId": "internalLedgerPaymentsRecordCredit",
+        "summary": "Records a signed rail credit in suspense",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/credits/{id}": {
+      "get": {
+        "operationId": "internalLedgerPaymentsCreditRecord",
+        "summary": "A credit movement's record, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "credit"
+                  ],
+                  "properties": {
+                    "credit": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/credits/destination": {
+      "post": {
+        "operationId": "internalLedgerPaymentsCreditDestination",
+        "summary": "Where a credit would land and as whom, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "destination"
+                  ],
+                  "properties": {
+                    "destination": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/credits/allocations": {
+      "post": {
+        "operationId": "internalLedgerPaymentsAllocateCredit",
+        "summary": "Allocates a credit from suspense with payments' presented permit",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "request",
+                  "permit"
+                ],
+                "properties": {
+                  "request": {
+                    "$ref": "#/components/schemas/PaymentRecord"
+                  },
+                  "permit": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "requestDigest",
+                      "validUntil"
+                    ],
+                    "properties": {
+                      "requestDigest": {
+                        "type": "string"
+                      },
+                      "validUntil": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/returns/{id}": {
+      "get": {
+        "operationId": "internalLedgerPaymentsReturns",
+        "summary": "A payment's returns summary",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/payments/returns/{id}/original-state": {
+      "get": {
+        "operationId": "internalLedgerPaymentsReturnOriginalState",
+        "summary": "The state of a return's original payment",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "404": {
+            "description": "Unknown account, payment or record"
+          },
+          "409": {
+            "description": "Refused by the ledger (state, limits, scope, permit or evidence)"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3994,6 +5681,11 @@
             }
           }
         }
+      },
+      "PaymentRecord": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "A ledger record payments reads or submits, serialized exactly as its `bank_core` type (`payments_port`): instructions, reservations, finality, credits, returns, positions, products, signed provider packets."
       }
     }
   }

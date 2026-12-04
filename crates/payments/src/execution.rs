@@ -46,7 +46,7 @@ impl PaymentPolicy for Gates<'_> {
                 .challenge
                 .ok_or_else(|| anyhow::anyhow!("Action approval missing"))?;
             let authority = p
-                .core
+                .ledger
                 .authority(instruction.details.payer_account_id, Action::CreatePayment)
                 .await?;
             let approval = p
@@ -94,6 +94,11 @@ impl PaymentPolicy for Gates<'_> {
     }
 }
 pub(crate) fn business_guard(error: &anyhow::Error) -> bool {
+    // An owner's answer over its internal API (P5): its refusals (a missing record or a conflict, as
+    // `payment_status` maps them) are business outcomes; anything else (an outage, a refused token) is retried.
+    if let Some(status) = bank_platform::remote::status_of(error) {
+        return status == 404 || status == 409;
+    }
     match error.downcast_ref::<sqlx::Error>() {
         None | Some(sqlx::Error::RowNotFound) => true,
         Some(sqlx::Error::Database(db)) => {
@@ -132,7 +137,7 @@ impl Payments {
         intent.challenge = current.get("challenge_id");
         let recipient_row=sqlx::query("SELECT * FROM payments.beneficiaries WHERE id=$1 AND issuer=$2 AND subject=$3 FOR SHARE").bind(q.beneficiary_id).bind(&intent.actor.issuer).bind(&intent.actor.subject).fetch_one(&mut *tx).await?;
         let recipient = crate::recipients::record(&recipient_row);
-        if let Some(batch) = self.core.payment_receipt(&q.instruction).await? {
+        if let Some(batch) = self.ledger.payment_receipt(&q.instruction).await? {
             self.transition(
                 &mut tx,
                 &intent.actor,
@@ -263,7 +268,7 @@ impl Payments {
             recipient: &recipient,
         };
         match self
-            .core
+            .ledger
             .execute_internal_payment(&q.instruction, &policy)
             .await
         {
@@ -368,7 +373,7 @@ impl Payments {
             // A submitted instruction retains its hold and is owned by operations on exhausted retries.
             if q.instruction.details.rail == "SIMULATED"
                 && self
-                    .core
+                    .ledger
                     .external_reservation(&q.instruction)
                     .await?
                     .is_some_and(|r| r.submitted)
@@ -425,5 +430,29 @@ impl Payments {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::business_guard;
+    use bank_platform::remote::RemoteStatus;
+
+    #[test]
+    fn remote_refusals_are_business_outcomes_and_outages_are_retried() {
+        let remote = |status| {
+            anyhow::Error::new(RemoteStatus {
+                service: "ledger",
+                status,
+            })
+        };
+        assert!(business_guard(&remote(409)));
+        assert!(business_guard(&remote(404)));
+        assert!(!business_guard(&remote(503)));
+        assert!(!business_guard(&remote(401)));
+        assert!(business_guard(&anyhow::anyhow!("refused")));
+        assert!(business_guard(&anyhow::Error::new(
+            sqlx::Error::RowNotFound
+        )));
     }
 }

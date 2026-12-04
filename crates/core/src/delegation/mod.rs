@@ -5,12 +5,12 @@
 use crate::Core;
 use anyhow::Result;
 use bank_platform::domain::{AccountId, PartyId};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DelegatedAccount {
     pub account_id: AccountId,

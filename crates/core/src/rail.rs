@@ -5,9 +5,9 @@ use crate::{
 use anyhow::{Result, ensure};
 use bank_platform::domain::{AccountId, Currency, Money, fingerprint};
 use chrono::Utc;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reservation {
     pub account_id: AccountId,
