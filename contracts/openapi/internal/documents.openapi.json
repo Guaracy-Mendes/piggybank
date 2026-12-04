@@ -344,6 +344,61 @@
           }
         }
       }
+    },
+    "/internal/v1/documents/periodic-consents/{id}": {
+      "get": {
+        "operationId": "internalDocumentsPeriodicConsentFacts",
+        "summary": "A periodic enrollment consent's own facts (account, offer, person, actor, document, digest, acceptance and withdrawal, offer terms), or null; the ledger records them before activating",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consent facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "facts"
+                  ],
+                  "properties": {
+                    "facts": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {

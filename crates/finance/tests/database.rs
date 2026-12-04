@@ -135,6 +135,9 @@ impl Fixture {
             ledger: bank_core::finance_port::FinanceLedger::Local {
                 core: core.clone(),
                 controls: controls.clone(),
+                consents: bank_core::consent_facts::ConsentFacts::Local(
+                    db.module(Module::Documents).await?,
+                ),
             },
             payments: bank_payments::finance::FinanceReader::new(
                 db.module(Module::Payments).await?,

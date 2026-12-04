@@ -16,6 +16,7 @@ use crate::{
         basis::{BasisArchive, BasisConflict, BasisInput, BasisInputError, BasisLimit},
         execution::{ActivationDetails, ActivationReceipt, PeriodReceipt},
     },
+    consent_facts::ConsentFacts,
     corrections::{
         CorrectionConflict, CorrectionDetails, CorrectionInputError, CorrectionReceipt,
         CorrectionSource,
@@ -42,7 +43,12 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub enum FinanceLedger {
-    Local { core: Core, controls: Entitlements },
+    Local {
+        core: Core,
+        controls: Entitlements,
+        /// Documents' consent facts for periodic activations (P5 step 9C).
+        consents: ConsentFacts,
+    },
     Remote(ServiceClient),
 }
 
@@ -140,6 +146,21 @@ pub struct ReceiptAnswer {
     pub receipt: Option<CorrectionReceipt>,
 }
 
+/// An activation and the chart versions finance presents with it (P5 step 9C).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActivationCommand {
+    pub details: ActivationDetails,
+    pub charts: Value,
+}
+
+/// A period posting's chart versions, which finance presents (P5 step 9C).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PeriodPosting {
+    pub charts: Value,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LiquidityBooking {
@@ -171,6 +192,7 @@ impl FinanceLedger {
             Self::Local {
                 core: Core::new(Module::Core.connect().await?),
                 controls: Entitlements::new(Module::Controls.connect().await?),
+                consents: ConsentFacts::new(service).await?,
             }
         } else {
             Self::Remote(ServiceClient::new()?)
@@ -215,7 +237,7 @@ impl FinanceLedger {
         policy: &PeriodicPolicy,
     ) -> Result<PublishedPolicy> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.periodic_policies()
                     .publish(controls, actor, proposal, policy)
                     .await
@@ -246,7 +268,7 @@ impl FinanceLedger {
         input: &BasisInput,
     ) -> Result<BasisArchive> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.periodic_bases()
                     .capture(controls, actor, key, input)
                     .await
@@ -307,7 +329,9 @@ impl FinanceLedger {
     /// The enrollment consent an activation would rest on.
     pub async fn consent_source(&self, consent: Uuid) -> Result<Value> {
         match self {
-            Self::Local { core, .. } => core.periodic_commands().source(consent).await,
+            Self::Local { core, consents, .. } => {
+                core.periodic_commands().source(consents, consent).await
+            }
             Self::Remote(client) => {
                 Self::get(client, &format!("/periodic-consents/{consent}")).await
             }
@@ -327,19 +351,29 @@ impl FinanceLedger {
         }
     }
 
+    /// Activates the approved enrollment. `charts` are finance's chart versions, which finance presents.
     pub async fn activate(
         &self,
         actor: &ActorContext,
         details: &ActivationDetails,
+        charts: &Value,
     ) -> Result<ActivationReceipt> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local {
+                core,
+                controls,
+                consents,
+            } => {
                 core.periodic_commands()
-                    .activate(controls, actor, details)
+                    .activate(controls, consents, actor, details, charts)
                     .await
             }
             Self::Remote(client) => {
-                Self::post(client, "/periodic-activations", Some(actor), details).await
+                let body = ActivationCommand {
+                    details: details.clone(),
+                    charts: charts.clone(),
+                };
+                Self::post(client, "/periodic-activations", Some(actor), &body).await
             }
         }
     }
@@ -351,7 +385,7 @@ impl FinanceLedger {
         reason: &str,
     ) -> Result<ActivationReceipt> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.periodic_commands()
                     .stop(controls, actor, id, reason)
                     .await
@@ -393,21 +427,27 @@ impl FinanceLedger {
     }
 
     /// Posts the activation's period starting `start`, acting as `actor` (the activation's recorded actor).
+    /// Posts the activation's period starting `start`, acting as `actor` (the activation's recorded actor). `charts`
+    /// are finance's chart versions, which finance presents.
     pub async fn post_period(
         &self,
         actor: &ActorContext,
         activation: Uuid,
         start: NaiveDate,
+        charts: &Value,
     ) -> Result<PeriodReceipt> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.periodic_commands()
-                    .post(controls, actor, activation, start)
+                    .post(controls, actor, activation, start, charts)
                     .await
             }
             Self::Remote(client) => {
                 let path = format!("/periodic-activations/{activation}/periods/{start}");
-                Self::post(client, &path, Some(actor), &serde_json::json!({})).await
+                let body = PeriodPosting {
+                    charts: charts.clone(),
+                };
+                Self::post(client, &path, Some(actor), &body).await
             }
         }
     }
@@ -473,7 +513,7 @@ impl FinanceLedger {
         details: &CorrectionDetails,
     ) -> Result<CorrectionReceipt> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.finance_corrections()
                     .execute(controls, actor, proposal, details)
                     .await
@@ -501,7 +541,7 @@ impl FinanceLedger {
         approval: &Value,
     ) -> Result<(Uuid, bool)> {
         match self {
-            Self::Local { core, controls } => {
+            Self::Local { core, controls, .. } => {
                 core.finance_corrections()
                     .execute_liquidity_action(
                         &bank_controls::authority::Authority::Local(controls.clone()),

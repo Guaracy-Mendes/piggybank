@@ -101,6 +101,7 @@
     "0098_finance_audit_receipts.sql": "848000bf061bfcbb4161061433b3c5defa96af6ce7af5313b52319c5bee42a5fc9baf400e4e5ea845a9592d97c85681e",
     "0099_payments_routing_facts.sql": "3e91ac0438c29caa52ff12bd8fdf9d7c67d3d1001818b8703301eb350b6426517ba91d073a30209c218e574821f69acb",
     "0100_ledger_consumer_facts.sql": "ec642a687c9d546ae131aa2c3459093e654c2bfc31833908a362b196d462ea002d1a4b49791d5d9628091c26d51f0bf4",
-    "0101_ledger_finance_approval_facts.sql": "5ab53d00531e0f295bb067f25d2f7a6c84ce934e41082a2da5e5af1829e35a8fbcc60e3a124e5afd728854434aa3acd3"
+    "0101_ledger_finance_approval_facts.sql": "5ab53d00531e0f295bb067f25d2f7a6c84ce934e41082a2da5e5af1829e35a8fbcc60e3a124e5afd728854434aa3acd3",
+    "0102_ledger_periodic_facts.sql": "f4b97d5565022dc9d5f1f3e545a0bd391c26afe4c8bbcfb5549f88f9cb43f86063741b770f3cb7b8e9acc0dbabb74e3d"
   }
 }

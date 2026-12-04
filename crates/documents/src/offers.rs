@@ -529,6 +529,16 @@ impl Terms {
         )
         .await
     }
+    /// A periodic enrollment consent's facts for the ledger (P5 step 9C): the consent, its published offer and any
+    /// withdrawal, after documents' integrity checks; `None` when there is no such consent.
+    pub async fn periodic_consent_facts(&self, id: Uuid) -> Result<Option<serde_json::Value>> {
+        Ok(
+            sqlx::query_scalar("SELECT documents.periodic_consent_facts($1)")
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
     async fn periodic_enrollment_command(
         &self,
         core: &Core,
@@ -552,6 +562,17 @@ impl Terms {
         core.periodic_account_product(controls, actor, account)
             .await?;
         let person = controls.person(actor).await?;
+        if kind == "WITHDRAW" {
+            // P5 step 9C: the ledger blocks the consent's activation (refused once activated) before documents
+            // records the withdrawal, so activation and withdrawal stay ordered at the ledger.
+            let consent: Option<Uuid> = sqlx::query_scalar("SELECT id FROM documents.periodic_enrollment_consents WHERE account_id=$1 AND offer_id=$2 AND person_id=$3 AND digest=$4")
+                .bind(account.0).bind(offer).bind(person.0).bind(digest).fetch_optional(&self.pool).await?;
+            if let Some(consent) = consent
+                && let Some(facts) = self.periodic_consent_facts(consent).await?
+            {
+                core.periodic_commands().block(&facts).await?;
+            }
+        }
         let mut tx = self.pool.begin().await?;
         let raw: Option<serde_json::Value> = sqlx::query_scalar(
             "SELECT documents.request_periodic_enrollment($1,$2,$3,$4,$5,$6,$7,$8)",

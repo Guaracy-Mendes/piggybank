@@ -2735,7 +2735,24 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FinanceRecord"
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "details",
+                  "charts"
+                ],
+                "properties": {
+                  "details": {
+                    "$ref": "#/components/schemas/FinanceRecord"
+                  },
+                  "charts": {
+                    "type": "array",
+                    "description": "The chart versions finance presents (its published chart documents, by version); the ledger books with the one in effect on its business date.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
               }
             }
           }
@@ -3047,7 +3064,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "charts"
+                ],
+                "properties": {
+                  "charts": {
+                    "type": "array",
+                    "description": "The chart versions finance presents (its published chart documents, by version); the ledger books with the one in effect on its business date.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
               }
             }
           }

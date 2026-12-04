@@ -2,6 +2,7 @@
 pub mod accounts;
 pub mod accruals;
 mod approval_facts;
+pub mod consent_facts;
 pub mod consumer;
 pub mod corrections;
 pub mod credit;

@@ -193,8 +193,16 @@ impl Finance {
         self.authorize_staff(a, true).await?;
         let r = self.periodic_activation(a, id).await?;
         ensure!(r.digest == digest, "Exact activation digest required");
-        self.ledger.activate(a, &r.details).await?;
+        let charts = self.presented_charts().await?;
+        self.ledger.activate(a, &r.details, &charts).await?;
         self.periodic_activation(a, id).await
+    }
+    /// Finance's synthetic chart versions, which it presents with an activation or a period posting (P5 step 9C);
+    /// the ledger uses the one in effect at its periodic clock.
+    pub async fn presented_charts(&self) -> Result<serde_json::Value> {
+        Ok(sqlx::query_scalar("SELECT coalesce(jsonb_agg(document ORDER BY version),'[]'::jsonb) FROM finance.chart_versions WHERE chart_code='synthetic-chart-v1'")
+            .fetch_one(&self.pool)
+            .await?)
     }
     pub async fn queue_periodic_run(
         &self,
@@ -292,7 +300,12 @@ impl Finance {
         let a: ActorContext = serde_json::from_value(r.get("actor_context"))?;
         match self
             .ledger
-            .post_period(&a, r.get("activation_id"), r.get("period_start"))
+            .post_period(
+                &a,
+                r.get("activation_id"),
+                r.get("period_start"),
+                &self.presented_charts().await?,
+            )
             .await
         {
             Ok(receipt) => {

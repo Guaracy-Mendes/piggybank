@@ -47,36 +47,6 @@
       "documents.stage_periodic_offer": [
         "core.periodic_policy_canonical"
       ]
-    },
-    "ledger": {
-      "core.activate_periodic": [
-        "controls.change_proposals",
-        "documents.periodic_enrollment_consents",
-        "documents.periodic_offer_material_v1",
-        "documents.published_periodic_offer",
-        "documents.require_periodic_actor",
-        "documents.require_periodic_finance_person",
-        "finance.chart_versions"
-      ],
-      "core.finalize_periodic_period": [
-        "documents.periodic_enrollment_withdrawals",
-        "documents.require_periodic_actor"
-      ],
-      "core.periodic_activation_receipt": [
-        "documents.periodic_enrollment_consents"
-      ],
-      "core.periodic_consent_source": [
-        "documents.periodic_enrollment",
-        "documents.periodic_enrollment_consents"
-      ],
-      "core.post_periodic_period": [
-        "documents.periodic_enrollment_withdrawals",
-        "documents.require_periodic_actor",
-        "finance.chart_versions"
-      ],
-      "core.stop_periodic_activation": [
-        "documents.require_periodic_actor"
-      ]
     }
   }
 }

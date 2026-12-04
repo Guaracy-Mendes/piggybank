@@ -31,13 +31,13 @@ use bank_controls::{
 };
 use bank_core::{
     Core,
-    accruals::{PeriodicPolicy, execution::ActivationDetails},
+    accruals::PeriodicPolicy,
     corrections::CorrectionDetails,
     finance::FinanceRecords,
     finance_port::{
-        AccountingRequest, ActivationStop, ActiveActivation, BasisCapture, Corrected, DueAnswer,
-        FinanceLedger, Ids, LiquidityBooked, LiquidityBooking, PeriodAnswer, PolicyAnswer,
-        ReceiptAnswer, status as finance_status,
+        AccountingRequest, ActivationCommand, ActivationStop, ActiveActivation, BasisCapture,
+        Corrected, DueAnswer, FinanceLedger, Ids, LiquidityBooked, LiquidityBooking, PeriodAnswer,
+        PeriodPosting, PolicyAnswer, ReceiptAnswer, status as finance_status,
     },
     finance_snapshot::ReportRange,
     inquiry::HistoryCursor,
@@ -100,6 +100,7 @@ pub fn ledger(
     core: Core,
     controls: Entitlements,
     checks: Checks,
+    consents: bank_core::consent_facts::ConsentFacts,
 ) -> Router {
     // What onboarding's journeys ask of the ledger (P5 step 6D): the ledger port, in process behind these endpoints.
     let port = LedgerPort::Local {
@@ -183,6 +184,7 @@ pub fn ledger(
             identity.clone(),
             core.clone(),
             controls.clone(),
+            consents,
         ))
         .merge(payment_ledger(identity, core, controls))
 }
@@ -191,7 +193,12 @@ pub fn ledger(
 
 type FinanceLedgerState = Arc<(IdentityService, FinanceLedger)>;
 
-fn finance_ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+fn finance_ledger(
+    identity: IdentityService,
+    core: Core,
+    controls: Entitlements,
+    consents: bank_core::consent_facts::ConsentFacts,
+) -> Router {
     Router::new()
         .route("/internal/v1/ledger/finance/positions", get(fl_positions))
         .route("/internal/v1/ledger/finance/snapshot", post(fl_snapshot))
@@ -287,7 +294,11 @@ fn finance_ledger(identity: IdentityService, core: Core, controls: Entitlements)
         )
         .with_state(Arc::new((
             identity,
-            FinanceLedger::Local { core, controls },
+            FinanceLedger::Local {
+                core,
+                controls,
+                consents,
+            },
         )))
 }
 
@@ -483,10 +494,10 @@ async fn fl_active_page(
 async fn fl_activate(
     State(s): State<FinanceLedgerState>,
     h: HeaderMap,
-    Json(details): Json<ActivationDetails>,
+    Json(b): Json<ActivationCommand>,
 ) -> Response {
     let actor = acting!(s, h);
-    fl_reply(s.1.activate(&actor, &details).await)
+    fl_reply(s.1.activate(&actor, &b.details, &b.charts).await)
 }
 
 async fn fl_activation(
@@ -537,9 +548,10 @@ async fn fl_post_period(
     State(s): State<FinanceLedgerState>,
     h: HeaderMap,
     Path((id, start)): Path<(Uuid, NaiveDate)>,
+    Json(b): Json<PeriodPosting>,
 ) -> Response {
     let actor = acting!(s, h);
-    fl_reply(s.1.post_period(&actor, id, start).await)
+    fl_reply(s.1.post_period(&actor, id, start, &b.charts).await)
 }
 
 async fn fl_correction_source(
@@ -1609,6 +1621,10 @@ pub fn documents(
             "/internal/v1/documents/acceptances/{id}/validation",
             post(validate_acceptance),
         )
+        .route(
+            "/internal/v1/documents/periodic-consents/{id}",
+            get(periodic_consent_facts),
+        )
         .with_state(Arc::new((identity, terms, ledger, controls)))
 }
 
@@ -1629,6 +1645,22 @@ async fn current_terms(
         return status.into_response();
     }
     reply(s.1.current(id, q.date).await)
+}
+
+/// A periodic enrollment consent's facts for the ledger (P5 step 9C): `{"facts": null}` when there is no such consent.
+async fn periodic_consent_facts(
+    State(s): State<Documents>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.periodic_consent_facts(id)
+            .await
+            .map(|facts| bank_core::consent_facts::ConsentAnswer { facts }),
+    )
 }
 
 /// The customer's acceptance of terms for an application (their actor travels with the call).

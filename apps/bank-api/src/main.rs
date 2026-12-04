@@ -163,6 +163,7 @@ async fn main() -> anyhow::Result<()> {
                 core,
                 controls.clone(),
                 bank_controls::checks::Checks::new(Module::Controls.connect().await?)?,
+                bank_core::consent_facts::ConsentFacts::new(service).await?,
             ));
     }
     if service.runs(Service::Documents) {

@@ -12,17 +12,20 @@ async fn clock(f: &Fixture, date: NaiveDate) -> Result<()> {
     f.db.migrator.execute(sqlx::AssertSqlSafe(sql)).await?;
     Ok(())
 }
-async fn prepared(
-    monthly: bool,
-    amount: i64,
-) -> Result<(
+type Prepared = (
     Fixture,
     bank_documents::Terms,
     ActorContext,
     AccountId,
     Uuid,
     NaiveDate,
-)> {
+);
+async fn prepared(monthly: bool, amount: i64) -> Result<Prepared> {
+    Ok(prepared_as(monthly, amount, false).await?.unwrap())
+}
+/// With `withdraw_first`, the customer withdraws after the activation is approved and before it executes: the
+/// ledger's block (P5 step 9C) refuses the activation, nothing is activated and `None` is returned.
+async fn prepared_as(monthly: bool, amount: i64, withdraw_first: bool) -> Result<Option<Prepared>> {
     let (mut f, t, a, account, policy) = super::enrollment::setup().await?;
     let mut p: PeriodicPolicy = f
         .core
@@ -153,6 +156,35 @@ async fn prepared(
     );
     f.f.approve_periodic_activation(&f.checker, r.id, &r.digest)
         .await?;
+    if withdraw_first {
+        let w = t
+            .withdraw_periodic_enrollment(
+                &f.core,
+                &f.controls,
+                &a,
+                (account, o.material.id, Uuid::new_v4()),
+                &WithdrawalInput {
+                    consent_digest: c.consent_digest.clone(),
+                    withdraw: true,
+                },
+            )
+            .await?;
+        assert_eq!(w.status, "WITHDRAWN");
+        assert!(
+            f.f.execute_periodic_activation(&f.maker, r.id, &r.digest)
+                .await
+                .is_err()
+        );
+        let activated: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM core.periodic_activations WHERE consent_id=$1",
+        )
+        .bind(c.consent.id)
+        .fetch_one(&f.db.migrator)
+        .await?;
+        assert_eq!(activated, 0);
+        f.close().await?;
+        return Ok(None);
+    }
     let active =
         f.f.execute_periodic_activation(&f.maker, r.id, &r.digest)
             .await?;
@@ -183,7 +215,7 @@ async fn prepared(
         first + Duration::days(1)
     };
     clock(&f, end).await?;
-    Ok((f, t, a, account, r.id, first))
+    Ok(Some((f, t, a, account, r.id, first)))
 }
 async fn correct(f: &Fixture, batch: Uuid) -> Result<Uuid> {
     let r =
@@ -325,7 +357,13 @@ async fn daily_accrual_closes_native_booked_prefix_prevents_backdating_and_has_l
     let p = f
         .core
         .periodic_commands()
-        .post(&f.controls, &f.maker, id, start)
+        .post(
+            &f.controls,
+            &f.maker,
+            id,
+            start,
+            &f.f.presented_charts().await?,
+        )
         .await?;
     assert_eq!(p.amount_minor, "10");
     assert_eq!(p.period["closingBookedMinor"], json!("100000"));
@@ -364,7 +402,13 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
     let r = f
         .core
         .periodic_commands()
-        .post(&f.controls, &f.maker, id, start)
+        .post(
+            &f.controls,
+            &f.maker,
+            id,
+            start,
+            &f.f.presented_charts().await?,
+        )
         .await?;
     assert!(r.posted);
     assert!(r.batch_id.is_none());
@@ -384,7 +428,13 @@ async fn zero_accrual_records_completion_without_zero_journal_and_suspension_blo
     assert!(
         f.core
             .periodic_commands()
-            .post(&f.controls, &f.maker, id, start + Duration::days(1))
+            .post(
+                &f.controls,
+                &f.maker,
+                id,
+                start + Duration::days(1),
+                &f.f.presented_charts().await?
+            )
             .await
             .is_err()
     );
@@ -412,7 +462,13 @@ async fn rehashed_finalization_amount_cannot_authorize_a_different_financial_eff
     assert!(
         f.core
             .periodic_commands()
-            .post(&f.controls, &f.maker, id, start)
+            .post(
+                &f.controls,
+                &f.maker,
+                id,
+                start,
+                &f.f.presented_charts().await?
+            )
             .await
             .is_err()
     );
@@ -478,4 +534,9 @@ async fn automatic_due_scan_repairs_unscheduled_intent_and_concurrent_jobs_share
         1
     );
     f.close().await
+}
+#[tokio::test]
+async fn withdrawal_before_execution_blocks_the_approved_activation() -> Result<()> {
+    assert!(prepared_as(true, 0, true).await?.is_none());
+    Ok(())
 }
