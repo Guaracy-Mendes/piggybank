@@ -90,6 +90,7 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             get(party_contact),
         )
         .route("/internal/v1/ledger/quality-facts", get(quality_facts))
+        .route("/internal/v1/ledger/journal-totals", get(journal_totals))
         .route(
             "/internal/v1/ledger/journal-batches/{id}/repair-source",
             get(repair_source),
@@ -266,6 +267,28 @@ async fn quality_facts(
         }
         _ => StatusCode::BAD_REQUEST.into_response(),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WindowQuery {
+    from: NaiveDate,
+    to: NaiveDate,
+}
+
+/// The journal's control totals for a business window, for data's warehouse snapshots (P5 step 5G).
+async fn journal_totals(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Query(q): Query<WindowQuery>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    if q.from > q.to || (q.to - q.from).num_days() > 92 {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    reply(s.1.journal_totals(q.from, q.to).await)
 }
 
 async fn repair_source(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {

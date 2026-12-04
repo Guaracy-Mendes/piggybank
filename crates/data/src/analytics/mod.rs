@@ -6,6 +6,7 @@
 use crate::alerts::actor_person;
 use anyhow::{Result, bail};
 use bank_controls::authority::Authority;
+use bank_core::reads::LedgerReads;
 use bank_platform::domain::{ActorContext, TrustContext};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
@@ -127,17 +128,23 @@ impl Warehouse {
                 .await?,
         )
     }
-    /// Purpose and role are checked first; a refusal is recorded and returned as [`Denied`].
+    /// Purpose and role are checked first; a refusal is recorded and returned as [`Denied`]. The ledger reports the
+    /// journal's control totals for the window (P5 step 5G).
     pub async fn snapshot(
         &self,
         controls: &Authority,
+        ledger: &LedgerReads,
         actor: &ActorContext,
         request: &SnapshotRequest,
     ) -> Result<Value> {
         let (a, p, g) = self.staff(controls, actor).await?;
+        if request.from > request.to || (request.to - request.from).num_days() > 92 {
+            bail!("Business window must be at most 92 days");
+        }
+        let totals = ledger.journal_totals(request.from, request.to).await?;
         let result: Value =
             sqlx::query_scalar(
-                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$8,true)) SELECT analytics.create_snapshot($1,$2,$3,$4,$5,$6,$7) FROM actor",
+                "WITH actor AS MATERIALIZED (SELECT set_config('bank.actor_grants',$8,true)) SELECT analytics.create_snapshot($1,$2,$3,$4,$5,$6,$7,$9) FROM actor",
             )
                 .bind(a)
                 .bind(p)
@@ -147,6 +154,7 @@ impl Warehouse {
                 .bind(request.from)
                 .bind(request.to)
                 .bind(&g)
+                .bind(&totals)
                 .fetch_one(&self.pool)
                 .await?;
         if result["outcome"] == "DENIED" {

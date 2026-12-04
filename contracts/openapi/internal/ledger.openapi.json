@@ -1548,6 +1548,58 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/journal-totals": {
+      "get": {
+        "operationId": "internalLedgerJournalTotals",
+        "summary": "Entries, credits and debits of the journal for a business window of at most 92 days: the control totals of data's warehouse snapshots",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Control totals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalTotals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid window"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1737,6 +1789,10 @@
                 "amount": {
                   "type": "object",
                   "description": "Synthetic money as the ledger serializes it."
+                },
+                "accountKind": {
+                  "type": "string",
+                  "description": "The ledger account's kind (data's warehouse labels entries with it)"
                 }
               }
             }
@@ -1870,6 +1926,9 @@
                 },
                 "deltaMinor": {
                   "type": "integer"
+                },
+                "accountKind": {
+                  "type": "string"
                 }
               }
             }
@@ -1877,6 +1936,28 @@
           "originEvent": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "JournalTotals": {
+        "type": "object",
+        "required": [
+          "entries",
+          "creditMinor",
+          "debitMinor"
+        ],
+        "properties": {
+          "entries": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "creditMinor": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "debitMinor": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
           }
         }
       }

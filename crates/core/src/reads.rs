@@ -54,6 +54,15 @@ impl Core {
             .fetch_one(&self.pool)
             .await?)
     }
+    /// Entries, credits and debits of the journal for a business window: the control totals of data's warehouse
+    /// snapshots (P5 step 5G).
+    pub async fn journal_totals(&self, from: NaiveDate, to: NaiveDate) -> Result<Value> {
+        Ok(sqlx::query_scalar("SELECT core.journal_totals($1,$2)")
+            .bind(from)
+            .bind(to)
+            .fetch_one(&self.pool)
+            .await?)
+    }
     /// Who owns an account and when it opened.
     pub async fn account_registration(&self, account: Uuid) -> Result<Value> {
         Ok(sqlx::query_scalar("SELECT core.account_registration($1)")
@@ -157,6 +166,18 @@ impl LedgerReads {
             Self::Remote(_) => {
                 self.get(format!(
                     "/internal/v1/ledger/journal-batches/{batch}/repair-source"
+                ))
+                .await
+            }
+        }
+    }
+
+    pub async fn journal_totals(&self, from: NaiveDate, to: NaiveDate) -> Result<Value> {
+        match self {
+            Self::Local(core) => core.journal_totals(from, to).await,
+            Self::Remote(_) => {
+                self.get(format!(
+                    "/internal/v1/ledger/journal-totals?from={from}&to={to}"
                 ))
                 .await
             }

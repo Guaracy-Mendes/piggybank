@@ -75,7 +75,11 @@ impl FinanceRecords for Core {
     }
     fn financial_batch<'a>(&'a self, id: Uuid) -> BoxFuture<'a, Result<FinancialBatch>> {
         Box::pin(async move {
-            let journal = self.journal(id).await?;
+            let mut journal = self.journal(id).await?;
+            // Finance carries the kinds in `account_kinds`; its documents and digests keep the entries without them.
+            for entry in &mut journal.entries {
+                entry.account_kind = None;
+            }
             let rows=sqlx::query("SELECT a.id,a.kind FROM core.journal_entries e JOIN core.ledger_accounts a ON a.id=e.account_id WHERE e.batch_id=$1 ORDER BY a.id").bind(id).fetch_all(&self.pool).await?;
             let account_kinds = rows
                 .into_iter()

@@ -7,6 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use bank_controls::authority::Authority;
+use bank_core::reads::LedgerReads;
 use bank_data::{
     analytics::{Backfill, Denied, SchemaVersion, SnapshotRequest, Warehouse},
     outcomes::KpiWindow,
@@ -16,8 +17,13 @@ use bank_platform::domain::ActorContext;
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Warehouse, Authority)>;
-pub fn router(identity: IdentityService, warehouse: Warehouse, controls: Authority) -> Router {
+type App = Arc<(IdentityService, Warehouse, Authority, LedgerReads)>;
+pub fn router(
+    identity: IdentityService,
+    warehouse: Warehouse,
+    controls: Authority,
+    ledger: LedgerReads,
+) -> Router {
     Router::new()
         .route("/api/v1/staff/analytics", get(view))
         .route("/api/v1/staff/analytics/ingestions", post(backfill))
@@ -36,7 +42,7 @@ pub fn router(identity: IdentityService, warehouse: Warehouse, controls: Authori
             "/api/v1/staff/analytics/snapshots/{id}/rows/{row}/trace",
             get(trace),
         )
-        .with_state(Arc::new((identity, warehouse, controls)))
+        .with_state(Arc::new((identity, warehouse, controls, ledger)))
 }
 fn status(e: &anyhow::Error) -> StatusCode {
     // An owner's refusal through its internal API keeps its status (P5).
@@ -81,7 +87,7 @@ async fn register(State(a): State<App>, h: HeaderMap, Json(b): Json<SchemaVersio
 }
 async fn snapshot(State(a): State<App>, h: HeaderMap, Json(b): Json<SnapshotRequest>) -> Reply {
     let actor = staff(&a, &h, true).await?;
-    respond(a.1.snapshot(&a.2, &actor, &b).await)
+    respond(a.1.snapshot(&a.2, &a.3, &actor, &b).await)
 }
 async fn detail(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>) -> Reply {
     let actor = staff(&a, &h, false).await?;

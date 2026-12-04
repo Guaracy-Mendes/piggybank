@@ -12,6 +12,10 @@ use uuid::Uuid;
 pub struct JournalEntry {
     pub account_id: AccountId,
     pub amount: Money,
+    /// The ledger account's kind (P5 step 5G: data's warehouse labels entries with it). Absent where a reader does not
+    /// need it, which keeps those documents and digests unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,7 +83,7 @@ impl Records for Core {
                 .bind(id)
                 .fetch_one(&self.pool)
                 .await?;
-            let entries=sqlx::query("SELECT account_id,delta FROM core.journal_entries WHERE batch_id=$1 ORDER BY account_id").bind(id).fetch_all(&self.pool).await?.into_iter().map(|r|JournalEntry{account_id:AccountId(r.get("account_id")),amount:Money::new(r.get("delta"),Currency::synthetic())}).collect();
+            let entries=sqlx::query("SELECT e.account_id,e.delta,a.kind FROM core.journal_entries e JOIN core.ledger_accounts a ON a.id=e.account_id WHERE e.batch_id=$1 ORDER BY e.account_id").bind(id).fetch_all(&self.pool).await?.into_iter().map(|r|JournalEntry{account_id:AccountId(r.get("account_id")),amount:Money::new(r.get("delta"),Currency::synthetic()),account_kind:Some(r.get("kind"))}).collect();
             Ok(JournalBatch {
                 id,
                 operation_id: row.get("operation_id"),

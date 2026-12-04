@@ -93,6 +93,7 @@
     "0090_data_identity_projections.sql": "b78c235466a92562c0fbc5321f1e67c6fc03860f15bece362a8f8c16e0e6ac83a5ebf0d542afa4baff22cb8c5a222f88",
     "0091_data_notice_sources.sql": "33f6b85f9ea9c421a503899f5f0295ffdc3fd806ccf7c59689d616480583cd015cdfd2228e8dc95667942026584bd299",
     "0092_data_quality_facts.sql": "e2a7a1493e65d7117a068d214b4e3de81dc305cef964b5ee76103e3e64fda3c206705626257db76643ac6617456b6862",
-    "0093_data_quality_cases.sql": "9b7f4b564efc844eb8afa7fdc96d3bbdcc5f94f7a628303201bad284ee4e71d03c12ef18c381cc965647e9aa8e7be154"
+    "0093_data_quality_cases.sql": "9b7f4b564efc844eb8afa7fdc96d3bbdcc5f94f7a628303201bad284ee4e71d03c12ef18c381cc965647e9aa8e7be154",
+    "0094_data_warehouse_sources.sql": "b6698d00f0ecc96c9bb4b997ab22f9ef4dc01c90ff41e7284da775de5d08c70b66e7a7f7af6c24b5400885acda278e68"
   }
 }

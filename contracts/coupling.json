@@ -2,17 +2,6 @@
   "description": "Cross-service references inside SQL functions (P5 ratchet; see scripts/coupling.py). Shrink only.",
   "services": {
     "data": {
-      "analytics.audit": [
-        "controls.append_audit"
-      ],
-      "analytics.candidates": [
-        "core.ledger_accounts"
-      ],
-      "analytics.create_snapshot": [
-        "core.journal_batches",
-        "core.journal_entries",
-        "core.periodic_policy_canonical"
-      ],
       "analytics.kpi_compute": [
         "controls.change_proposals",
         "core.account_registry",

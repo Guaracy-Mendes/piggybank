@@ -95,6 +95,7 @@ pub(crate) fn read_snapshot<'a>(
             entries.entry(id).or_default().push(JournalEntry {
                 account_id: AccountId(account),
                 amount: Money::new(r.get("delta"), Currency::synthetic()),
+                account_kind: None,
             });
             kinds.entry(id).or_default().insert(account, r.get("kind"));
         }

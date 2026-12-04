@@ -179,6 +179,7 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 bank_data::analytics::Warehouse::new(Module::Data.connect().await?),
                 controls.clone(),
+                bank_core::reads::LedgerReads::new(service).await?,
             ))
             .merge(audiences::router(
                 identity.clone(),

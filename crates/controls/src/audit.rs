@@ -1,5 +1,9 @@
 use anyhow::{Result, ensure};
-use bank_platform::domain::ActorContext;
+use bank_platform::{
+    database::Module,
+    domain::{ActorContext, EventEnvelope},
+    events::EventStore,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -80,6 +84,11 @@ pub fn control_stream(resource: Uuid) -> String {
     shard_stream("controls", resource)
 }
 
+/// controls' queue for the audit records other services announce (`audit.recorded`, P5 step 5G).
+pub const AUDIT_CONSUMER: &str = "controls-audit-v1";
+/// The audit streams each producer may append to.
+const PRODUCER_STREAMS: [(&str, &str); 1] = [("data", "analytics")];
+
 #[derive(Clone)]
 pub struct AuditLog {
     pub pool: PgPool,
@@ -115,6 +124,46 @@ impl AuditLog {
             .bind(serde_json::to_value(record)?)
             .fetch_one(&mut **tx)
             .await?)
+    }
+    /// Appends another service's announced audit record to its stream, exactly once per event. The record is
+    /// appended as the producer built it, so the chain holds the same payload as when the producer appended it
+    /// directly; `controls.append_audit` is idempotent per record id.
+    pub async fn recorded(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Controls);
+        let field = |name: &str| event.data.get(name).and_then(serde_json::Value::as_str);
+        let id = field("auditId").and_then(|v| Uuid::parse_str(v).ok());
+        let stream = field("stream");
+        let record = event.data.get("record").filter(|r| {
+            ["actorIssuer", "actorSubject", "action", "outcome"]
+                .iter()
+                .all(|k| {
+                    r.get(k)
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|v| !v.is_empty())
+                })
+        });
+        let permitted = event.schema_version == 1
+            && event.event_type == "audit.recorded"
+            && PRODUCER_STREAMS
+                .iter()
+                .any(|(producer, allowed)| *producer == event.producer && Some(*allowed) == stream);
+        let (true, Some(id), Some(stream), Some(record)) = (permitted, id, stream, record) else {
+            store
+                .quarantine(AUDIT_CONSUMER, event, "UNREGISTERED_AUDIT_RECORD")
+                .await?;
+            return Ok(false);
+        };
+        let Some(mut consumption) = store.begin(AUDIT_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        sqlx::query("SELECT controls.append_audit($1,$2,$3)")
+            .bind(id)
+            .bind(stream)
+            .bind(record)
+            .execute(&mut *consumption.tx)
+            .await?;
+        consumption.finish().await?;
+        Ok(true)
     }
     /// Verifies the legacy chain and every shard of a partitioned stream (`controls`, `authorization`).
     pub async fn verify_sharded(&self, base: &str) -> Result<bool> {

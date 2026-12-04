@@ -14,13 +14,18 @@ Data module role `bank_data`.
 - **Data role privileges.** `bank_data` has EXECUTE on eight API functions, and nothing else in this schema:
   - no table privileges in `analytics`;
   - no usage on the `core` schema, so no Core table and no Core function is reachable.
-- **Function bodies.** No function body writes a Core table. The only Core function called is the immutable
-  canonical-JSON helper used for the outbox fingerprint. A database test checks both statements on every function.
+- **Function bodies.** No function body writes a Core table. A database test checks this on every function. Since P5
+  step 5G, snapshots, ingestion and audit reach no other schema; only the outcome KPIs still read other services'
+  tables (step 5H).
 - **Sources.** The warehouse reads three sources:
-  - the Data projections of Core events (`data.transaction_views`, `data.account_views`);
-  - Core's immutable journal, for control totals only;
+  - the Data projections of Core events (`data.transaction_views`, `data.account_views`), and the ledger account kinds
+    data keeps from the ledger's journal reads (`data.account_kinds`);
+  - the ledger's control totals for the snapshot window, which the ledger reports
+    (`GET /internal/v1/ledger/journal-totals`) and data passes to the snapshot;
   - master references (`data.master_refs`, `data.master_history`, `data.reference_conflicts`) and WP-28 processing
     restrictions.
+- **Audit.** The warehouse announces each audit record as `audit.recorded` (stream `analytics`). controls appends it to
+  its audit chain exactly once.
 
 Core remains the only balance authority.
 

@@ -63,6 +63,10 @@ fn subscriptions() -> Vec<Subscription> {
             consumer: bank_data::alerts::CASES_CONSUMER,
             bindings: vec![(Module::Controls, "case.changed")],
         },
+        Subscription {
+            consumer: bank_controls::audit::AUDIT_CONSUMER,
+            bindings: vec![(Module::Data, "audit.recorded")],
+        },
     ]
 }
 
@@ -279,31 +283,38 @@ async fn record_postings(
     )
     .await
 }
-/// controls: the cases of data's quality alerts, from data's announcements (subscription 7).
-async fn data_quality_cases(
-    monitoring: bank_controls::monitoring::Monitoring,
+/// controls: the cases of data's quality alerts (subscription 7) and the audit records other services announce
+/// (subscription 9).
+async fn controls_reaction(
+    pool: sqlx::PgPool,
     broker: Broker,
     stop: watch::Receiver<bool>,
+    index: usize,
 ) -> anyhow::Result<()> {
-    let subscription = subscriptions().remove(7);
+    let subscription = subscriptions().remove(index);
+    let consumer = subscription.consumer;
     consume(
         broker,
         subscription,
         stop,
-        "DATA_QUALITY_CASE_RETRY",
+        "CONTROLS_REACTION_RETRY",
         |payload| {
-            let monitoring = monitoring.clone();
+            let pool = pool.clone();
             async move {
                 match serde_json::from_slice::<EventEnvelope>(&payload) {
-                    Ok(event) if event.validate().is_ok() => {
-                        monitoring.data_quality(&event).await.map(|_| ())
-                    }
+                    Ok(event) if event.validate().is_ok() => match index {
+                        7 => bank_controls::monitoring::Monitoring::new(pool)
+                            .data_quality(&event)
+                            .await
+                            .map(|_| ()),
+                        _ => bank_controls::audit::AuditLog::new(pool)
+                            .recorded(&event)
+                            .await
+                            .map(|_| ()),
+                    },
                     _ => {
-                        EventStore::new(monitoring.pool.clone(), Module::Controls)
-                            .quarantine_raw(
-                                bank_controls::monitoring::DATA_QUALITY_CONSUMER,
-                                &payload,
-                            )
+                        EventStore::new(pool, Module::Controls)
+                            .quarantine_raw(consumer, &payload)
                             .await
                     }
                 }
@@ -1046,24 +1057,29 @@ async fn main() -> anyhow::Result<()> {
             QualityReads::new(service).await?,
             receiver.clone(),
         ));
-        let (cases, cases_broker, cases_stop) = (
-            bank_controls::monitoring::Monitoring::new(controls.clone()),
-            broker.clone(),
-            receiver.clone(),
-        );
-        tasks.spawn(async move {
-            while data_quality_cases(cases.clone(), cases_broker.clone(), cases_stop.clone())
+        for index in [7, 9] {
+            let (pool, reaction_broker, reaction_stop) =
+                (controls.clone(), broker.clone(), receiver.clone());
+            tasks.spawn(async move {
+                while controls_reaction(
+                    pool.clone(),
+                    reaction_broker.clone(),
+                    reaction_stop.clone(),
+                    index,
+                )
                 .await
                 .is_err()
-                && !*cases_stop.borrow()
-            {
-                tracing::warn!(
-                    code = "DATA_QUALITY_CASE_CONSUMER_RECONNECT",
-                    "restarting data quality case consumer"
-                );
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-        });
+                    && !*reaction_stop.borrow()
+                {
+                    tracing::warn!(
+                        code = "CONTROLS_CONSUMER_RECONNECT",
+                        index,
+                        "restarting controls reaction consumer"
+                    );
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+            });
+        }
         let (monitoring, ledger, postings_broker, postings_stop) = (
             bank_controls::monitoring::Monitoring::new(controls),
             LedgerReads::new(service).await?,

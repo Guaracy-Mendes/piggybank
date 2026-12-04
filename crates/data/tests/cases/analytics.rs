@@ -4,6 +4,7 @@ use bank_controls::authority::Authority;
 use bank_controls::{
     entitlements::Entitlements, evidence::EvidenceService, governance::ChangeKind,
 };
+use bank_core::reads::LedgerReads;
 use bank_core::{
     Core,
     accounts::{ActivationEvidence, OpeningPolicy, OpeningRequest},
@@ -241,14 +242,59 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
     let fr = request(&w, 1, "FINANCIAL_REPORTING");
     // Nothing ingested yet: missing sources, uningested projection rows and a Core control-total gap are all flagged.
     let empty =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(empty["status"], "INCOMPLETE");
     let codes = flags(&empty);
     for code in ["MISSING_SOURCE", "STALE_SOURCE", "CONTROL_TOTAL_MISMATCH"] {
         assert!(codes.contains(&code.to_owned()), "{code} in {codes:?}");
     }
     assert_eq!(empty["control"]["reconciled"], false);
+    // The snapshot's audit record reaches controls' chain through data's announcement (P5 step 5G), exactly once.
+    let audit = w.db.module(Module::Controls).await?;
+    let announced: Vec<Value> = sqlx::query_scalar("SELECT document FROM data.outbox WHERE document->>'eventType'='audit.recorded' ORDER BY created_at,event_id")
+        .fetch_all(&w.db.migrator)
+        .await?;
+    assert!(!announced.is_empty());
+    let before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM controls.audit_events WHERE stream='analytics'")
+            .fetch_one(&w.db.migrator)
+            .await?;
+    for document in &announced {
+        let event: bank_platform::domain::EventEnvelope = serde_json::from_value(document.clone())?;
+        for _ in 0..2 {
+            assert!(
+                bank_controls::audit::AuditLog::new(audit.clone())
+                    .recorded(&event)
+                    .await?
+            );
+        }
+    }
+    let after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM controls.audit_events WHERE stream='analytics'")
+            .fetch_one(&w.db.migrator)
+            .await?;
+    assert_eq!(after - before, announced.len() as i64);
+    assert!(
+        bank_controls::audit::AuditLog::new(audit.clone())
+            .verify("analytics")
+            .await?
+    );
+    // Another stream, or another producer, is refused.
+    let mut forged: bank_platform::domain::EventEnvelope =
+        serde_json::from_value(announced[0].clone())?;
+    forged.event_id = bank_platform::domain::EventId::new();
+    forged.data["stream"] = serde_json::json!("authorization");
+    assert!(
+        !bank_controls::audit::AuditLog::new(audit)
+            .recorded(&forged)
+            .await?
+    );
     // Incremental ingestion; a second pass finds nothing new and records no run.
     let first = w.wh.ingest_due(0.0).await?;
     let by = |r: &Value, d: &str| {
@@ -266,8 +312,13 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
     assert!(by(&again, "ledger_entries")["runId"].is_null());
     // Complete snapshot: Core = input = output, lineage to schema/run/transform/purpose/adapter.
     let snap =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(snap["status"], "COMPLETE", "{snap:#}");
     assert_eq!(snap["control"]["reconciled"], true);
     assert_eq!(snap["control"]["core"]["entries"], 4);
@@ -340,6 +391,7 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
         denied(
             w.wh.snapshot(
                 &Authority::from(w.controls.clone()),
+                &LedgerReads::Local(w.core.clone()),
                 &w.analyst,
                 &request(&w, 1, "MARKETING")
             )
@@ -352,6 +404,7 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
         denied(
             w.wh.snapshot(
                 &Authority::from(w.controls.clone()),
+                &LedgerReads::Local(w.core.clone()),
                 &w.finance,
                 &request(&w, 1, "OPERATIONS_ANALYTICS")
             )
@@ -385,6 +438,7 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
     let ops =
         w.wh.snapshot(
             &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
             &w.analyst,
             &request(&w, 1, "OPERATIONS_ANALYTICS"),
         )
@@ -394,8 +448,13 @@ async fn warehouse_snapshots_trace_to_source_schema_transform_and_authorized_pur
     assert_eq!(ops["control"]["excluded"]["parties"], 1);
     assert_eq!(ops["control"]["reconciled"], true);
     let mandatory =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.finance, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.finance,
+            &fr,
+        )
+        .await?;
     assert_eq!(party_rows(&mandatory, w.alice).len(), 2);
     assert_eq!(mandatory["control"]["excluded"]["entries"], 0);
     // Non-staff contexts cannot use the warehouse at all.
@@ -443,8 +502,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
     w.wh.ingest_due(0.0).await?;
     let fr = request(&w, 1, "FINANCIAL_REPORTING");
     let original =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(original["status"], "COMPLETE");
     let original_id: Uuid = serde_json::from_value(original["id"].clone())?;
     // A Core correction reverses the transfer as a new linked batch; its projection is not yet ingested.
@@ -457,8 +521,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
         .execute(&w.db.migrator)
         .await?;
     let stale =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(stale["status"], "INCOMPLETE");
     assert!(flags(&stale).contains(&"STALE_SOURCE".to_owned()));
     assert_eq!(stale["completeness"][0]["uningestedRows"], 2);
@@ -494,8 +563,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
     );
     assert!(rerun["runId"].is_string(), "every backfill is evidenced");
     let corrected =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(corrected["status"], "COMPLETE", "{corrected:#}");
     assert_eq!(corrected["supersedes"], stale["id"]);
     let corrections = corrected["explanation"]["corrections"].as_array().unwrap();
@@ -624,6 +698,7 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
     let v2 =
         w.wh.snapshot(
             &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
             &w.steward,
             &request(&w, 2, "FINANCIAL_REPORTING"),
         )
@@ -674,8 +749,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
         .conflict(&w.steward, &w.controls, w.alice, w.bob, proof.id)
         .await?;
     let flagged =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     let master = flagged["completeness"]
         .as_array()
         .unwrap()
@@ -716,8 +796,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
         .apply_master(&w.steward, &w.controls, proposal, &change, &evidence)
         .await?;
     let merged =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert_eq!(merged["status"], "COMPLETE", "{merged:#}");
     assert!(party_rows(&merged, w.alice).is_empty());
     assert!(!party_rows(&merged, w.bob).is_empty());
@@ -761,8 +846,13 @@ async fn backfill_correction_schema_upgrade_and_master_conflicts_preserve_financ
         "{replay:#}"
     );
     let quarantined =
-        w.wh.snapshot(&Authority::from(w.controls.clone()), &w.steward, &fr)
-            .await?;
+        w.wh.snapshot(
+            &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
+            &w.steward,
+            &fr,
+        )
+        .await?;
     assert!(flags(&quarantined).contains(&"ECONOMIC_CONFLICT".to_owned()));
     assert_eq!(
         quarantined["control"]["reconciled"], true,
@@ -839,6 +929,7 @@ async fn analytical_principals_cannot_post_or_mutate_core_balances() -> anyhow::
     let snap =
         w.wh.snapshot(
             &Authority::from(w.controls.clone()),
+            &LedgerReads::Local(w.core.clone()),
             &w.steward,
             &request(&w, 1, "FINANCIAL_REPORTING"),
         )

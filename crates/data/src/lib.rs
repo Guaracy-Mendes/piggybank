@@ -209,6 +209,13 @@ impl Data {
                 let batch = journal.expect("Registered journal handler fetched an immutable batch");
                 for entry in &batch.entries {
                     sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING").bind(batch.id).bind(entry.account_id.0).bind(batch.operation_id).bind(json!({"batchId":batch.id,"accountId":entry.account_id,"amount":entry.amount,"businessDate":batch.business_date,"postingKind":batch.posting_kind,"originalBatchId":batch.original_batch_id,"status":"POSTED","source":"CORE_JOURNAL"})).bind(event.event_id.0).execute(&mut *tx).await?;
+                    if let Some(kind) = &entry.account_kind {
+                        sqlx::query("INSERT INTO data.account_kinds(account_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING")
+                            .bind(entry.account_id.0)
+                            .bind(kind)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
                 }
             }
             _ => unreachable!("Registered event types checked before opening transaction"),
