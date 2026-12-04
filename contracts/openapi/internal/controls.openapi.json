@@ -55,7 +55,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/changes/{id}/execution": {
@@ -183,7 +184,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/roles": {
@@ -237,7 +239,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/people/{id}": {
@@ -290,7 +293,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/personal-data": {
@@ -332,7 +336,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/controls/operations/facts": {
@@ -361,7 +366,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/controls/operations/trace/{id}": {
@@ -404,7 +410,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/controls/kpi-facts": {
@@ -446,7 +453,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/controls/person-link": {
@@ -480,7 +488,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       },
       "post": {
         "operationId": "internalControlsLinkPerson",
@@ -528,7 +537,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/authorizations": {
@@ -603,7 +613,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/checks": {
@@ -669,7 +680,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/gates": {
@@ -732,7 +744,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/evidence": {
@@ -807,7 +820,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/evidence/{id}": {
@@ -872,7 +886,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/controls/support-cases": {
@@ -952,7 +967,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/audit-events/{id}": {
@@ -995,7 +1011,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       },
       "post": {
         "operationId": "internalControlsAppendAudit",
@@ -1076,7 +1093,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/changes/{id}": {
@@ -1168,7 +1186,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       },
       "get": {
         "operationId": "internalControlsChangeRecord",
@@ -1229,7 +1248,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/controls/changes/{id}/approval": {
@@ -1271,7 +1291,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/finance-access": {
@@ -1330,7 +1351,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/people/{id}/finance-checker": {
@@ -1379,7 +1401,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/people/{id}/finance-standing": {
@@ -1440,7 +1463,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/finance-cases": {
@@ -1521,7 +1545,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-inquiry": {
@@ -1567,7 +1592,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/payment-challenges": {
@@ -1646,7 +1672,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-approvals": {
@@ -1731,7 +1758,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-approvals/validity": {
@@ -1828,7 +1856,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/step-ups/readiness": {
@@ -1904,7 +1933,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/step-ups/binding": {
@@ -1987,7 +2017,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/controls/step-ups/consumption": {
@@ -2067,7 +2098,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/intent-challenges": {
@@ -2143,7 +2175,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-cases": {
@@ -2224,7 +2257,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-changes/{id}": {
@@ -2317,7 +2351,8 @@
             "description": "Dependency unavailable"
           }
         },
-        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403.",
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-changes/{id}/approval": {
@@ -2360,7 +2395,8 @@
             "description": "Dependency unavailable"
           }
         },
-        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403.",
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/controls/payment-changes/{id}/execution": {
@@ -2489,7 +2525,8 @@
             "description": "Dependency unavailable"
           }
         },
-        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403."
+        "description": "Payments' variant (P8): refusals answer as payments' public routes do, a domain refusal being 409 rather than 403.",
+        "x-synchronous": "decision"
       }
     }
   },

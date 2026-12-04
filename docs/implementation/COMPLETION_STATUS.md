@@ -16,7 +16,7 @@ The [microservices program](MICROSERVICES_PROGRAM.md) is complete through P8 ([A
 | P7 | Kubernetes: generated base manifests, `local-kind` and `cloud` overlays, platform services (discovery, configuration, notification), per-workload policies |
 | P8 | [Event catalog](../../contracts/events/catalog.json) generating the AsyncAPI document; as-built C4/UML models; the [domain services runbook](../runbooks/microservices.md); per-service resilience drills S1–S4 |
 
-The per-service drills found that an unreachable owner reached customers as 409. Internal-call failures are now 503. The local Kubernetes deployment was verified in P7; the cloud overlay has not been applied to a live cluster. REST/GraphQL/gRPC API styles are recorded for after the refactoring ([ADR 0004](../decisions/0004-api-styles.md)).
+The per-service drills found that an unreachable owner reached customers as 409. Internal-call failures are now 503. The local Kubernetes deployment was verified in P7; the cloud overlay has not been applied to a live cluster. [ADR 0004](../decisions/0004-api-styles.md) (API styles) was applied on 2026-12-04. REST and events stay as built and GraphQL is not adopted. gRPC waits for a call that measurement shows needs it. Every internal operation records why it is synchronous (`x-synchronous`), which `make contracts` enforces.
 
 ## Official UI and wealth extension
 

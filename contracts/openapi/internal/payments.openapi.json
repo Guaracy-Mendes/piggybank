@@ -86,7 +86,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/payments/partner/quotes": {
@@ -173,7 +174,8 @@
               }
             }
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/payments/partner/payments": {
@@ -250,7 +252,8 @@
               }
             }
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/payments/partner/payments/{id}": {
@@ -311,7 +314,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/payments/operations/facts": {
@@ -340,7 +344,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/payments/operations/trace/{id}": {
@@ -383,7 +388,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/payments/quality-facts": {
@@ -413,7 +419,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/payments/kpi-facts": {
@@ -455,7 +462,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/payments/finance/payment-lineage": {
@@ -535,7 +543,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/payments/finance/credit-lineage": {
@@ -615,7 +624,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     }
   },

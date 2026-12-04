@@ -1,6 +1,6 @@
 # ADR 0004 — API styles: REST and events now, gRPC only where measured, no GraphQL
 
-**Date:** 2026-12-02. **Status:** Deferred. The product owner accepted the direction on 2026-12-02 for future enhancement. It is taken up only after the [microservices program](../implementation/MICROSERVICES_PROGRAM.md) (ADR 0003, P0–P8) is finished, and changes nothing during that program.
+**Date:** 2026-12-02. **Status:** Accepted and applied on 2026-12-04, after the [microservices program](../implementation/MICROSERVICES_PROGRAM.md) (ADR 0003, P0–P8) finished; see [Application](#application-2026-12-04). The product owner accepted the direction on 2026-12-02 for future enhancement.
 **Parent:** [ADR 0003](0003-microservices-architecture.md).
 
 ## Context
@@ -50,3 +50,37 @@ The product owner asked whether the APIs should stay REST, move to GraphQL or gR
 - **One contract format per boundary:** OpenAPI for HTTP, AsyncAPI for events, protobuf only for the few internal gRPC calls.
 - **Gateway unaffected.** The library-tools gateway stays HTTP-only; gRPC traffic stays inside the cluster (service-to-service, or behind a mesh in Kubernetes).
 - **The criteria are evidence-based**, consistent with ADR 0002: no protocol change is made for an unmeasured benefit.
+
+## Application (2026-12-04)
+
+| Decision | State after the refactoring |
+| --- | --- |
+| REST + OpenAPI for public, partner, mobile and BFF-to-service traffic | As built. 251 public route patterns in `contracts/openapi/implemented.json`, partitioned per service. 152 internal operations in `contracts/openapi/internal/` |
+| Events for state propagation | As built. 30 event types from 8 producers on RabbitMQ, listed in `contracts/events/catalog.json`, which generates the AsyncAPI document. P5 used events and read models wherever a caller did not need an immediate answer, for example data's identity, notices and quality cases |
+| GraphQL | Not adopted. `scripts/contracts.py` fails on a GraphQL schema or dependency |
+| gRPC | Not adopted: no call meets criterion 3. Its first condition needs measurement on the target environment, and no load or performance test has been run (they run only at the product owner's request). `scripts/contracts.py` admits protobuf only in `contracts/proto/` with `buf.yaml` and `buf lint` and `buf breaking` in CI, so the first adoption must bring its guarantees |
+
+**Rule 2 applied to every synchronous call.** Each internal operation now records in its contract why it is synchronous rather than an event and a read model (`x-synchronous`). `scripts/contracts.py` refuses an internal operation without a reason, and a GET labelled as a command.
+
+| Reason | Count | Meaning | Why not an event |
+| --- | ---: | --- | --- |
+| `command` | 46 | Changes the owner's state (postings, holds, publications, approvals, links, cases) | The caller needs the outcome; Core stays the only money authority |
+| `fact-cut` | 41 | Authoritative facts at a recorded cut or cursor (reports, reconciliation, jobs, KPIs, exports, traces) | Reproducibility needs the owner's facts at that cut, not a projection with its own lag |
+| `decision` | 38 | Authorization or current state the caller acts on at once (persons, roles, authority, account state, approvals, step-ups) | Re-checked in SQL after locks. A copy would be stale and break revocation timing (AT-14) |
+| `query` | 11 | A user's read served from the owner's record without a copy | Candidates for read models (below) |
+| `receipt` | 10 | A command's outcome by business key, read to recover a lost response | Must be the owner's authoritative record |
+| `projection-source` | 6 | The owner's record read by a worker after an event | Events carry only minimized opaque references, so personal and financial detail is not broadcast |
+
+**Read-model candidates.** These are the 11 `query` operations.
+- **Stay synchronous:**
+  - restricted evidence (`controls /evidence/{id}`) must not be copied;
+  - the authoritative balance (`ledger /accounts/{id}/balance`) is the figure spending relies on;
+  - the preview material (`ledger /periodic-accounts/{id}/disclosures/{policy}`) is archived by documents exactly as the ledger approved it.
+- **Could become read models:**
+  - terms in force (`documents /products/{id}/terms`);
+  - a person's accounts, history and profile (`ledger /people/{person}/accounts`, `/accounts/{id}/history`, `/profile`);
+  - finance's periodic bases (`ledger /finance/periodic-bases`, `/finance/periodic-bases/{id}`);
+  - the partner views (`payments /partner/beneficiaries`, `/partner/payments/{id}`).
+  
+  None is converted now. Each is one request-time hop, and conversion trades freshness for a new projection to own. The evidence-based rule above (and ADR 0002) applies: convert one when an availability or latency need is measured. Drill S2 shows what an owner's outage means for its callers: they answer 503.
+

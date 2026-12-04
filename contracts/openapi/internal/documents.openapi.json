@@ -73,7 +73,8 @@
               }
             }
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/documents/operations/facts": {
@@ -102,7 +103,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/documents/operations/trace/{id}": {
@@ -145,7 +147,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/documents/products/{id}/terms": {
@@ -197,7 +200,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/documents/acceptances": {
@@ -262,7 +266,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/documents/acceptances/{id}/validation": {
@@ -342,7 +347,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/documents/periodic-consents/{id}": {
@@ -397,7 +403,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     }
   },

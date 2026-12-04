@@ -37,7 +37,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/finance/operations/trace/{id}": {
@@ -80,7 +81,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/finance/kpi-facts": {
@@ -122,7 +124,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     }
   },

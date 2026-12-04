@@ -63,7 +63,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/accounts/{id}/authority": {
@@ -124,7 +125,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/accounts/{id}/balance": {
@@ -176,7 +178,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/accounts/{id}/history": {
@@ -281,7 +284,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/accounts/{id}/restriction": {
@@ -358,7 +362,8 @@
               }
             }
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/products/{proposal}/publication": {
@@ -423,7 +428,8 @@
               }
             }
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/recovery-facts": {
@@ -512,7 +518,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/journal/{id}": {
@@ -610,7 +617,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/operations/facts": {
@@ -639,7 +647,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/operations/trace/{id}": {
@@ -682,7 +691,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/product-versions/{id}": {
@@ -752,7 +762,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/periodic-status": {
@@ -851,7 +862,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/accounts/{id}/statement-source": {
@@ -1142,7 +1154,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/statement-cycle": {
@@ -1194,7 +1207,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/accounts/{id}/registration": {
@@ -1260,7 +1274,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/personal-data": {
@@ -1302,7 +1317,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/journal-batches/{id}": {
@@ -1348,7 +1364,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/accounts/{id}/descriptor": {
@@ -1394,7 +1411,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/parties/{id}/contact": {
@@ -1444,7 +1462,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/quality-facts": {
@@ -1496,7 +1515,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/journal-batches/{id}/repair-source": {
@@ -1546,7 +1566,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "projection-source"
       }
     },
     "/internal/v1/ledger/journal-totals": {
@@ -1598,7 +1619,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/kpi-facts": {
@@ -1640,7 +1662,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/profile": {
@@ -1680,7 +1703,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/contact-changes/{id}": {
@@ -1726,7 +1750,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       },
       "post": {
         "operationId": "internalLedgerApplyContact",
@@ -1802,7 +1827,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/parties": {
@@ -1881,7 +1907,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/openings": {
@@ -1927,7 +1954,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/accounts/{id}/activation": {
@@ -1983,7 +2011,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/positions": {
@@ -2015,7 +2044,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/snapshot": {
@@ -2060,7 +2090,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/credit-accounting": {
@@ -2105,7 +2136,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/payment-accounting": {
@@ -2150,7 +2182,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/batches": {
@@ -2193,7 +2226,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/batches/{id}": {
@@ -2239,7 +2273,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/periodic-policies/{id}": {
@@ -2294,7 +2329,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/periodic-policies/{id}/publication": {
@@ -2359,7 +2395,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/periodic-policies/validation": {
@@ -2400,7 +2437,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/periodic-bases": {
@@ -2452,7 +2490,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       },
       "post": {
         "operationId": "internalLedgerFinanceCaptureBasis",
@@ -2520,7 +2559,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/periodic-bases/{id}": {
@@ -2566,7 +2606,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/finance/periodic-basis-audit": {
@@ -2609,7 +2650,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/finance/periodic-consents/{id}": {
@@ -2655,7 +2697,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/periodic-activations": {
@@ -2715,7 +2758,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       },
       "post": {
         "operationId": "internalLedgerFinanceActivate",
@@ -2786,7 +2830,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/periodic-activations/{id}": {
@@ -2832,7 +2877,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/finance/periodic-activations/{id}/stop": {
@@ -2906,7 +2952,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/periodic-activations/{id}/next-due": {
@@ -2962,7 +3009,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/periodic-activations/{id}/periods/{start}": {
@@ -3026,7 +3074,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       },
       "post": {
         "operationId": "internalLedgerFinancePostPeriod",
@@ -3111,7 +3160,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/correction-sources/{id}": {
@@ -3157,7 +3207,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/correction-sources/{id}/corrected": {
@@ -3209,7 +3260,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/finance/corrections/{id}": {
@@ -3274,7 +3326,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/finance/corrections/{id}/receipt": {
@@ -3342,7 +3395,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/finance/liquidity-actions": {
@@ -3432,7 +3486,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/accounts/{id}/receiving-reference": {
@@ -3493,7 +3548,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/receivers": {
@@ -3561,7 +3617,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/accounts/{id}/product": {
@@ -3610,7 +3667,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/people/{id}/delegated-accounts": {
@@ -3662,7 +3720,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/accounts/{id}/state": {
@@ -3724,7 +3783,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/accounts/{id}/credit-readiness": {
@@ -3786,7 +3846,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/holds": {
@@ -3847,7 +3908,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/holds/{id}/release": {
@@ -3899,7 +3961,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/internal-payments/receipt": {
@@ -3960,7 +4023,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/payments/internal-payments": {
@@ -4045,7 +4109,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/atm-withdrawals": {
@@ -4123,7 +4188,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/batch-credits": {
@@ -4205,7 +4271,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/batch-returns": {
@@ -4287,7 +4354,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/reservation": {
@@ -4347,7 +4415,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/payments/external/reservations": {
@@ -4422,7 +4491,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/releases": {
@@ -4463,7 +4533,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/submissions": {
@@ -4518,7 +4589,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/routes": {
@@ -4595,7 +4667,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/finality": {
@@ -4655,7 +4728,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/payments/external/finalizations": {
@@ -4716,7 +4790,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/external/positions": {
@@ -4768,7 +4843,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "fact-cut"
       }
     },
     "/internal/v1/ledger/payments/credits": {
@@ -4816,7 +4892,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/credits/{id}": {
@@ -4877,7 +4954,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "receipt"
       }
     },
     "/internal/v1/ledger/payments/credits/destination": {
@@ -4937,7 +5015,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/credits/allocations": {
@@ -5012,7 +5091,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     },
     "/internal/v1/ledger/payments/returns/{id}": {
@@ -5061,7 +5141,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/payments/returns/{id}/original-state": {
@@ -5119,7 +5200,8 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/periodic-accounts/{id}": {
@@ -5212,7 +5294,8 @@
           "404": {
             "description": "Unknown account"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/periodic-accounts/{id}/disclosures/{policy}": {
@@ -5279,7 +5362,8 @@
           "409": {
             "description": "Policy integrity conflict"
           }
-        }
+        },
+        "x-synchronous": "query"
       }
     },
     "/internal/v1/ledger/periodic-consents/{id}/activation": {
@@ -5343,7 +5427,8 @@
           "409": {
             "description": "Activation integrity conflict"
           }
-        }
+        },
+        "x-synchronous": "decision"
       }
     },
     "/internal/v1/ledger/periodic-consents/{id}/withdrawal-block": {
@@ -5402,7 +5487,8 @@
           "409": {
             "description": "Already activated, or the facts conflict with the ledger's record"
           }
-        }
+        },
+        "x-synchronous": "command"
       }
     }
   },

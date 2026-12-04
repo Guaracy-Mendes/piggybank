@@ -72,12 +72,25 @@ internal_routes={}
 for match in re.finditer(r'\.route\(\s*"([^"\n]+)"\s*,\s*(\w+)\(',internal_source):
     internal_routes.setdefault(match[1],set()).add(match[2])
 declared_internal={}
+# Why an internal call is synchronous rather than an event and a read model (ADR 0004 rule 2):
+#  command           changes the owner's state and the caller needs the outcome;
+#  decision          an authorization or current-state answer the caller acts on at once (re-checked in SQL; a copy would be stale);
+#  receipt           the owner's record of a command's outcome by business key, read to recover a lost response;
+#  fact-cut          authoritative facts at a recorded cut or cursor (reports, reconciliation, jobs, KPIs, exports, traces);
+#  projection-source the owner's record read by a worker after an event, since events carry only minimized references;
+#  query             a user's read served from the owner's record without keeping a copy (the event and read-model candidates).
+SYNCHRONOUS={"command","decision","receipt","fact-cut","projection-source","query"}
 for file in sorted(INTERNAL.glob("*.openapi.json")):
     owner_name=file.name.split(".")[0]
     if owner_name not in _svc.DOMAIN:raise SystemExit(f"Internal contract {file.name} names no domain service")
     for path,item in json.loads(file.read_text())["paths"].items():
         if not path.startswith(f"/internal/v1/{owner_name}/"):raise SystemExit(f"{file.name}: {path} is outside /internal/v1/{owner_name}/")
         declared_internal[path]=set(item)&{"get","post","put","patch","delete"}
+        # ADR 0004 rule 2, events before synchronous calls: every internal operation says why it is synchronous.
+        for method in declared_internal[path]:
+            reason=item[method].get("x-synchronous")
+            if reason not in SYNCHRONOUS:raise SystemExit(f"{file.name}: {method.upper()} {path} needs x-synchronous, one of {sorted(SYNCHRONOUS)} (ADR 0004)")
+            if method=="get" and reason=="command":raise SystemExit(f"{file.name}: GET {path} cannot be a command (ADR 0004)")
 if internal_routes!=declared_internal:
     differing=sorted(set(internal_routes)^set(declared_internal)) or sorted(p for p in internal_routes if internal_routes[p]!=declared_internal[p])
     raise SystemExit(f"Internal router/contract mismatch: {differing}")
@@ -93,6 +106,18 @@ if fields!=set(envelope["required"]) or fields!=set(envelope["properties"]):
 asyncapi=(ROOT/"contracts/asyncapi/piggybank.asyncapi.yaml").read_text()
 if "asyncapi: 3.0.0" not in asyncapi or "../events/envelope.schema.json" not in asyncapi:
     raise SystemExit("AsyncAPI document must be 3.0.0 and reference the event envelope schema")
+# ADR 0004: one contract format per boundary. OpenAPI for HTTP and AsyncAPI for events; no GraphQL; protobuf only in
+# contracts/proto/ for internal gRPC calls that met the measurement criteria, and then with buf lint and breaking in CI.
+if re.search(r'name = "(async-graphql|juniper)[^"]*"',(ROOT/"Cargo.lock").read_text()) or '"node_modules/graphql"' in (ROOT/"package-lock.json").read_text():
+    raise SystemExit("GraphQL is not adopted (ADR 0004)")
+contract_files=[p for p in (ROOT/"contracts").rglob("*") if p.is_file()]
+if any(p.suffix in (".graphql",".gql") for p in contract_files):raise SystemExit("GraphQL schemas are not adopted (ADR 0004)")
+protos=[p for p in contract_files if p.suffix==".proto"]
+if any(ROOT/"contracts/proto" not in p.parents for p in protos):raise SystemExit("Protobuf contracts belong in contracts/proto/ (ADR 0004)")
+if protos:
+    ci=(ROOT/"scripts/ci.py").read_text()
+    if not (ROOT/"contracts/proto/buf.yaml").exists() or '"buf", "lint"' not in ci or '"buf", "breaking"' not in ci:
+        raise SystemExit("Protobuf contracts need contracts/proto/buf.yaml and buf lint and buf breaking in CI (ADR 0004)")
 # The event catalog (P8): every staged event listed, every queue binding listed, the AsyncAPI document current.
 subprocess.run([sys.executable,str(ROOT/"scripts/event_catalog.py"),"--check"],cwd=ROOT,check=True)
 with tempfile.TemporaryDirectory() as temporary:

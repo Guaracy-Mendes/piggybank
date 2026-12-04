@@ -10,6 +10,7 @@ there is declared in its owner's file with the same methods, and that none of th
 - Calls that act for someone carry the actor the caller built from verified identity in `x-bank-actor`
   (base64url JSON). The owner trusts it only together with a valid service token and applies the same authorization
   and invariants as its public routes.
+- Every operation says why it is synchronous rather than an event and a read model (`x-synchronous`: `command`, `decision`, `receipt`, `fact-cut`, `projection-source` or `query`; ADR 0004 rule 2). `make contracts` refuses an operation without a reason. Prefer an event and a read model for a new need unless one of these applies.
 - Errors are status codes only; the caller maps them back to its own public error (`bank_platform::remote::status_of`).
 - Reads may be retried once on connection failure; commands are never retried by the client and carry their own
   idempotency (request keys or approval proposals).
