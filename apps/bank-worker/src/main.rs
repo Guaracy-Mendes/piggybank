@@ -13,62 +13,10 @@ use futures_util::StreamExt;
 use lapin::options::BasicAckOptions;
 use std::time::Duration;
 use tokio::{sync::watch, task::JoinSet};
-use uuid::Uuid;
 
-/// Queues the worker's consumers own. They are declared before the relay publishes (see `broker::Broker::declare`).
-fn subscriptions() -> Vec<Subscription> {
-    vec![
-        Subscription {
-            consumer: "data-operation-v1",
-            bindings: vec![(Module::Platform, "operation.changed")],
-        },
-        Subscription {
-            consumer: bank_data::CONSUMER,
-            bindings: vec![(Module::Core, "#")],
-        },
-        Subscription {
-            consumer: bank_data::alerts::SECURITY_CONSUMER,
-            bindings: vec![
-                (Module::Controls, "recovery.completed"),
-                (Module::Documents, "data-request.restricted"),
-            ],
-        },
-        Subscription {
-            consumer: bank_controls::monitoring::MONITORING_CONSUMER,
-            bindings: vec![(Module::Core, "journal.batch-posted")],
-        },
-        Subscription {
-            consumer: bank_documents::statements::ACCOUNTS_CONSUMER,
-            bindings: vec![(Module::Core, "account.changed")],
-        },
-        Subscription {
-            consumer: bank_data::alerts::IDENTITY_CONSUMER,
-            bindings: vec![(Module::Controls, "person.linked")],
-        },
-        Subscription {
-            consumer: bank_data::alerts::NOTICES_CONSUMER,
-            bindings: vec![
-                (Module::Documents, "statement.published"),
-                (Module::Documents, "data-request.completed"),
-            ],
-        },
-        Subscription {
-            consumer: bank_controls::monitoring::DATA_QUALITY_CONSUMER,
-            bindings: vec![
-                (Module::Data, "data-quality.detected"),
-                (Module::Data, "data-quality.acknowledged"),
-            ],
-        },
-        Subscription {
-            consumer: bank_data::alerts::CASES_CONSUMER,
-            bindings: vec![(Module::Controls, "case.changed")],
-        },
-        Subscription {
-            consumer: bank_controls::audit::AUDIT_CONSUMER,
-            bindings: vec![(Module::Data, "audit.recorded")],
-        },
-    ]
-}
+mod subscriptions;
+use subscriptions::subscriptions;
+use uuid::Uuid;
 
 async fn relay(stores: Vec<EventStore>, broker: Broker, mut stop: watch::Receiver<bool>) {
     loop {

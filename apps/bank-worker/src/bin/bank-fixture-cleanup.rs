@@ -1,8 +1,8 @@
 //! Drop only a generated HTTP test namespace's RabbitMQ queues and exchanges after all fixture processes stop.
-use bank_platform::{
-    broker::{Broker, Subscription, broker_url},
-    database::Module,
-};
+use bank_platform::broker::{Broker, broker_url};
+
+#[path = "../subscriptions.rs"]
+mod subscriptions;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -16,17 +16,8 @@ async fn main() -> anyhow::Result<()> {
     );
     uuid::Uuid::parse_str(&suffix)?;
     let broker = Broker::connect_named(&broker_url(), &format!("bank.http_test_{suffix}")).await?;
-    // The worker's consumers (see bank-worker's subscriptions()).
-    let subscriptions = [
-        Subscription {
-            consumer: "data-operation-v1",
-            bindings: vec![(Module::Platform, "operation.changed")],
-        },
-        Subscription {
-            consumer: bank_data::CONSUMER,
-            bindings: vec![(Module::Core, "#")],
-        },
-    ];
+    // Every queue the worker declares (the same list it uses).
+    let subscriptions = subscriptions::subscriptions();
     broker.delete_namespace(&subscriptions).await?;
     Ok(())
 }

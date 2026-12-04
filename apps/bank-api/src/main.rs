@@ -2,6 +2,7 @@ use bank_controls::entitlements::Entitlements;
 use bank_platform::{
     config::Config, database::Module, health, init_tracing, service::Service, shutdown_signal,
 };
+mod accounts;
 mod administration;
 mod analytics;
 mod approvals;
@@ -134,6 +135,12 @@ async fn main() -> anyhow::Result<()> {
         let controls = controls().await?;
         let core = core().await?;
         app = app
+            .merge(accounts::router(
+                identity.clone(),
+                core.clone(),
+                controls.clone(),
+                bank_documents::Terms::new(Module::Documents.connect().await?),
+            ))
             .merge(consumer::router(
                 identity.clone(),
                 core.clone(),
