@@ -240,7 +240,18 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   The migration backfilled both. Insights, marketing permission, analytics restriction and notice recipients use the view.
 - **Contacts.** `data.party_contacts` keeps only the masked recipient and the version. It is filled from core's `profile.changed` and the ledger's contact read (`Records::contact`, `GET /internal/v1/ledger/parties/{id}/contact`), and backfilled. A notice queued before data has seen a new contact goes to the in-app inbox, as for a person without a verified contact.
 - **Tests.** The projection test checks that `customer.created` fills the party side, and that the relation completes only once data's consumer applies `person.linked` (twice: exactly once). Data fixtures apply the identity facts as the consumers would (`identities`).
-- **Not yet.** Notification sources (step 5D), quality findings, views, repair and cases (step 5E), warehouse snapshots and outcome KPIs (step 5F).
+- **Not yet.** Notification sources (step 5D); quality findings, views, repair and cases (step 5E); warehouse snapshots and outcome KPIs (step 5F).
+
+**P5 Domain services, step 5D: data's notices come from events (migration 0091).** Gated pipeline `.local/ci/20261204T000043Z` passed 34 of 34 steps. An earlier run (`20261203T234433Z`) failed only the ATM acceptance step: it ran across UTC midnight, so the settlement file's business date (the next day) no longer matched the bank's authorizations. This is a date-boundary limit of that test, not of this change. The rerun after midnight passed. Baseline: 132 references; data has 10 functions left.
+- **Announcements.** Triggers stage events in the owners' outboxes for every inserted row:
+  - documents: `statement.published` (version, account, period, owners) and `data-request.completed` (request, person, kind, outcome). The completion is its own aggregate, because the request already carries `data-request.restricted`;
+  - core: `consumer-token.created` (token, person).
+- **data's reaction.** data queues the same notices with the same dedupe keys, exactly once per event:
+  - documents' events arrive on the new queue `data-notices-v1` (`Alerts::document_notice`);
+  - core's token event goes through data's core consumer.
+- **Payments from data's own projections.** `data.derive_notifications` now polls only data's tables: `transaction_views` (posting kind and amount) and `account_views` (the owning party). The ledger writes exactly one owner per account, the account's party, at opening (`core.stage_account`) and never revokes it, so this finds the same person the journal and relationship join did.
+- **Catch-up.** The migration queued, once, the statements, decided requests and tokens from the last 7 days that had no notice yet: exactly what the old poll would still have found.
+- **Tests.** Statement versions and decided requests are each announced once, and data queues one notice per owner or request (twice: exactly once). The token notice comes through the core projection; the payment notice is derived from data's projections.
 
 **P6a Internationalization, customer portal (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T195446Z` passed 31 of 31 steps. pt-BR is the default, with en and es-MX.
 - **Layer.** `@piggybank/web-core` `i18n.tsx` replaces the planned i18next (ADR 0003 amended): English source text as the key, `t()` with `{name}` placeholders, `msg()` to mark module-level tables, a `pb_locale` cookie read by both the browser and the BFF, `I18nProvider` and a `LanguageSwitcher` (welcome header and signed-in top bar). Money and dates format with the active locale; English keeps the historical output.

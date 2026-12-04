@@ -629,7 +629,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .bind(o.accounts[1].0)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$1,'{}',gen_random_uuid()),($1,$3,$1,'{}',gen_random_uuid())")
+    sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$1,'{\"postingKind\":\"INTERNAL_PAYMENT\",\"amount\":{\"minorUnits\":\"-12345\"}}',gen_random_uuid()),($1,$3,$1,'{\"postingKind\":\"INTERNAL_PAYMENT\",\"amount\":{\"minorUnits\":\"12345\"}}',gen_random_uuid())")
         .bind(batch)
         .bind(o.accounts[0].0)
         .bind(o.accounts[1].0)
@@ -650,8 +650,16 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
             .is_err()
     );
     // Bob receives the credit, not a debit: no PAYMENT_SENT for him regardless.
+    // The token notice comes from the ledger's consumer-token.created as data projects it (P5 step 5D); the payment
+    // notice is derived from data's own transaction and account projections.
     crate::identities(&o.db).await?;
-    assert_eq!(o.a.derive(100).await?, 2);
+    o.project(&[]).await?;
+    assert_eq!(
+        o.count("SELECT count(*) FROM data.notifications WHERE template='DEVELOPER_TOKEN_CREATED'")
+            .await?,
+        1
+    );
+    assert_eq!(o.a.derive(100).await?, 1);
     assert_eq!(o.a.derive(100).await?, 0);
     let payment: Value = sqlx::query_scalar(
         "SELECT to_jsonb(n) FROM data.notifications n WHERE template='PAYMENT_SENT'",
@@ -729,7 +737,7 @@ async fn notifications_are_deduplicated_purpose_scoped_redacted_and_retried_thro
         .bind(o.accounts[0].0)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$1,'{}',gen_random_uuid())").bind(other).bind(o.accounts[1].0).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO data.transaction_views(batch_id,account_id,operation_id,document,origin_event) VALUES($1,$2,$1,'{\"postingKind\":\"INTERNAL_PAYMENT\",\"amount\":{\"minorUnits\":\"-100\"}}',gen_random_uuid())").bind(other).bind(o.accounts[1].0).execute(&mut *tx).await?;
     tx.commit().await?;
     crate::identities(&o.db).await?;
     assert_eq!(o.a.derive(100).await?, 1);

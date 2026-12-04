@@ -45,15 +45,6 @@
         "controls.case_changed",
         "controls.cases"
       ],
-      "data.derive_notifications": [
-        "core.account_relationships",
-        "core.consumer_tokens",
-        "core.journal_batches",
-        "core.journal_entries",
-        "documents.data_request_outcomes",
-        "documents.data_requests",
-        "documents.statement_versions"
-      ],
       "data.quality_findings": [
         "core.account_registry",
         "core.journal_batches",

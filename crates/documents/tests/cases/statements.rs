@@ -412,6 +412,32 @@ async fn statements_are_ready_gated_versioned_reproducible_and_retrieved_once_by
             .await
             .is_err()
     );
+    // Every statement version is announced once; data queues one STATEMENT_READY notice per owner (P5 step 5D).
+    let alerts = bank_data::alerts::Alerts::new(f.db.module(Module::Data).await?);
+    let published: Vec<Value> = sqlx::query_scalar(
+        "SELECT document FROM documents.outbox WHERE document->>'eventType'='statement.published'",
+    )
+    .fetch_all(&f.db.migrator)
+    .await?;
+    assert_eq!(
+        published.len() as i64,
+        f.count("SELECT count(*) FROM documents.statement_versions")
+            .await?
+    );
+    for event in published {
+        let event: bank_platform::domain::EventEnvelope = serde_json::from_value(event)?;
+        assert!(alerts.document_notice(&event).await?);
+        assert!(alerts.document_notice(&event).await?);
+    }
+    alerts.pool.close().await;
+    assert_eq!(
+        f.count("SELECT count(*) FROM data.notifications WHERE template='STATEMENT_READY'")
+            .await?,
+        f.count(
+            "SELECT coalesce(sum(cardinality(owners)),0)::bigint FROM documents.statement_versions"
+        )
+        .await?
+    );
     f.close().await
 }
 

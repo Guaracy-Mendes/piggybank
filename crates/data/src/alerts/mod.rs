@@ -18,6 +18,9 @@ pub const SECURITY_CONSUMER: &str = "data-security-v1";
 /// data's queue for controls' `person.linked` (its identity projection, P5 step 5C).
 pub const IDENTITY_CONSUMER: &str = "data-identity-v1";
 
+/// data's queue for documents' announcements it turns into customer notices (P5 step 5D).
+pub const NOTICES_CONSUMER: &str = "data-notices-v1";
+
 #[derive(Clone)]
 pub struct Alerts {
     pub pool: PgPool,
@@ -94,6 +97,55 @@ impl Alerts {
             .bind(applied)
             .execute(&mut *consumption.tx)
             .await?;
+        consumption.finish().await?;
+        Ok(true)
+    }
+    /// Queues the notices for documents' `statement.published` and `data-request.completed`, exactly once per event.
+    pub async fn document_notice(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Data);
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let id = |name: &str| field(name).and_then(|v| Uuid::parse_str(v).ok());
+        let registered = event.schema_version == 1 && event.producer == "documents";
+        let statement = (
+            id("versionId"),
+            id("accountId"),
+            field("periodStart").and_then(|v| v.parse::<chrono::NaiveDate>().ok()),
+            event
+                .data
+                .get("owners")
+                .and_then(|v| serde_json::from_value::<Vec<Uuid>>(v.clone()).ok())
+                .filter(|o| !o.is_empty()),
+        );
+        let request = (id("requestId"), id("personId"), field("kind"));
+        let query = match (event.event_type.as_str(), statement, request) {
+            (
+                "statement.published",
+                (Some(version), Some(account), Some(period), Some(owners)),
+                _,
+            ) if registered => sqlx::query("SELECT data.statement_published($1,$2,$3,$4)")
+                .bind(version)
+                .bind(account)
+                .bind(period)
+                .bind(owners),
+            ("data-request.completed", _, (Some(request), Some(person), Some(kind)))
+                if registered =>
+            {
+                sqlx::query("SELECT data.data_request_completed($1,$2,$3)")
+                    .bind(request)
+                    .bind(person)
+                    .bind(kind.to_owned())
+            }
+            _ => {
+                store
+                    .quarantine(NOTICES_CONSUMER, event, "INVALID_DOCUMENTS_NOTICE")
+                    .await?;
+                return Ok(false);
+            }
+        };
+        let Some(mut consumption) = store.begin(NOTICES_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        query.execute(&mut *consumption.tx).await?;
         consumption.finish().await?;
         Ok(true)
     }

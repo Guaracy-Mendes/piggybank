@@ -45,6 +45,13 @@ fn subscriptions() -> Vec<Subscription> {
             consumer: bank_data::alerts::IDENTITY_CONSUMER,
             bindings: vec![(Module::Controls, "person.linked")],
         },
+        Subscription {
+            consumer: bank_data::alerts::NOTICES_CONSUMER,
+            bindings: vec![
+                (Module::Documents, "statement.published"),
+                (Module::Documents, "data-request.completed"),
+            ],
+        },
     ]
 }
 
@@ -177,28 +184,32 @@ async fn react_to_security(
     )
     .await
 }
-/// data: its identity projection from controls' person.linked.
-async fn record_people(
+/// data: its identity projection from controls' person.linked (subscription 5), and customer notices from
+/// documents' announcements (subscription 6).
+async fn data_reaction(
     alerts: bank_data::alerts::Alerts,
     broker: Broker,
     stop: watch::Receiver<bool>,
+    index: usize,
 ) -> anyhow::Result<()> {
-    let subscription = subscriptions().remove(5);
+    let subscription = subscriptions().remove(index);
+    let consumer = subscription.consumer;
     consume(
         broker,
         subscription,
         stop,
-        "IDENTITY_PROJECTION_RETRY",
+        "DATA_REACTION_RETRY",
         |payload| {
             let alerts = alerts.clone();
             async move {
                 match serde_json::from_slice::<EventEnvelope>(&payload) {
-                    Ok(event) if event.validate().is_ok() => {
-                        alerts.person_linked(&event).await.map(|_| ())
-                    }
+                    Ok(event) if event.validate().is_ok() => match index {
+                        5 => alerts.person_linked(&event).await.map(|_| ()),
+                        _ => alerts.document_notice(&event).await.map(|_| ()),
+                    },
                     _ => {
                         EventStore::new(alerts.pool.clone(), Module::Data)
-                            .quarantine_raw(bank_data::alerts::IDENTITY_CONSUMER, &payload)
+                            .quarantine_raw(consumer, &payload)
                             .await
                     }
                 }
@@ -1071,24 +1082,32 @@ async fn main() -> anyhow::Result<()> {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
-        let (people, people_broker, people_stop) = (
-            bank_data::alerts::Alerts::new(pool.clone()),
-            broker.clone(),
-            receiver.clone(),
-        );
-        tasks.spawn(async move {
-            while record_people(people.clone(), people_broker.clone(), people_stop.clone())
+        for index in [5, 6] {
+            let (alerts, reaction_broker, reaction_stop) = (
+                bank_data::alerts::Alerts::new(pool.clone()),
+                broker.clone(),
+                receiver.clone(),
+            );
+            tasks.spawn(async move {
+                while data_reaction(
+                    alerts.clone(),
+                    reaction_broker.clone(),
+                    reaction_stop.clone(),
+                    index,
+                )
                 .await
                 .is_err()
-                && !*people_stop.borrow()
-            {
-                tracing::warn!(
-                    code = "IDENTITY_CONSUMER_RECONNECT",
-                    "restarting identity projection consumer"
-                );
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-        });
+                    && !*reaction_stop.borrow()
+                {
+                    tracing::warn!(
+                        code = "DATA_CONSUMER_RECONNECT",
+                        index,
+                        "restarting data reaction consumer"
+                    );
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+            });
+        }
         core_data = Some(std::sync::Arc::new(bank_data::Data::new(
             pool,
             // The ledger's records in process or through its internal API (P5).

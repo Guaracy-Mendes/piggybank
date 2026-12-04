@@ -40,6 +40,7 @@ impl Data {
                 "account.changed",
                 "hold.changed",
                 "journal.batch-posted",
+                "consumer-token.created",
             ]
             .contains(&event.event_type.as_str())
         {
@@ -136,6 +137,26 @@ impl Data {
             }
             "product.published" => {
                 self.reference(&mut tx, event, "PRODUCT").await?;
+            }
+            "consumer-token.created" => {
+                // The developer-token security notice, from the ledger's announcement (P5 step 5D).
+                let person = event
+                    .data
+                    .get("personId")
+                    .and_then(Value::as_str)
+                    .and_then(|v| Uuid::parse_str(v).ok());
+                let Some(person) = person else {
+                    tx.rollback().await?;
+                    transport
+                        .quarantine(CONSUMER, event, "INVALID_TOKEN_FACT")
+                        .await?;
+                    return Ok(false);
+                };
+                sqlx::query("SELECT data.consumer_token_created($1,$2)")
+                    .bind(event.aggregate_id)
+                    .bind(person)
+                    .execute(&mut *tx)
+                    .await?;
             }
             "account.changed" => {
                 let source = account.expect("Registered account handler fetched its descriptor");

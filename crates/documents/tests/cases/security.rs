@@ -574,6 +574,24 @@ async fn privacy_restriction_and_personal_export_honour_purpose_and_subject_boun
         document["identityEvidence"]["status"],
         "RESTRICTED_EVIDENCE"
     );
+    // Each decided request is announced once; data queues one completion notice per request (P5 step 5D).
+    let alerts = bank_data::alerts::Alerts::new(s.db.module(Module::Data).await?);
+    let completions: Vec<Value> = sqlx::query_scalar("SELECT document FROM documents.outbox WHERE document->>'eventType'='data-request.completed' ORDER BY created_at")
+        .fetch_all(&s.db.migrator)
+        .await?;
+    assert_eq!(completions.len(), 2);
+    for event in completions {
+        let event: bank_platform::domain::EventEnvelope = serde_json::from_value(event)?;
+        assert!(event.validate().is_ok());
+        assert!(alerts.document_notice(&event).await?);
+        assert!(alerts.document_notice(&event).await?);
+    }
+    alerts.pool.close().await;
+    assert_eq!(
+        s.count("SELECT count(*) FROM data.notifications WHERE template='DATA_REQUEST_COMPLETED'")
+            .await?,
+        2
+    );
     let mine = s.r.customer_documents(&s.a, &s.alice).await?;
     assert_eq!(mine["dataRequests"].as_array().unwrap().len(), 2);
     assert_eq!(
