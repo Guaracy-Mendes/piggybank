@@ -139,6 +139,9 @@ impl Fixture {
             ),
             controls,
             liquidity: bank_data::liquidity::LiquidityFacts::Local(db.module(Module::Data).await?),
+            audit: bank_controls::audit::AuditPort::Local(bank_controls::audit::AuditLog::new(
+                db.module(Module::Controls).await?,
+            )),
             operations: Operations::new(db.module(Module::Platform).await?),
             client: GlClient::new(&base)?,
         };

@@ -31,7 +31,7 @@ Expected: failed records remain pending while later valid events can reach Contr
 5. For a lost append/acknowledgment, keep the original ID. If Controls already accepted it, native inquiry recovers the same event without appending a second one. Earlier uncertain attempt observations remain history.
 6. Check financial completion independently through the original Core receipt and existing payment/correction runbooks. Audit delivery neither posts nor reverses money.
 
-Expected: native evidence matches original ID, Finance stream and exact original payload. A damaged receipt link returns an integrity conflict and clears the prior UI proof; it does not silently become pending or delivered. A native receipt can be valid without an optional relay-attempt record, so inspect the receipt rather than inferring failure from missing attempt history.
+Expected: native evidence matches original ID, Finance stream and exact original payload. Since P5 step 7B finance reads that evidence through controls' internal API (`GET /internal/v1/controls/audit-events/{id}`, or in process), checks the event's chain digest itself, and keeps the receipt with its chain link (`finance.audit_receipt_links`); later checks verify the stored digest against that link and the pending record without reading controls' tables. A damaged receipt link returns an integrity conflict and clears the prior UI proof; it does not silently become pending or delivered. A native receipt can be valid without an optional relay-attempt record, so inspect the receipt rather than inferring failure from missing attempt history.
 
 ## Direct inquiry
 

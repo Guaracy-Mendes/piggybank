@@ -1,6 +1,6 @@
 use crate::Finance;
 use anyhow::{Result, ensure};
-use bank_controls::audit::{AuditLog, AuditRecord};
+use bank_controls::audit::AuditRecord;
 use bank_platform::domain::{ActorContext, fingerprint};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -31,10 +31,13 @@ impl Finance {
             .await?;
         Ok(())
     }
+    /// Confirms delivery from controls' own event for this id (its native receipt), never from the append's answer.
     async fn audit_confirmation(&self, id: Uuid) -> Result<bool> {
+        let event = self.audit.event(id).await?;
         Ok(
-            sqlx::query_scalar("SELECT finance.confirm_audit_delivery($1)")
+            sqlx::query_scalar("SELECT finance.confirm_audit_delivery($1,$2)")
                 .bind(id)
+                .bind(event)
                 .fetch_one(&self.pool)
                 .await?,
         )
@@ -55,9 +58,7 @@ impl Finance {
             Err(e) => return confirmation_error(&e),
         }
         // Append failures are uncertain. Only independent native receipt inquiry establishes delivery.
-        let _ = AuditLog::new(self.controls.pool.clone())
-            .append(id, "finance", &record)
-            .await;
+        let _ = self.audit.append(id, "finance", &record).await;
         match self.audit_confirmation(id).await {
             Ok(true) => "NATIVE_RECEIPT_CONFIRMED",
             Ok(false) => "APPEND_UNCONFIRMED",

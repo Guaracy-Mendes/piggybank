@@ -954,6 +954,130 @@
           }
         }
       }
+    },
+    "/internal/v1/controls/audit-events/{id}": {
+      "get": {
+        "operationId": "internalControlsAuditEvent",
+        "summary": "An audit event's facts, for a producer's native receipt check (full only for streams producers append remotely)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventFacts"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such event"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "internalControlsAppendAudit",
+        "summary": "Appends a producer's record as audit event {id} of its stream (finance)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "stream",
+                  "record"
+                ],
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "enum": [
+                      "finance"
+                    ]
+                  },
+                  "record": {
+                    "type": "object",
+                    "description": "The audit record, exactly as the producer holds it"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "digest"
+                  ],
+                  "properties": {
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Stream not appendable remotely, or refused"
+          },
+          "409": {
+            "description": "Conflicts with an existing event"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1245,6 +1369,38 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 8388608
+          }
+        }
+      },
+      "AuditEventFacts": {
+        "type": "object",
+        "required": [
+          "id",
+          "stream"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stream": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "description": "Only for streams producers append remotely"
+          },
+          "previousDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }

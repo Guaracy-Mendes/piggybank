@@ -182,3 +182,89 @@ impl AuditLog {
         Ok(bad == 0 && head_matches)
     }
 }
+
+/// Streams a service that does not hold controls' role may append to through controls' internal API, and read the
+/// events of (P5 step 7B). Each appends exactly the record it holds, with its own id.
+pub const REMOTE_STREAMS: [&str; 1] = ["finance"];
+
+impl AuditLog {
+    /// An appended event's facts, for a producer's native receipt check: `{id, stream, payload, previousDigest,
+    /// sequence, digest}`, or `None` when there is no event with this id.
+    pub async fn event(&self, id: Uuid) -> Result<Option<serde_json::Value>> {
+        Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',id,'stream',stream,'payload',payload,'previousDigest',previous_digest,'sequence',sequence,'digest',digest) FROM controls.audit_events WHERE id=$1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?)
+    }
+}
+
+/// A producer's way to controls' audit log: in process where it may hold controls' role, otherwise through
+/// `/internal/v1/controls/audit-events/{id}`.
+#[derive(Clone)]
+pub enum AuditPort {
+    Local(AuditLog),
+    Remote(bank_identity::internal::ServiceClient),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuditAppend {
+    pub stream: String,
+    pub record: AuditRecord,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuditDigest {
+    pub digest: String,
+}
+
+impl AuditPort {
+    pub async fn new(service: bank_platform::service::Service) -> Result<Self> {
+        Ok(if service.may_use(Module::Controls) {
+            Self::Local(AuditLog::new(Module::Controls.connect().await?))
+        } else {
+            Self::Remote(bank_identity::internal::ServiceClient::new()?)
+        })
+    }
+
+    /// Appends `record` as event `id` of `stream`; returns the event's digest.
+    pub async fn append(&self, id: Uuid, stream: &str, record: &AuditRecord) -> Result<String> {
+        match self {
+            Self::Local(log) => log.append(id, stream, record).await,
+            Self::Remote(client) => {
+                let body = AuditAppend {
+                    stream: stream.into(),
+                    record: record.clone(),
+                };
+                let answer: AuditDigest = client
+                    .post(
+                        bank_platform::service::Service::Controls,
+                        &format!("/internal/v1/controls/audit-events/{id}"),
+                        None,
+                        &body,
+                    )
+                    .await?;
+                Ok(answer.digest)
+            }
+        }
+    }
+
+    /// Event `id`'s facts, or `None` when controls has no such event.
+    pub async fn event(&self, id: Uuid) -> Result<Option<serde_json::Value>> {
+        match self {
+            Self::Local(log) => log.event(id).await,
+            Self::Remote(client) => {
+                let path = format!("/internal/v1/controls/audit-events/{id}");
+                match client
+                    .get(bank_platform::service::Service::Controls, &path, None)
+                    .await
+                {
+                    Ok(event) => Ok(Some(event)),
+                    Err(error) if bank_platform::remote::status_of(&error) == Some(404) => Ok(None),
+                    Err(error) => Err(error),
+                }
+            }
+        }
+    }
+}

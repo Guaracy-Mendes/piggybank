@@ -48,20 +48,6 @@
         "core.periodic_policy_canonical"
       ]
     },
-    "finance": {
-      "finance.audit_delivery_receipt": [
-        "controls.audit_events"
-      ],
-      "finance.confirm_audit_delivery": [
-        "controls.audit_events"
-      ],
-      "finance.guard_audit_pending": [
-        "controls.audit_events"
-      ],
-      "finance.record_liquidity_execution": [
-        "core.liquidity_action_receipts"
-      ]
-    },
     "ledger": {
       "core.activate_periodic": [
         "controls.change_proposals",

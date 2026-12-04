@@ -805,6 +805,16 @@ pub fn controls(
         .route("/internal/v1/controls/evidence/{id}", get(evidence_content))
         .route("/internal/v1/controls/support-cases", post(support_case))
         .with_state(Arc::new((identity.clone(), port)));
+    let audit = Router::new()
+        .route("/internal/v1/controls/audit-events/{id}", get(audit_event))
+        .route(
+            "/internal/v1/controls/audit-events/{id}",
+            post(audit_append),
+        )
+        .with_state(Arc::new((
+            identity.clone(),
+            bank_controls::audit::AuditLog::new(controls.pool.clone()),
+        )));
     Ok(Router::new()
         .route("/internal/v1/controls/person", get(controls_person))
         .route("/internal/v1/controls/roles", get(controls_roles))
@@ -814,7 +824,51 @@ pub fn controls(
             post(change_execution),
         )
         .with_state(Arc::new((identity, controls)))
-        .merge(journeys))
+        .merge(journeys)
+        .merge(audit))
+}
+
+type AuditState = Arc<(IdentityService, bank_controls::audit::AuditLog)>;
+
+/// Events of the streams producers append remotely are returned in full; for any other stream only the id and stream,
+/// so a producer sees an identity conflict without reading another stream's record.
+async fn audit_event(State(s): State<AuditState>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    match s.1.event(id).await {
+        Ok(Some(event))
+            if bank_controls::audit::REMOTE_STREAMS
+                .iter()
+                .any(|stream| event["stream"] == *stream) =>
+        {
+            Json(event).into_response()
+        }
+        Ok(Some(event)) => {
+            Json(serde_json::json!({"id": event["id"], "stream": event["stream"]})).into_response()
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => failure(error),
+    }
+}
+
+async fn audit_append(
+    State(s): State<AuditState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<bank_controls::audit::AuditAppend>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    if !bank_controls::audit::REMOTE_STREAMS.contains(&body.stream.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    reply(
+        s.1.append(id, &body.stream, &body.record)
+            .await
+            .map(|digest| bank_controls::audit::AuditDigest { digest }),
+    )
 }
 
 type JourneyControls = Arc<(IdentityService, ControlsPort<FilesystemStore>)>;

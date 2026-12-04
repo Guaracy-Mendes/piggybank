@@ -44,6 +44,8 @@ pub struct Finance {
     pub controls: Entitlements,
     /// Outflow history and the warehouse watermark for liquidity forecasting (data's facts, P5 step 7A).
     pub liquidity: bank_data::liquidity::LiquidityFacts,
+    /// Controls' audit log, for the finance stream's relay and native receipts (P5 step 7B).
+    pub audit: bank_controls::audit::AuditPort,
     pub operations: Operations,
     pub client: client::GlClient,
 }
@@ -72,6 +74,8 @@ pub async fn local() -> anyhow::Result<Arc<Finance>> {
             bank_platform::service::Service::from_env()?,
         )
         .await?,
+        audit: bank_controls::audit::AuditPort::new(bank_platform::service::Service::from_env()?)
+            .await?,
         operations: Operations::new(Module::Platform.connect().await?),
         client: client::GlClient::local()?,
     }))

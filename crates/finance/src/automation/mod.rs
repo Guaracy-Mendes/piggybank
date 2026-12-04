@@ -64,9 +64,21 @@ impl Finance {
                 checker,
             )
             .await?;
-        let mut recorded = self
-            .liquidity_call("finance.record_liquidity_execution($1,$2,$3)", actor, id)
-            .await?;
+        // The ledger's receipt: it booked exactly these details (it re-checks the digest) as this batch.
+        let receipt =
+            json!({"executionId": id, "batchId": batch, "detailsDigest": command["digest"]});
+        let (a, p, g) = self.liquidity_identity(actor).await?;
+        let mut recorded: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(granted(
+            "finance.record_liquidity_execution($1,$2,$3,$4)",
+            5,
+        )))
+        .bind(a)
+        .bind(p)
+        .bind(id)
+        .bind(receipt)
+        .bind(g)
+        .fetch_one(&self.pool)
+        .await?;
         recorded["created"] = json!(created);
         recorded["batchId"] = json!(batch);
         Ok(recorded)
