@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -92,6 +93,8 @@ if fields!=set(envelope["required"]) or fields!=set(envelope["properties"]):
 asyncapi=(ROOT/"contracts/asyncapi/piggybank.asyncapi.yaml").read_text()
 if "asyncapi: 3.0.0" not in asyncapi or "../events/envelope.schema.json" not in asyncapi:
     raise SystemExit("AsyncAPI document must be 3.0.0 and reference the event envelope schema")
+# The event catalog (P8): every staged event listed, every queue binding listed, the AsyncAPI document current.
+subprocess.run([sys.executable,str(ROOT/"scripts/event_catalog.py"),"--check"],cwd=ROOT,check=True)
 with tempfile.TemporaryDirectory() as temporary:
     target=Path(temporary)/"schema.d.ts"
     subprocess.run([str(ROOT/"scripts/npm.sh"),"exec","--","openapi-typescript",str(SPEC),"--output",str(target)],cwd=ROOT,check=True)

@@ -458,6 +458,15 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   - On a fresh cluster, image pulls delayed PostgreSQL, so iam-service crash-looped before its role existed and then sat in a five-minute restart backoff past the rollout timeout. `up` now restarts the workloads that need the new roles, and restarts any crash-looping pod before each wait.
 - **Not yet.** kind has no metrics-server, so the local HPAs stay at their minimum. The evidence volume is ReadWriteOnce on one node; more than one node needs an object store. Requests from the portals carry the portal pod's address, because the gateway replaces `X-Forwarded-For`. PostgreSQL and RabbitMQ run in-cluster, as single replicas.
 
+**P8 Documentation and verification, step 1: the domain event catalog.** Gated pipeline `.local/ci/20261204T125150Z` passed 34 of 34 steps. The AsyncAPI document described only the topology and the envelope; P1's per-event messages were never added, and P5 introduced events (person links, notices, quality cases, audit records, liquidity cases, periodic enrollment) that no contract listed.
+- **Catalog.** `contracts/events/catalog.json` lists the 30 event types the 8 producers stage, each with a summary and its payload fields. `scripts/event_catalog.py` renders `contracts/asyncapi/piggybank.asyncapi.yaml` from it and the worker's subscriptions. The document has one channel per producer exchange, a send operation per producer, a receive operation per queue and producer (12 queues, with AMQP queue bindings), and one message per event (the envelope plus the event's `eventType`, `producer` and `data` fields).
+- **Check.** `scripts/contracts.py` (and so CI) runs `event_catalog.py --check`, which fails when:
+  - code stages an unlisted event (an outbox insert or `stage_event` in a SQL function's current definition, or a Rust `EventEnvelope`);
+  - a listed event is staged nowhere;
+  - a queue binds an unlisted routing key;
+  - a local reference does not resolve;
+  - the rendered document is stale.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.

@@ -1,0 +1,323 @@
+{
+  "description": "Domain event catalog (API first, ADR 0003; completed in P8). One entry per producer and event type, with the payload fields of the envelope's `data`. scripts/event_catalog.py renders contracts/asyncapi/piggybank.asyncapi.yaml from it and the worker's subscriptions, and fails when a producer stages an event type this catalog does not list, or a consumer binds one it does not list.",
+  "events": [
+    {
+      "producer": "platform",
+      "type": "operation.changed",
+      "summary": "A long-running operation (job) changed state.",
+      "data": [
+        "operationId",
+        "kind",
+        "state"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "account.activated",
+      "summary": "An opened account was activated after onboarding.",
+      "data": [
+        "accountId"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "account.changed",
+      "summary": "An account's registration revision changed: its state or debit/credit blocks (including opening).",
+      "data": [
+        "accountId",
+        "state",
+        "debitBlocked",
+        "creditBlocked"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "customer.created",
+      "summary": "The ledger created the party for a customer identity.",
+      "data": [
+        "partyId",
+        "issuer",
+        "subject"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "profile.changed",
+      "summary": "A customer's verified contact profile changed.",
+      "data": [
+        "partyId",
+        "profileVersion",
+        "verificationRef"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "product.published",
+      "summary": "An approved product version was published.",
+      "data": [
+        "productVersionId",
+        "code",
+        "version"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "hold.changed",
+      "summary": "A funds hold on an operation changed state.",
+      "data": [
+        "accountId",
+        "state",
+        "submitted"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "journal.batch-posted",
+      "summary": "A balanced journal batch was posted (the only money movement).",
+      "data": [
+        "batchId",
+        "operationId"
+      ]
+    },
+    {
+      "producer": "core",
+      "type": "consumer-token.created",
+      "summary": "A customer created a developer token in the consumer workspace.",
+      "data": [
+        "tokenId",
+        "personId"
+      ]
+    },
+    {
+      "producer": "controls",
+      "type": "person.linked",
+      "summary": "Controls linked an identity (issuer and subject) to its canonical person.",
+      "data": [
+        "issuer",
+        "subject",
+        "personId"
+      ]
+    },
+    {
+      "producer": "controls",
+      "type": "case.changed",
+      "summary": "A case was opened or changed state.",
+      "data": [
+        "caseId",
+        "queue",
+        "severity",
+        "state"
+      ]
+    },
+    {
+      "producer": "controls",
+      "type": "control.changed",
+      "summary": "A controls check (verification, screening, risk) changed state.",
+      "data": [
+        "requestId",
+        "resourceId",
+        "kind",
+        "state"
+      ]
+    },
+    {
+      "producer": "controls",
+      "type": "recovery.completed",
+      "summary": "An account recovery completed for a person.",
+      "data": [
+        "recoveryId",
+        "personId",
+        "kind"
+      ]
+    },
+    {
+      "producer": "journeys",
+      "type": "application.changed",
+      "summary": "An onboarding application changed state.",
+      "data": [
+        "applicationId",
+        "state"
+      ]
+    },
+    {
+      "producer": "payments",
+      "type": "payment.changed",
+      "summary": "A payment intent changed state.",
+      "data": [
+        "paymentId",
+        "state",
+        "reasonCode"
+      ]
+    },
+    {
+      "producer": "payments",
+      "type": "credit.changed",
+      "summary": "An incoming credit movement changed state.",
+      "data": [
+        "movementId",
+        "state",
+        "reasonCode"
+      ]
+    },
+    {
+      "producer": "payments",
+      "type": "audit.recorded",
+      "summary": "A routing audit record for controls' audit chain (stream `routing`).",
+      "data": [
+        "auditId",
+        "stream",
+        "record"
+      ]
+    },
+    {
+      "producer": "finance",
+      "type": "audit.recorded",
+      "summary": "A liquidity audit record for controls' audit chain (stream `liquidity`).",
+      "data": [
+        "auditId",
+        "stream",
+        "record"
+      ]
+    },
+    {
+      "producer": "finance",
+      "type": "liquidity-case.requested",
+      "summary": "A liquidity escalation asks controls to open a case with the id finance chose.",
+      "data": [
+        "caseId",
+        "originId",
+        "queue",
+        "severity",
+        "nextAction"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "statement.published",
+      "summary": "A period statement version was published for an account's owners.",
+      "data": [
+        "versionId",
+        "accountId",
+        "periodStart",
+        "version",
+        "owners"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "data-request.completed",
+      "summary": "A data-subject request was decided.",
+      "data": [
+        "requestId",
+        "personId",
+        "kind",
+        "outcome"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "data-request.restricted",
+      "summary": "A processing restriction was decided; data applies it to its own records once.",
+      "data": [
+        "requestId",
+        "personId",
+        "purposes",
+        "actor",
+        "appliedAt"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "periodic.preview.reviewed",
+      "summary": "A customer acknowledged reviewing an exact periodic preview disclosure (no enrollment).",
+      "data": [
+        "reviewId",
+        "accountId",
+        "policyId",
+        "materialDigest",
+        "kind"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "periodic.enrollment.requested",
+      "summary": "A customer accepted exact periodic enrollment terms, pending the ledger's activation.",
+      "data": [
+        "consentId",
+        "accountId",
+        "offerId",
+        "status"
+      ]
+    },
+    {
+      "producer": "documents",
+      "type": "periodic.enrollment.withdrawn",
+      "summary": "A customer withdrew a pending periodic enrollment (after the ledger blocked its activation).",
+      "data": [
+        "consentId",
+        "accountId",
+        "offerId",
+        "status"
+      ]
+    },
+    {
+      "producer": "data",
+      "type": "master.reference-changed",
+      "summary": "A master-data reference was mapped to its canonical reference.",
+      "data": [
+        "referenceId",
+        "canonicalRef"
+      ]
+    },
+    {
+      "producer": "data",
+      "type": "data-quality.detected",
+      "summary": "A data-quality check opened an alert; controls opens its case with the id data chose.",
+      "data": [
+        "alertId",
+        "caseId",
+        "checkCode",
+        "resourceId",
+        "severity",
+        "nextAction"
+      ]
+    },
+    {
+      "producer": "data",
+      "type": "data-quality.acknowledged",
+      "summary": "A data-quality alert was acknowledged; controls closes its case.",
+      "data": [
+        "alertId",
+        "caseId",
+        "actor",
+        "personId"
+      ]
+    },
+    {
+      "producer": "data",
+      "type": "analytics.snapshot-published",
+      "summary": "The warehouse published a reconciled analytics snapshot.",
+      "data": [
+        "snapshotId",
+        "transform",
+        "transformVersion",
+        "purpose",
+        "businessFrom",
+        "businessTo",
+        "status",
+        "resultDigest",
+        "supersedes"
+      ]
+    },
+    {
+      "producer": "data",
+      "type": "audit.recorded",
+      "summary": "A warehouse audit record for controls' audit chain (stream `analytics`).",
+      "data": [
+        "auditId",
+        "stream",
+        "record"
+      ]
+    }
+  ]
+}
