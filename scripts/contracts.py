@@ -37,7 +37,7 @@ subprocess.run([str(ROOT/"scripts/npm.sh"),"exec","--","node","scripts/validate_
 SERVICE_OF_MODULE={"health":"controls","sessions":"controls","main":"controls","domain":"controls","approvals":"controls",
     "providers":"controls","cases":"controls","administration":"controls","monitoring":"controls","security":"controls",
     "metrics":"controls","partners":"controls","assisted":"controls","operations":"onboarding","journeys":"onboarding",
-    "servicing":"onboarding","accounts":"ledger","terms":"documents","consumer":"ledger","periodic_offers":"ledger","documents":"documents","analytics":"data",
+    "servicing":"onboarding","accounts":"ledger","terms":"documents","consumer":"ledger","periodic_offers":"documents","documents":"documents","analytics":"data",
     "audiences":"data","payments":"payments","atm":"payments","batch":"payments","routing":"payments","finance":"finance",
     "liquidity":"finance","delegations":"ledger","notifications":"data"}
 owner={}

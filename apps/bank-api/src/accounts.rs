@@ -14,14 +14,13 @@ use bank_core::{
     inquiry::{HistoryCursor, HistoryPage},
     profile::CustomerProfile,
 };
-use bank_documents::Terms;
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::AccountId;
 use chrono::NaiveDate;
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Core, Entitlements, Terms)>;
+type App = Arc<(IdentityService, Core, Entitlements)>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct HistoryQuery {
@@ -35,12 +34,7 @@ struct HistoryQuery {
 fn page_limit() -> i64 {
     50
 }
-pub fn router(
-    identity: IdentityService,
-    core: Core,
-    controls: Entitlements,
-    terms: Terms,
-) -> Router {
+pub fn router(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
     Router::new()
         .route("/api/v1/products", get(products))
         .route("/api/v1/accounts", get(accounts))
@@ -54,10 +48,6 @@ pub fn router(
             "/api/v1/accounts/{id}/periodic-disclosures/{policyId}",
             get(periodic_disclosure),
         )
-        .route(
-            "/api/v1/accounts/{id}/periodic-disclosures/{policyId}/review",
-            get(periodic_review).post(acknowledge_periodic_preview),
-        )
         .route("/api/v1/accounts/{id}/freeze", post(freeze))
         .route("/api/v1/accounts/{id}/closure", post(close))
         .route("/api/v1/profile", get(profile))
@@ -65,14 +55,9 @@ pub fn router(
             "/api/v1/accounts/{id}/service-requests",
             post(service_request),
         )
-        .with_state(Arc::new((identity, core, controls, terms)))
+        .with_state(Arc::new((identity, core, controls)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
-    if e.downcast_ref::<bank_documents::periodic::ReviewInputError>()
-        .is_some()
-    {
-        return StatusCode::UNPROCESSABLE_ENTITY;
-    }
     if e.downcast_ref::<bank_core::accruals::disclosures::DisclosureLimit>()
         .is_some()
     {
@@ -313,51 +298,6 @@ async fn periodic_disclosure(
         .periodic_disclosure(&app.2, &a.actor, AccountId(id), policy)
         .await
         .map(Json)
-        .map_err(error)
-}
-
-async fn periodic_review(
-    State(app): State<App>,
-    h: HeaderMap,
-    Path((id, policy)): Path<(Uuid, Uuid)>,
-) -> Result<Json<bank_documents::periodic::PreviewReviewReceipt>, StatusCode> {
-    let a = app.0.authenticate(&h, Trust::Customer, false).await?;
-    app.3
-        .periodic_preview_review(&app.1, &app.2, &a.actor, AccountId(id), policy)
-        .await
-        .map(Json)
-        .map_err(error)
-}
-
-async fn acknowledge_periodic_preview(
-    State(app): State<App>,
-    h: HeaderMap,
-    Path((id, policy)): Path<(Uuid, Uuid)>,
-    Json(input): Json<bank_documents::periodic::ReviewInput>,
-) -> Result<
-    (
-        StatusCode,
-        Json<bank_documents::periodic::PreviewReviewReceipt>,
-    ),
-    StatusCode,
-> {
-    let a = app.0.authenticate(&h, Trust::Customer, true).await?;
-    let key = h
-        .get("Idempotency-Key")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .filter(|id| !id.is_nil())
-        .ok_or(StatusCode::BAD_REQUEST)?;
-    app.3
-        .acknowledge_periodic_preview(
-            &app.1,
-            &app.2,
-            &a.actor,
-            (AccountId(id), policy, key),
-            &input,
-        )
-        .await
-        .map(|r| (StatusCode::CREATED, Json(r)))
         .map_err(error)
 }
 

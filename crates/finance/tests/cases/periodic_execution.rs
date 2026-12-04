@@ -117,8 +117,8 @@ async fn prepared_as(monthly: bool, amount: i64, withdraw_first: bool) -> Result
     let o = super::enrollment::offer(&f, &t, p.id).await?;
     let c = t
         .request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &super::enrollment::accept(&o),
@@ -159,8 +159,8 @@ async fn prepared_as(monthly: bool, amount: i64, withdraw_first: bool) -> Result
     if withdraw_first {
         let w = t
             .withdraw_periodic_enrollment(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 &a,
                 (account, o.material.id, Uuid::new_v4()),
                 &WithdrawalInput {
@@ -191,14 +191,14 @@ async fn prepared_as(monthly: bool, amount: i64, withdraw_first: bool) -> Result
     let first: NaiveDate =
         serde_json::from_value(active.receipt.unwrap().activation["firstPeriodStart"].clone())?;
     let view = t
-        .periodic_enrollment(&f.core, &f.controls, &a, account, o.material.id)
+        .periodic_enrollment(&f.docs_ledger, &f.authority, &a, account, o.material.id)
         .await?;
     view.validate()?;
     assert_eq!(view.status, "ACTIVE");
     assert!(
         t.withdraw_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &WithdrawalInput {

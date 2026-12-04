@@ -1,8 +1,9 @@
 //! Retained review of exact preview material. No financial consent or enrollment.
 use crate::Terms;
+use crate::facts;
 use anyhow::{Result, ensure};
-use bank_controls::entitlements::{Action, Entitlements};
-use bank_core::{Core, accruals::disclosures::DisclosureMaterial};
+use bank_controls::{authority::Authority, entitlements::Action};
+use bank_core::{accruals::disclosures::DisclosureMaterial, documents_port::DocumentsLedger};
 use bank_platform::domain::{AccountId, ActorContext, PartyId, TrustContext, fingerprint};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -71,15 +72,15 @@ impl PreviewReviewReceipt {
 impl Terms {
     async fn preview_owner(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         account: AccountId,
     ) -> Result<PartyId> {
         if actor.trust != TrustContext::Customer {
             return Err(sqlx::Error::RowNotFound.into());
         }
-        let authority = core.authority(account, Action::ReadAccount).await?;
+        let authority = ledger.authority(account, Action::ReadAccount).await?;
         if !controls
             .authorize(actor, Action::ReadAccount, Some(&authority), account.0)
             .await?
@@ -115,19 +116,19 @@ impl Terms {
     }
     pub async fn periodic_preview_review(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         account: AccountId,
         policy: Uuid,
     ) -> Result<PreviewReviewReceipt> {
-        let person = self.preview_owner(core, controls, actor, account).await?;
+        let person = self.preview_owner(ledger, controls, actor, account).await?;
         self.preview_receipt(person, account, policy).await
     }
     pub async fn acknowledge_periodic_preview(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         scope: (AccountId, Uuid, Uuid),
         input: &ReviewInput,
@@ -143,8 +144,23 @@ impl Terms {
                     .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)),
             ReviewInputError
         );
-        let person = self.preview_owner(core, controls, actor, account).await?;
+        let person = self.preview_owner(ledger, controls, actor, account).await?;
+        let account_facts = ledger.account(account).await?;
+        // A new review archives the ledger's current preview material; a replay or an existing review keeps the
+        // original, even if the ledger can no longer render it.
+        let known: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM documents.periodic_preview_reviews WHERE person_id=$1 AND account_id=$2 AND policy_id=$3) OR EXISTS(SELECT 1 FROM documents.periodic_review_requests WHERE issuer=$4 AND subject=$5 AND client_id=$6 AND request_key=$7)")
+            .bind(person.0).bind(account.0).bind(policy).bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key)
+            .fetch_one(&self.pool).await?;
+        let material = if known {
+            None
+        } else {
+            Some(ledger.disclosure(account, policy).await?)
+        };
         let mut tx = self.pool.begin().await?;
+        facts::json(&mut tx, "bank.periodic_account", &account_facts).await?;
+        if let Some(material) = &material {
+            facts::json(&mut tx, "bank.periodic_disclosure", material).await?;
+        }
         let id: Uuid = sqlx::query_scalar(
             "SELECT documents.acknowledge_periodic_preview($1,$2,$3,$4,$5,$6,$7)",
         )
@@ -169,6 +185,7 @@ impl Terms {
             receipt.review.id == id,
             "Original preview review receipt required"
         );
+        Self::still_owner(&mut tx, ledger, account, person).await?;
         tx.commit().await?;
         Ok(receipt)
     }

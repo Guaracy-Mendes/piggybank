@@ -10,7 +10,8 @@ pub(super) async fn setup() -> Result<(Fixture, Terms, ActorContext, AccountId, 
 pub(super) async fn offer(f: &Fixture, t: &Terms, policy: Uuid) -> Result<PublishedOffer> {
     let r = t
         .stage_periodic_offer(
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &f.maker,
             Uuid::new_v4(),
             &OfferInput {
@@ -19,10 +20,10 @@ pub(super) async fn offer(f: &Fixture, t: &Terms, policy: Uuid) -> Result<Publis
             },
         )
         .await?;
-    t.approve_periodic_offer(&f.controls, &f.checker, r.id, &r.digest)
+    t.approve_periodic_offer(&f.authority, &f.checker, r.id, &r.digest)
         .await?;
     Ok(
-        t.publish_periodic_offer(&f.controls, &f.maker, r.id, &r.digest)
+        t.publish_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, r.id, &r.digest)
             .await?
             .publication
             .unwrap(),
@@ -48,41 +49,41 @@ async fn offer_has_independent_exact_approval_and_stable_publication_without_rei
         reason: "Separately approve synthetic financial enrollment material".into(),
     };
     let x = t
-        .stage_periodic_offer(&f.controls, &f.maker, key, &input)
+        .stage_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, key, &input)
         .await?;
     let y = t
-        .stage_periodic_offer(&f.controls, &f.maker, key, &input)
+        .stage_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, key, &input)
         .await?;
     assert_eq!(x.id, y.id);
     assert_eq!(x.state, "STAGED");
     assert!(
-        t.customer_periodic_offer(&f.core, &f.controls, &a, account, x.id)
+        t.customer_periodic_offer(&f.docs_ledger, &f.authority, &a, account, x.id)
             .await
             .is_err()
     );
     assert!(
-        t.publish_periodic_offer(&f.controls, &f.maker, x.id, &x.digest)
+        t.publish_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, x.id, &x.digest)
             .await
             .is_err()
     );
     assert!(
-        t.approve_periodic_offer(&f.controls, &f.maker, x.id, &x.digest)
+        t.approve_periodic_offer(&f.authority, &f.maker, x.id, &x.digest)
             .await
             .is_err()
     );
     assert!(
-        t.approve_periodic_offer(&f.controls, &f.checker, x.id, &"0".repeat(64))
+        t.approve_periodic_offer(&f.authority, &f.checker, x.id, &"0".repeat(64))
             .await
             .is_err()
     );
-    t.approve_periodic_offer(&f.controls, &f.checker, x.id, &x.digest)
+    t.approve_periodic_offer(&f.authority, &f.checker, x.id, &x.digest)
         .await?;
     let x = t
-        .publish_periodic_offer(&f.controls, &f.maker, x.id, &x.digest)
+        .publish_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, x.id, &x.digest)
         .await?;
     assert_eq!(x.state, "PUBLISHED");
     let p = t
-        .customer_periodic_offer(&f.core, &f.controls, &a, account, x.id)
+        .customer_periodic_offer(&f.docs_ledger, &f.authority, &a, account, x.id)
         .await?;
     p.validate()?;
     assert_eq!(p.digest, x.digest);
@@ -99,7 +100,7 @@ async fn offer_has_independent_exact_approval_and_stable_publication_without_rei
         assert!(!public.contains(private));
     }
     let replay = t
-        .publish_periodic_offer(&f.controls, &f.maker, x.id, &x.digest)
+        .publish_periodic_offer(&f.docs_ledger, &f.authority, &f.maker, x.id, &x.digest)
         .await?
         .publication
         .unwrap();
@@ -128,15 +129,15 @@ async fn customer_accepts_exact_terms_once_with_future_day_and_withdraws_without
     let input = accept(&o);
     let (c, d) = tokio::join!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, key),
             &input
         ),
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &input
@@ -159,8 +160,8 @@ async fn customer_accepts_exact_terms_once_with_future_day_and_withdraws_without
     let wk = Uuid::new_v4();
     let w = t
         .withdraw_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, wk),
             &withdraw,
@@ -171,8 +172,8 @@ async fn customer_accepts_exact_terms_once_with_future_day_and_withdraws_without
     assert_eq!(w.consent_digest, c.consent_digest);
     let replay = t
         .request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, key),
             &input,
@@ -182,8 +183,8 @@ async fn customer_accepts_exact_terms_once_with_future_day_and_withdraws_without
     assert_eq!(replay.withdrawal_digest, w.withdrawal_digest);
     assert!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &input
@@ -193,8 +194,8 @@ async fn customer_accepts_exact_terms_once_with_future_day_and_withdraws_without
     );
     let wr = t
         .withdraw_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &withdraw,
@@ -221,8 +222,8 @@ async fn financial_consent_rejects_false_digest_foreign_staff_joint_and_restrict
     no.accepted = false;
     assert!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &no
@@ -234,8 +235,8 @@ async fn financial_consent_rejects_false_digest_foreign_staff_joint_and_restrict
     no.offer_digest = "0".repeat(64);
     assert!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &no
@@ -247,14 +248,14 @@ async fn financial_consent_rejects_false_digest_foreign_staff_joint_and_restrict
     foreign.subject = "foreign-enrollment".into();
     for actor in [&foreign, &f.maker] {
         assert!(
-            t.customer_periodic_offer(&f.core, &f.controls, actor, account, o.material.id)
+            t.customer_periodic_offer(&f.docs_ledger, &f.authority, actor, account, o.material.id)
                 .await
                 .is_err()
         );
         assert!(
             t.request_periodic_enrollment(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 actor,
                 (account, o.material.id, Uuid::new_v4()),
                 &accept(&o)
@@ -269,8 +270,8 @@ async fn financial_consent_rejects_false_digest_foreign_staff_joint_and_restrict
         .await?;
     assert!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &accept(&o)
@@ -298,8 +299,8 @@ async fn financial_consent_rejects_false_digest_foreign_staff_joint_and_restrict
     .await?;
     assert!(
         t.request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &accept(&o)
@@ -322,8 +323,8 @@ async fn published_history_and_consent_survive_live_source_damage_but_new_accept
     let o = offer(&f, &t, policy).await?;
     let c = t
         .request_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &accept(&o),
@@ -337,21 +338,21 @@ async fn published_history_and_consent_survive_live_source_damage_but_new_accept
         .execute(&f.db.migrator)
         .await?;
     assert_eq!(
-        t.customer_periodic_offer(&f.core, &f.controls, &a, account, o.material.id)
+        t.customer_periodic_offer(&f.docs_ledger, &f.authority, &a, account, o.material.id)
             .await?
             .digest,
         o.digest
     );
     assert_eq!(
-        t.periodic_enrollment(&f.core, &f.controls, &a, account, o.material.id)
+        t.periodic_enrollment(&f.docs_ledger, &f.authority, &a, account, o.material.id)
             .await?
             .consent_digest,
         c.consent_digest
     );
     let w = t
         .withdraw_periodic_enrollment(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &a,
             (account, o.material.id, Uuid::new_v4()),
             &WithdrawalInput {
@@ -369,7 +370,7 @@ async fn published_history_and_consent_survive_live_source_damage_but_new_accept
         .execute(&f.db.migrator)
         .await?;
     assert!(
-        t.periodic_enrollment(&f.core, &f.controls, &a, account, o.material.id)
+        t.periodic_enrollment(&f.docs_ledger, &f.authority, &a, account, o.material.id)
             .await
             .is_err()
     );
@@ -380,7 +381,8 @@ async fn offer_publication_rechecks_approval_expiry_after_native_lock_wait() -> 
     let (f, t, _a, _account, policy) = setup().await?;
     let x = t
         .stage_periodic_offer(
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &f.maker,
             Uuid::new_v4(),
             &OfferInput {
@@ -389,7 +391,7 @@ async fn offer_publication_rechecks_approval_expiry_after_native_lock_wait() -> 
             },
         )
         .await?;
-    t.approve_periodic_offer(&f.controls, &f.checker, x.id, &x.digest)
+    t.approve_periodic_offer(&f.authority, &f.checker, x.id, &x.digest)
         .await?;
     let mut block = f.db.migrator.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,202))")
@@ -397,11 +399,12 @@ async fn offer_publication_rechecks_approval_expiry_after_native_lock_wait() -> 
         .execute(&mut *block)
         .await?;
     let tt = t.clone();
-    let controls = f.controls.clone();
+    let controls = f.authority.clone();
+    let ledger = f.docs_ledger.clone();
     let actor = f.maker.clone();
     let digest = x.digest.clone();
     let task = tokio::spawn(async move {
-        tt.publish_periodic_offer(&controls, &actor, x.id, &digest)
+        tt.publish_periodic_offer(&ledger, &controls, &actor, x.id, &digest)
             .await
     });
     let mut waiting = false;

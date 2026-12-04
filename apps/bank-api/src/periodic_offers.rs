@@ -4,20 +4,22 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use bank_controls::entitlements::Entitlements;
-use bank_core::Core;
-use bank_documents::{Terms, offers::*};
+use bank_controls::authority::{Authority, FinanceAccess};
+use bank_core::documents_port::DocumentsLedger;
+use bank_documents::{Terms, offers::*, periodic::*};
 use bank_identity::{IdentityService, Trust};
 use bank_platform::domain::{AccountId, ActorContext};
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
-type App = Arc<(IdentityService, Core, Terms, Entitlements)>;
+/// Documents' periodic offers, enrollment consents and preview reviews (P5 step 9D: served by the documents service,
+/// which asks the ledger and controls for their facts).
+type App = Arc<(IdentityService, DocumentsLedger, Terms, Authority)>;
 pub fn router(
     identity: IdentityService,
-    core: Core,
+    ledger: DocumentsLedger,
     terms: Terms,
-    controls: Entitlements,
+    controls: Authority,
 ) -> Router {
     Router::new()
         .route(
@@ -46,11 +48,25 @@ pub fn router(
             "/api/v1/accounts/{id}/periodic-offers/{offerId}/withdrawal",
             post(withdraw),
         )
-        .with_state(Arc::new((identity, core, terms, controls)))
+        .route(
+            "/api/v1/accounts/{id}/periodic-disclosures/{policyId}/review",
+            get(periodic_review).post(acknowledge_periodic_preview),
+        )
+        .with_state(Arc::new((identity, ledger, terms, controls)))
 }
 fn error(e: anyhow::Error) -> StatusCode {
-    if e.downcast_ref::<OfferInputError>().is_some() {
+    if e.downcast_ref::<OfferInputError>().is_some()
+        || e.downcast_ref::<ReviewInputError>().is_some()
+    {
         return StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    // The ledger's or controls' answer over their internal APIs.
+    if let Some(status) = bank_platform::remote::status_of(&e) {
+        return match status {
+            404 => StatusCode::NOT_FOUND,
+            400..=499 => StatusCode::CONFLICT,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        };
     }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
@@ -78,12 +94,17 @@ async fn staff(
     checker: bool,
 ) -> Result<ActorContext, StatusCode> {
     let identity = a.0.authenticate(h, Trust::Workforce, write).await?;
-    let allowed = if checker {
-        a.3.finance_approval_authorized(&identity.actor).await
+    let access = if checker {
+        FinanceAccess::Approve
+    } else if write {
+        FinanceAccess::Write
     } else {
-        a.3.finance_authorized(&identity.actor, write).await
-    }
-    .map_err(error)?;
+        FinanceAccess::Read
+    };
+    let allowed =
+        a.3.finance_access(&identity.actor, access)
+            .await
+            .map_err(error)?;
     if !allowed {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -118,7 +139,7 @@ async fn stage(
     Json(input): Json<OfferInput>,
 ) -> Result<(StatusCode, Json<OfferRequest>), StatusCode> {
     let actor = staff(&a, &h, true, false).await?;
-    a.2.stage_periodic_offer(&a.3, &actor, key(&h)?, &input)
+    a.2.stage_periodic_offer(&a.1, &a.3, &actor, key(&h)?, &input)
         .await
         .map(|r| (StatusCode::ACCEPTED, Json(r)))
         .map_err(error)
@@ -142,7 +163,7 @@ async fn publish(
     Json(input): Json<Digest>,
 ) -> Result<Json<OfferRequest>, StatusCode> {
     let actor = staff(&a, &h, true, false).await?;
-    a.2.publish_periodic_offer(&a.3, &actor, id, &input.details_digest)
+    a.2.publish_periodic_offer(&a.1, &a.3, &actor, id, &input.details_digest)
         .await
         .map(Json)
         .map_err(error)
@@ -203,4 +224,33 @@ async fn withdraw(
         .await
         .map(|r| (StatusCode::CREATED, Json(r)))
         .map_err(error)
+}
+async fn periodic_review(
+    State(a): State<App>,
+    h: HeaderMap,
+    Path((id, policy)): Path<(Uuid, Uuid)>,
+) -> Result<Json<PreviewReviewReceipt>, StatusCode> {
+    let actor = a.0.authenticate(&h, Trust::Customer, false).await?.actor;
+    a.2.periodic_preview_review(&a.1, &a.3, &actor, AccountId(id), policy)
+        .await
+        .map(Json)
+        .map_err(error)
+}
+async fn acknowledge_periodic_preview(
+    State(a): State<App>,
+    h: HeaderMap,
+    Path((id, policy)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ReviewInput>,
+) -> Result<(StatusCode, Json<PreviewReviewReceipt>), StatusCode> {
+    let actor = a.0.authenticate(&h, Trust::Customer, true).await?.actor;
+    a.2.acknowledge_periodic_preview(
+        &a.1,
+        &a.3,
+        &actor,
+        (AccountId(id), policy, key(&h)?),
+        &input,
+    )
+    .await
+    .map(|r| (StatusCode::CREATED, Json(r)))
+    .map_err(error)
 }

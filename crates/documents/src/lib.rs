@@ -1,4 +1,5 @@
 //! Immutable synthetic terms and attributable, scope-bound acceptance evidence.
+mod facts;
 pub mod offers;
 pub mod periodic;
 pub mod port;

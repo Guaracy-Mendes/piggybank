@@ -4,8 +4,9 @@
 //! internal API (`/internal/v1/controls/...`). Controls applies the same checks either way.
 use crate::{
     cases::{CaseKind, Cases, NewCase},
-    entitlements::Entitlements,
+    entitlements::{Action, Entitlements, ResourceAuthority},
     governance::{ApprovedChange, ChangeKind, ChangeRecord},
+    port::{Authorization, AuthorizationRequest},
 };
 use anyhow::{Result, ensure};
 use bank_identity::internal::ServiceClient;
@@ -101,6 +102,39 @@ impl Authority {
                     )
                     .await?;
                 Ok((PartyId(roles.person_id), roles.roles))
+            }
+        }
+    }
+
+    /// Whether the actor may perform `action`, on the resource whose authority its owner reported when there is one.
+    pub async fn authorize(
+        &self,
+        actor: &ActorContext,
+        action: Action,
+        resource: Option<&ResourceAuthority>,
+        correlation: Uuid,
+    ) -> Result<bool> {
+        match self {
+            Authority::Local(controls) => {
+                controls
+                    .authorize(actor, action, resource, correlation)
+                    .await
+            }
+            Authority::Remote(client) => {
+                let body = AuthorizationRequest {
+                    action: action.code().into(),
+                    resource: resource.cloned(),
+                    correlation_id: correlation,
+                };
+                let answer: Authorization = client
+                    .post(
+                        Service::Controls,
+                        "/internal/v1/controls/authorizations",
+                        Some(actor),
+                        &body,
+                    )
+                    .await?;
+                Ok(answer.allowed)
             }
         }
     }

@@ -140,18 +140,11 @@ async fn main() -> anyhow::Result<()> {
                 identity.clone(),
                 core.clone(),
                 controls.clone(),
-                bank_documents::Terms::new(Module::Documents.connect().await?),
             ))
             .merge(consumer::router(
                 identity.clone(),
                 core.clone(),
                 bank_controls::ledger_port::LedgerControls::new(service, identity.clone()).await?,
-            ))
-            .merge(periodic_offers::router(
-                identity.clone(),
-                core.clone(),
-                bank_documents::Terms::new(Module::Documents.connect().await?),
-                controls.clone(),
             ))
             .merge(delegations::router(
                 identity.clone(),
@@ -173,6 +166,12 @@ async fn main() -> anyhow::Result<()> {
             .merge(terms::router(bank_documents::Terms::new(
                 Module::Documents.connect().await?,
             )))
+            .merge(periodic_offers::router(
+                identity.clone(),
+                bank_core::documents_port::DocumentsLedger::new(service).await?,
+                bank_documents::Terms::new(Module::Documents.connect().await?),
+                authority.clone(),
+            ))
             .merge(documents::router(
                 identity.clone(),
                 bank_documents::statements::Records::new(

@@ -47,8 +47,8 @@ async fn preview_review_native_renderer_matches_original_daily_and_exact_monthly
     let before:Value=sqlx::query_scalar("SELECT jsonb_build_object('journals',(SELECT count(*) FROM core.journal_batches),'positions',(SELECT jsonb_agg(jsonb_build_array(id,booked,held,version) ORDER BY id) FROM core.ledger_accounts))").fetch_one(&f.db.migrator).await?;
     let first = terms
         .acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &actor,
             (account, policy, Uuid::new_v4()),
             &review_input(&disclosure.digest),
@@ -105,8 +105,8 @@ async fn preview_review_native_renderer_matches_original_daily_and_exact_monthly
     tx.rollback().await?;
     let second = terms
         .acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &actor,
             (account, monthly.id, Uuid::new_v4()),
             &review_input(&rendered.digest),
@@ -150,15 +150,15 @@ async fn preview_review_concurrent_keys_and_canonical_aliases_recover_one_origin
     let key = Uuid::new_v4();
     let (a, b) = tokio::join!(
         terms.acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &actor,
             (account, policy, key),
             &input
         ),
         terms.acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &actor,
             (account, policy, Uuid::new_v4()),
             &input
@@ -180,8 +180,8 @@ async fn preview_review_concurrent_keys_and_canonical_aliases_recover_one_origin
         .await?;
     let c = terms
         .acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &alias,
             (account, policy, Uuid::new_v4()),
             &input,
@@ -189,7 +189,13 @@ async fn preview_review_concurrent_keys_and_canonical_aliases_recover_one_origin
         .await?;
     assert_eq!(a.digest, c.digest);
     let replay = terms
-        .acknowledge_periodic_preview(&f.core, &f.controls, &actor, (account, policy, key), &input)
+        .acknowledge_periodic_preview(
+            &f.docs_ledger,
+            &f.authority,
+            &actor,
+            (account, policy, key),
+            &input,
+        )
         .await?;
     assert_eq!(a.digest, replay.digest);
     assert_eq!(review_count(&f).await?, 1);
@@ -219,8 +225,8 @@ async fn preview_review_concurrent_keys_and_canonical_aliases_recover_one_origin
     assert!(
         terms
             .acknowledge_periodic_preview(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 &actor,
                 (account, policy, key),
                 &review_input(&"0".repeat(64))
@@ -248,8 +254,8 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
     assert!(
         terms
             .acknowledge_periodic_preview(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 &actor,
                 (account, policy, Uuid::new_v4()),
                 &no
@@ -261,8 +267,8 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
         assert!(
             terms
                 .acknowledge_periodic_preview(
-                    &f.core,
-                    &f.controls,
+                    &f.docs_ledger,
+                    &f.authority,
                     &actor,
                     (account, policy, Uuid::new_v4()),
                     &review_input(&digest)
@@ -274,8 +280,8 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
     assert!(
         terms
             .acknowledge_periodic_preview(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 &actor,
                 (account, policy, Uuid::nil()),
                 &input
@@ -291,8 +297,8 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
         assert!(
             terms
                 .acknowledge_periodic_preview(
-                    &f.core,
-                    &f.controls,
+                    &f.docs_ledger,
+                    &f.authority,
                     who,
                     (account, policy, Uuid::new_v4()),
                     &input
@@ -302,14 +308,14 @@ async fn preview_review_requires_explicit_exact_material_current_owner_and_narro
         );
         assert!(
             terms
-                .periodic_preview_review(&f.core, &f.controls, who, account, policy)
+                .periodic_preview_review(&f.docs_ledger, &f.authority, who, account, policy)
                 .await
                 .is_err()
         );
     }
     assert!(
         terms
-            .periodic_preview_review(&f.core, &f.controls, &actor, account, policy)
+            .periodic_preview_review(&f.docs_ledger, &f.authority, &actor, account, policy)
             .await
             .is_err()
     );
@@ -343,7 +349,13 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
     let input = review_input(&disclosure.digest);
     let key = Uuid::new_v4();
     let original = terms
-        .acknowledge_periodic_preview(&f.core, &f.controls, &actor, (account, policy, key), &input)
+        .acknowledge_periodic_preview(
+            &f.docs_ledger,
+            &f.authority,
+            &actor,
+            (account, policy, key),
+            &input,
+        )
         .await?;
     sqlx::query("ALTER TABLE core.periodic_policies DISABLE TRIGGER USER")
         .execute(&f.db.migrator)
@@ -359,7 +371,7 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
             .is_err()
     );
     let archived = terms
-        .periodic_preview_review(&f.core, &f.controls, &actor, account, policy)
+        .periodic_preview_review(&f.docs_ledger, &f.authority, &actor, account, policy)
         .await?;
     assert_eq!(archived.digest, original.digest);
     assert_eq!(archived.review.material_digest, disclosure.digest);
@@ -367,8 +379,8 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
         assert_eq!(
             terms
                 .acknowledge_periodic_preview(
-                    &f.core,
-                    &f.controls,
+                    &f.docs_ledger,
+                    &f.authority,
                     &actor,
                     (account, policy, k),
                     &input
@@ -388,15 +400,15 @@ async fn preview_review_retains_original_material_after_source_damage_and_recove
         .await?;
     assert!(
         terms
-            .periodic_preview_review(&f.core, &f.controls, &actor, account, policy)
+            .periodic_preview_review(&f.docs_ledger, &f.authority, &actor, account, policy)
             .await
             .is_err()
     );
     assert!(
         terms
             .acknowledge_periodic_preview(
-                &f.core,
-                &f.controls,
+                &f.docs_ledger,
+                &f.authority,
                 &actor,
                 (account, policy, key),
                 &input
@@ -421,8 +433,8 @@ async fn preview_review_rechecks_owner_after_a_real_native_request_lock_wait() -
     let key = Uuid::new_v4();
     let mut block = f.db.migrator.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text,$4::uuid)::text,193))").bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).execute(&mut *block).await?;
-    let core = f.core.clone();
-    let controls = f.controls.clone();
+    let core = f.docs_ledger.clone();
+    let controls = f.authority.clone();
     let task = tokio::spawn(async move {
         terms
             .acknowledge_periodic_preview(&core, &controls, &actor, (account, policy, key), &input)
@@ -462,8 +474,8 @@ async fn preview_review_archive_and_private_attribution_are_immutable_and_indepe
     );
     let original = terms
         .acknowledge_periodic_preview(
-            &f.core,
-            &f.controls,
+            &f.docs_ledger,
+            &f.authority,
             &actor,
             (account, policy, Uuid::new_v4()),
             &input,
@@ -485,7 +497,7 @@ async fn preview_review_archive_and_private_attribution_are_immutable_and_indepe
     }
     assert_eq!(
         terms
-            .periodic_preview_review(&f.core, &f.controls, &actor, account, policy)
+            .periodic_preview_review(&f.docs_ledger, &f.authority, &actor, account, policy)
             .await?
             .digest,
         original.digest
@@ -499,7 +511,7 @@ async fn preview_review_archive_and_private_attribution_are_immutable_and_indepe
         .await?;
     assert!(
         terms
-            .periodic_preview_review(&f.core, &f.controls, &actor, account, policy)
+            .periodic_preview_review(&f.docs_ledger, &f.authority, &actor, account, policy)
             .await
             .is_err()
     );

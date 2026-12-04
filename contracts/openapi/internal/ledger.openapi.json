@@ -5121,6 +5121,289 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/periodic-accounts/{id}": {
+      "get": {
+        "operationId": "internalLedgerPeriodicAccount",
+        "summary": "An account's periodic facts for documents: product, state, kind, blocks, current owners and the ledger's periodic clock",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "accountId",
+                    "productVersionId",
+                    "state",
+                    "kind",
+                    "debitBlocked",
+                    "creditBlocked",
+                    "owners",
+                    "clock"
+                  ],
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "productVersionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "debitBlocked": {
+                      "type": "boolean"
+                    },
+                    "creditBlocked": {
+                      "type": "boolean"
+                    },
+                    "owners": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "clock": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Unknown account"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/periodic-accounts/{id}/disclosures/{policy}": {
+      "get": {
+        "operationId": "internalLedgerPeriodicDisclosure",
+        "summary": "The approved preview material of a policy for an account, which documents archives with a customer's review",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "policy",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview material",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "material"
+                  ],
+                  "properties": {
+                    "material": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "404": {
+            "description": "Unknown account or policy, or a policy for another product"
+          },
+          "409": {
+            "description": "Policy integrity conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/periodic-consents/{id}/activation": {
+      "get": {
+        "operationId": "internalLedgerPeriodicConsentActivation",
+        "summary": "The activation of an enrollment consent, or null",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "consentId",
+                    "activation"
+                  ],
+                  "properties": {
+                    "consentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "activation": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The activation receipt: activation document, digest and whether it is stopped."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Activation integrity conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/periodic-consents/{id}/withdrawal-block": {
+      "post": {
+        "operationId": "internalLedgerPeriodicWithdrawalBlock",
+        "summary": "Blocks a consent's activation before documents records its withdrawal; refused once the consent is activated",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Documents' facts of the consent (GET /internal/v1/documents/periodic-consents/{id}).",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Blocked (idempotent)"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "409": {
+            "description": "Already activated, or the facts conflict with the ledger's record"
+          }
+        }
+      }
     }
   },
   "components": {

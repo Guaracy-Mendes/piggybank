@@ -1,9 +1,14 @@
 //! Separately approved enrollment terms and explicit consent; Core owns activation and money.
 use crate::Terms;
+use crate::facts;
 use anyhow::{Result, ensure};
-use bank_controls::{entitlements::Entitlements, governance::ChangeKind};
-use bank_core::{Core, accruals::PeriodicPolicy};
-use bank_platform::domain::{AccountId, ActorContext, TrustContext, fingerprint};
+use bank_controls::{
+    authority::{Authority, FinanceAccess},
+    entitlements::Action,
+    governance::ChangeKind,
+};
+use bank_core::{accruals::PeriodicPolicy, documents_port::DocumentsLedger};
+use bank_platform::domain::{AccountId, ActorContext, PartyId, TrustContext, fingerprint};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -236,22 +241,60 @@ fn decode_enrollment(raw: Option<serde_json::Value>) -> Result<EnrollmentView> {
     );
     Ok(result)
 }
+/// The customer's person and the ledger's facts of an account the customer may read and owns (P5 step 9D). Anything
+/// else reads as not found.
+pub(crate) async fn customer_account(
+    ledger: &DocumentsLedger,
+    controls: &Authority,
+    actor: &ActorContext,
+    account: AccountId,
+) -> Result<(PartyId, serde_json::Value)> {
+    if actor.trust != TrustContext::Customer {
+        return Err(sqlx::Error::RowNotFound.into());
+    }
+    let authority = ledger.authority(account, Action::ReadAccount).await?;
+    if !controls
+        .authorize(actor, Action::ReadAccount, Some(&authority), account.0)
+        .await?
+    {
+        return Err(sqlx::Error::RowNotFound.into());
+    }
+    let person = controls.person(actor).await?;
+    let facts = ledger.account(account).await?;
+    if !facts::owns(&facts, person.0) || facts["productVersionId"].as_str().is_none() {
+        return Err(sqlx::Error::RowNotFound.into());
+    }
+    Ok((person, facts))
+}
+fn product(facts: &serde_json::Value) -> Result<Uuid> {
+    Ok(Uuid::parse_str(
+        facts["productVersionId"]
+            .as_str()
+            .ok_or(sqlx::Error::RowNotFound)?,
+    )?)
+}
 impl Terms {
     async fn offer_staff(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         write: bool,
     ) -> Result<()> {
+        let access = if write {
+            FinanceAccess::Write
+        } else {
+            FinanceAccess::Read
+        };
         ensure!(
-            controls.finance_authorized(actor, write).await?,
+            controls.finance_access(actor, access).await?,
             "Current Finance authority required"
         );
         Ok(())
     }
     pub async fn stage_periodic_offer(
         &self,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         key: Uuid,
         input: &OfferInput,
@@ -266,7 +309,24 @@ impl Terms {
             OfferInputError
         );
         let person = controls.person(actor).await?;
+        // A new request renders the ledger's current policy; a replay returns the original request.
+        let replay: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM documents.periodic_offer_requests WHERE issuer=$1 AND subject=$2 AND client_id=$3 AND request_key=$4)")
+            .bind(&actor.issuer).bind(&actor.subject).bind(&actor.client_id).bind(key).fetch_one(&self.pool).await?;
+        let policy = if replay {
+            None
+        } else {
+            Some(
+                ledger
+                    .policy(input.policy_id)
+                    .await?
+                    .ok_or(sqlx::Error::RowNotFound)?,
+            )
+        };
         let mut tx = self.pool.begin().await?;
+        if let Some(policy) = &policy {
+            facts::policy(&mut tx, policy).await?;
+        }
+        facts::people(&mut tx, controls, &[person.0]).await?;
         let id: Uuid = sqlx::query_scalar("SELECT documents.stage_periodic_offer($1,$2,$3,$4,$5)")
             .bind(input.policy_id)
             .bind(key)
@@ -287,7 +347,7 @@ impl Terms {
     }
     pub async fn periodic_offer_request(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
     ) -> Result<OfferRequest> {
@@ -349,7 +409,7 @@ impl Terms {
     }
     pub async fn periodic_offer_requests(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
     ) -> Result<Vec<OfferRequest>> {
         self.offer_staff(controls, actor, false).await?;
@@ -362,13 +422,15 @@ impl Terms {
     }
     pub async fn approve_periodic_offer(
         &self,
-        controls: &Entitlements,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
         digest: &str,
     ) -> Result<OfferRequest> {
         ensure!(
-            controls.finance_approval_authorized(actor).await?,
+            controls
+                .finance_access(actor, FinanceAccess::Approve)
+                .await?,
             "Current Finance checker required"
         );
         let request = self.periodic_offer_request(controls, actor, id).await?;
@@ -404,7 +466,8 @@ impl Terms {
     }
     pub async fn publish_periodic_offer(
         &self,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         id: Uuid,
         digest: &str,
@@ -416,13 +479,46 @@ impl Terms {
             person.0 == request.maker_person && request.digest == digest,
             "Original exact maker publication required"
         );
+        let published: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM documents.periodic_offers WHERE id=$1)",
+        )
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await?;
+        // A new publication re-renders the ledger's current policy; a replay returns the original publication.
+        let policy = if published {
+            None
+        } else {
+            Some(
+                ledger
+                    .policy(request.material.policy.id)
+                    .await?
+                    .ok_or(sqlx::Error::RowNotFound)?,
+            )
+        };
         let mut tx = self.pool.begin().await?;
+        if let Some(policy) = &policy {
+            facts::policy(&mut tx, policy).await?;
+        }
+        let checker = Self::report_approval(&mut tx, controls, id, person.0).await?;
         sqlx::query("SELECT documents.publish_periodic_offer($1,$2,$3)")
             .bind(id)
             .bind(serde_json::to_value(actor)?)
             .bind(person.0)
             .execute(&mut *tx)
             .await?;
+        if !published {
+            // The publication may have waited for its lock after the facts were reported: controls answers again, and
+            // an approval or standing lost meanwhile still prevents it.
+            let now = Self::report_approval(&mut tx, controls, id, person.0).await?;
+            let current: bool = sqlx::query_scalar("SELECT documents.approved_change_fact($1,$2,$1,$3,$4,$5) AND documents.finance_standing($4,false,true) AND documents.finance_standing($5,true,true)")
+                .bind(id).bind(ChangeKind::PeriodicOffer.code()).bind(&request.digest).bind(person.0).bind(checker)
+                .fetch_one(&mut *tx).await?;
+            ensure!(
+                current && now == checker,
+                "Offer approval or Finance standing lost during publication"
+            );
+        }
         let raw: Option<serde_json::Value> =
             sqlx::query_scalar("SELECT documents.published_periodic_offer($1)")
                 .bind(id)
@@ -432,17 +528,38 @@ impl Terms {
         tx.commit().await?;
         self.periodic_offer_request(controls, actor, id).await
     }
+    /// Reports controls' record of the offer approval and the maker's and checker's standing; returns the checker.
+    async fn report_approval(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        controls: &Authority,
+        id: Uuid,
+        maker: Uuid,
+    ) -> Result<Option<Uuid>> {
+        let change = controls
+            .change_record(id, ChangeKind::PeriodicOffer)
+            .await?;
+        let checker = change.as_ref().and_then(|c| c.checker_person);
+        facts::json(
+            tx,
+            "bank.documents_approval",
+            &serde_json::json!({"kind": ChangeKind::PeriodicOffer.code(), "change": change}),
+        )
+        .await?;
+        let mut people = vec![maker];
+        people.extend(checker);
+        facts::people(tx, controls, &people).await?;
+        Ok(checker)
+    }
     pub async fn customer_periodic_offer(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         account: AccountId,
         id: Uuid,
     ) -> Result<PublishedOffer> {
-        let product = core
-            .periodic_account_product(controls, actor, account)
-            .await?;
+        let (_, account_facts) = customer_account(ledger, controls, actor, account).await?;
+        let product = product(&account_facts)?;
         let raw: Option<serde_json::Value> =
             sqlx::query_scalar("SELECT documents.published_periodic_offer($1)")
                 .bind(id)
@@ -456,55 +573,86 @@ impl Terms {
     }
     pub async fn customer_periodic_offers(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         account: AccountId,
     ) -> Result<Vec<PublishedOffer>> {
-        let product = core
-            .periodic_account_product(controls, actor, account)
-            .await?;
+        let (_, account_facts) = customer_account(ledger, controls, actor, account).await?;
+        let product = product(&account_facts)?;
         let ids:Vec<Uuid>=sqlx::query_scalar("SELECT id FROM documents.periodic_offers WHERE product_version_id=$1 AND (material->'policy'->>'effectiveUntil')::date>$2 ORDER BY policy_id,id LIMIT 101").bind(product).bind(Utc::now().date_naive()).fetch_all(&self.pool).await?;
         ensure!(ids.len() <= 100, OfferInputError);
         let mut out = vec![];
         for id in ids {
-            out.push(
-                self.customer_periodic_offer(core, controls, actor, account, id)
-                    .await?,
-            );
+            let raw: Option<serde_json::Value> =
+                sqlx::query_scalar("SELECT documents.published_periodic_offer($1)")
+                    .bind(id)
+                    .fetch_one(&self.pool)
+                    .await?;
+            out.push(decode_offer(raw)?);
         }
         Ok(out)
     }
+    /// The consent recorded for this account and offer, if any, and the ledger's activation answer for it. Commands
+    /// read it under the account and offer's request lock, so a consent recorded concurrently is seen here too.
+    async fn activations(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ledger: &DocumentsLedger,
+        account: AccountId,
+        offer: Uuid,
+    ) -> Result<(Option<Uuid>, serde_json::Value)> {
+        let consent: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM documents.periodic_enrollment_consents WHERE account_id=$1 AND offer_id=$2",
+        )
+        .bind(account.0)
+        .bind(offer)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let mut answers = serde_json::Map::new();
+        if let Some(id) = consent {
+            answers.insert(
+                id.to_string(),
+                ledger.activation(id).await?["activation"].clone(),
+            );
+        }
+        Ok((consent, serde_json::Value::Object(answers)))
+    }
     pub async fn periodic_enrollment(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         account: AccountId,
         offer: Uuid,
     ) -> Result<EnrollmentView> {
-        core.periodic_account_product(controls, actor, account)
+        let (person, _) = customer_account(ledger, controls, actor, account).await?;
+        let mut tx = self.pool.begin().await?;
+        // One snapshot for the consent lookup and the view, so a consent recorded meanwhile is in neither.
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
             .await?;
-        let person = controls.person(actor).await?;
+        let (_, activations) = Self::activations(&mut tx, ledger, account, offer).await?;
+        facts::json(&mut tx, "bank.periodic_activations", &activations).await?;
         let raw: Option<serde_json::Value> =
             sqlx::query_scalar("SELECT documents.periodic_enrollment($1,$2,$3)")
                 .bind(account.0)
                 .bind(offer)
                 .bind(person.0)
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *tx)
                 .await?;
+        tx.commit().await?;
         decode_enrollment(raw)
     }
     pub async fn request_periodic_enrollment(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         scope: (AccountId, Uuid, Uuid),
         input: &EnrollmentInput,
     ) -> Result<EnrollmentView> {
         self.periodic_enrollment_command(
-            core,
+            ledger,
             controls,
             actor,
             scope,
@@ -514,14 +662,14 @@ impl Terms {
     }
     pub async fn withdraw_periodic_enrollment(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         scope: (AccountId, Uuid, Uuid),
         input: &WithdrawalInput,
     ) -> Result<EnrollmentView> {
         self.periodic_enrollment_command(
-            core,
+            ledger,
             controls,
             actor,
             scope,
@@ -541,8 +689,8 @@ impl Terms {
     }
     async fn periodic_enrollment_command(
         &self,
-        core: &Core,
-        controls: &Entitlements,
+        ledger: &DocumentsLedger,
+        controls: &Authority,
         actor: &ActorContext,
         scope: (AccountId, Uuid, Uuid),
         action: (&str, &str, bool),
@@ -559,21 +707,51 @@ impl Terms {
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
             OfferInputError
         );
-        core.periodic_account_product(controls, actor, account)
-            .await?;
-        let person = controls.person(actor).await?;
+        let (person, account_facts) = customer_account(ledger, controls, actor, account).await?;
+        let mut cleared = None;
         if kind == "WITHDRAW" {
             // P5 step 9C: the ledger blocks the consent's activation (refused once activated) before documents
-            // records the withdrawal, so activation and withdrawal stay ordered at the ledger.
-            let consent: Option<Uuid> = sqlx::query_scalar("SELECT id FROM documents.periodic_enrollment_consents WHERE account_id=$1 AND offer_id=$2 AND person_id=$3 AND digest=$4")
+            // records the withdrawal, so activation and withdrawal stay ordered at the ledger. Before the request
+            // lock: the ledger serializes the block under the same account and offer.
+            let mine: Option<Uuid> = sqlx::query_scalar("SELECT id FROM documents.periodic_enrollment_consents WHERE account_id=$1 AND offer_id=$2 AND person_id=$3 AND digest=$4")
                 .bind(account.0).bind(offer).bind(person.0).bind(digest).fetch_optional(&self.pool).await?;
-            if let Some(consent) = consent
-                && let Some(facts) = self.periodic_consent_facts(consent).await?
+            if let Some(consent) = mine
+                && let Some(consent_facts) = self.periodic_consent_facts(consent).await?
             {
-                core.periodic_commands().block(&facts).await?;
+                ledger.block(consent, &consent_facts).await?;
+                cleared = Some(consent);
             }
         }
         let mut tx = self.pool.begin().await?;
+        // The request lock documents.request_periodic_enrollment takes for this account and offer (re-entrant).
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::uuid,$2::uuid)::text,204))")
+            .bind(account.0)
+            .bind(offer)
+            .execute(&mut *tx)
+            .await?;
+        let (consent, activations) = Self::activations(&mut tx, ledger, account, offer).await?;
+        // A new consent renders the ledger's current policy; an existing one keeps its original offer.
+        let policy = if kind == "ENROLL" && consent.is_none() {
+            let id: Option<Uuid> =
+                sqlx::query_scalar("SELECT policy_id FROM documents.periodic_offers WHERE id=$1")
+                    .bind(offer)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            match id {
+                Some(id) => Some(ledger.policy(id).await?.ok_or(sqlx::Error::RowNotFound)?),
+                None => None,
+            }
+        } else {
+            None
+        };
+        if let Some(policy) = &policy {
+            facts::policy(&mut tx, policy).await?;
+        }
+        facts::json(&mut tx, "bank.periodic_account", &account_facts).await?;
+        facts::json(&mut tx, "bank.periodic_activations", &activations).await?;
+        if let Some(consent) = cleared {
+            facts::set(&mut tx, "bank.withdrawal_clearance", &consent.to_string()).await?;
+        }
         let raw: Option<serde_json::Value> = sqlx::query_scalar(
             "SELECT documents.request_periodic_enrollment($1,$2,$3,$4,$5,$6,$7,$8)",
         )
@@ -592,7 +770,26 @@ impl Terms {
             result.consent.account_id == account.0 && result.consent.offer.material.id == offer,
             "Original enrollment scope required"
         );
+        Self::still_owner(&mut tx, ledger, account, person).await?;
         tx.commit().await?;
         Ok(result)
+    }
+    /// After a request statement held its locks: the ledger answers the account's owners again, and an ownership
+    /// lost meanwhile still prevents the command.
+    pub(crate) async fn still_owner(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ledger: &DocumentsLedger,
+        account: AccountId,
+        person: PartyId,
+    ) -> Result<()> {
+        let now = ledger.account(account).await?;
+        facts::json(tx, "bank.periodic_account", &now).await?;
+        let owner: bool = sqlx::query_scalar("SELECT documents.periodic_owner($1,$2)")
+            .bind(account.0)
+            .bind(person.0)
+            .fetch_one(&mut **tx)
+            .await?;
+        ensure!(owner, "Current account owner required");
+        Ok(())
     }
 }

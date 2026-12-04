@@ -134,6 +134,22 @@ pub fn ledger(
             "/internal/v1/ledger/accounts/{id}/authority",
             get(authority),
         )
+        .route(
+            "/internal/v1/ledger/periodic-accounts/{id}",
+            get(periodic_account),
+        )
+        .route(
+            "/internal/v1/ledger/periodic-accounts/{id}/disclosures/{policy}",
+            get(periodic_disclosure),
+        )
+        .route(
+            "/internal/v1/ledger/periodic-consents/{id}/activation",
+            get(periodic_consent_activation),
+        )
+        .route(
+            "/internal/v1/ledger/periodic-consents/{id}/withdrawal-block",
+            post(periodic_withdrawal_block),
+        )
         .route("/internal/v1/ledger/accounts/{id}/balance", get(balance))
         .route("/internal/v1/ledger/accounts/{id}/history", get(history))
         .route(
@@ -1183,6 +1199,56 @@ async fn authority(
         return StatusCode::BAD_REQUEST.into_response();
     };
     reply(s.1.authority(AccountId(id), action).await)
+}
+
+// What documents asks of the ledger for periodic offers, enrollments and preview reviews (P5 step 9D).
+async fn periodic_account(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.periodic_account_facts(AccountId(id)).await)
+}
+
+async fn periodic_disclosure(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path((id, policy)): Path<(Uuid, Uuid)>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.periodic_disclosure_material(AccountId(id), policy)
+            .await
+            .map(|material| bank_core::documents_port::DisclosureAnswer { material }),
+    )
+}
+
+async fn periodic_consent_activation(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(s.1.periodic_consent_activation(id).await)
+}
+
+/// Body: documents' facts of the consent (`documents.periodic_consent_facts`).
+async fn periodic_withdrawal_block(
+    State(s): State<Ledger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(facts): Json<Value>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    if facts["id"].as_str() != Some(id.to_string().as_str()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    done(s.1.periodic_commands().block(&facts).await)
 }
 
 async fn balance(State(s): State<Ledger>, h: HeaderMap, Path(id): Path<Uuid>) -> Response {

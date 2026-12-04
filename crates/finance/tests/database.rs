@@ -106,6 +106,9 @@ struct Fixture {
     core: Core,
     /// Controls in process, for tests that act on controls or call the ledger's commands directly.
     controls: Entitlements,
+    /// The ports documents' periodic offers and reviews use (P5 step 9D), in process.
+    docs_ledger: bank_core::documents_port::DocumentsLedger,
+    authority: bank_controls::authority::Authority,
     maker: ActorContext,
     checker: ActorContext,
     chart: ChartVersion,
@@ -181,6 +184,8 @@ impl Fixture {
         Ok(Self {
             db,
             f,
+            docs_ledger: core.clone().into(),
+            authority: controls.clone().into(),
             core,
             controls,
             maker,
