@@ -21,6 +21,9 @@ pub const IDENTITY_CONSUMER: &str = "data-identity-v1";
 /// data's queue for documents' announcements it turns into customer notices (P5 step 5D).
 pub const NOTICES_CONSUMER: &str = "data-notices-v1";
 
+/// data's queue for controls' `case.changed`: the state of its quality alerts' cases (P5 step 5F).
+pub const CASES_CONSUMER: &str = "data-cases-v1";
+
 #[derive(Clone)]
 pub struct Alerts {
     pub pool: PgPool,
@@ -184,6 +187,40 @@ impl Alerts {
             .await?;
         consumption.finish().await?;
         Ok(true)
+    }
+    /// Keeps the state of a quality alert's case from controls' `case.changed`. Only a newer case version replaces it,
+    /// so redelivery and reordering are harmless; cases of other kinds are ignored.
+    pub async fn case_changed(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Data);
+        if event.schema_version != 1
+            || event.producer != "controls"
+            || event.event_type != "case.changed"
+        {
+            store
+                .quarantine(CASES_CONSUMER, event, "UNREGISTERED_CONTROLS_EVENT")
+                .await?;
+            return Ok(false);
+        }
+        let state = event.data.get("state").and_then(Value::as_str);
+        let case = event
+            .data
+            .get("caseId")
+            .and_then(Value::as_str)
+            .and_then(|v| Uuid::parse_str(v).ok());
+        let (Some(case), Some(state)) = (case.filter(|c| *c == event.aggregate_id), state) else {
+            store
+                .quarantine(CASES_CONSUMER, event, "INVALID_CASE_FACT")
+                .await?;
+            return Ok(false);
+        };
+        Ok(
+            sqlx::query_scalar("SELECT data.record_case_state($1,$2,$3)")
+                .bind(case)
+                .bind(state)
+                .bind(event.aggregate_version)
+                .fetch_one(&self.pool)
+                .await?,
+        )
     }
     /// Queues the customer's recovery notice from controls' `recovery.completed`, exactly once per event.
     pub async fn recovery_completed(&self, event: &EventEnvelope) -> Result<bool> {

@@ -39,17 +39,6 @@
       ],
       "analytics.kpi_snapshot": [
         "core.periodic_policy_canonical"
-      ],
-      "data.acknowledge_quality_alert": [
-        "controls.case_actions",
-        "controls.case_changed",
-        "controls.cases"
-      ],
-      "data.quality_scan": [
-        "controls.open_case"
-      ],
-      "data.quality_view": [
-        "controls.cases"
       ]
     },
     "documents": {

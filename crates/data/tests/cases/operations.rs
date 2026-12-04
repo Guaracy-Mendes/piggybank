@@ -237,6 +237,33 @@ impl O {
             .map(serde_json::from_value)
             .collect::<Result<_, _>>()?)
     }
+    /// Relay data's quality announcements to controls, then controls' case changes back to data, each twice (exactly
+    /// once), as the worker's consumers do (P5 step 5F).
+    async fn cases(&self) -> Result<()> {
+        for (sql, to_controls) in [
+            (
+                "SELECT document FROM data.outbox WHERE document->>'eventType' LIKE 'data-quality.%' ORDER BY created_at,event_id",
+                true,
+            ),
+            (
+                "SELECT document FROM controls.outbox WHERE document->>'eventType'='case.changed' ORDER BY created_at,event_id",
+                false,
+            ),
+        ] {
+            let docs: Vec<Value> = sqlx::query_scalar(sql).fetch_all(&self.db.migrator).await?;
+            for doc in docs {
+                let event: EventEnvelope = serde_json::from_value(doc)?;
+                for _ in 0..2 {
+                    if to_controls {
+                        assert!(self.m.data_quality(&event).await?);
+                    } else {
+                        self.a.case_changed(&event).await?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     /// Deliver every Core event (twice) to the Data consumer and to monitoring's projection (P5: controls records
     /// postings from journal events with the batch the ledger returns), optionally skipping a type.
     async fn project(&self, skip: &[&str]) -> Result<()> {
@@ -407,9 +434,28 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         .await?;
     let scan = o.a.quality_scan(&o.q).await?;
     assert!(scan["opened"].as_i64().unwrap() >= 3);
+    // controls opens each alert's case from data's announcement (P5 step 5F); until then the case is pending.
+    let pending =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
+            .await?;
+    assert!(
+        pending["alerts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["caseState"] == "PENDING")
+    );
+    o.cases().await?;
     let view =
         o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
             .await?;
+    assert!(
+        view["alerts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["caseState"] == "OPEN")
+    );
     // The SQL checks the grants controls reported for this statement (P5 step 5B): none, another person's, or
     // grants without an operations role are refused.
     let steward = o.c.person(&o.steward).await?.0;
@@ -462,6 +508,7 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
     let defects = "SELECT count(*) FROM data.quality_alerts WHERE check_code<>'UNDELIVERED_EVENTS'";
     let before_rescan = o.count(defects).await?;
     o.a.quality_scan(&o.q).await?;
+    o.cases().await?;
     assert_eq!(o.count(defects).await?, before_rescan);
     assert_eq!(
         o.count("SELECT count(*) FROM controls.cases WHERE kind='DATA'")
@@ -567,6 +614,18 @@ async fn seeded_data_defects_open_owned_alerts_and_repair_cannot_write_balances(
         )
         .await?["acknowledged"],
         true
+    );
+    // controls closes the case from data's acknowledgement, and data learns the closed state back.
+    o.cases().await?;
+    let view =
+        o.a.quality_view(&Authority::from(o.c.clone()), &o.steward, &o.q)
+            .await?;
+    assert!(
+        view["alerts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["id"] == missing[0]["id"] && a["caseState"] == "CLOSED")
     );
     let state: String = sqlx::query_scalar("SELECT state FROM controls.cases WHERE id=$1")
         .bind(id(&missing[0]["caseId"]))
@@ -858,6 +917,7 @@ async fn critical_alerts_page_the_primary_escalate_to_the_secondary_and_need_the
     // A projection gap (high severity) is a critical source.
     o.fund(0, 1000).await?;
     o.a.quality_scan(&o.q).await?;
+    o.cases().await?;
     let opened = o.page_tick().await?;
     assert!(opened["opened"].as_i64().unwrap() >= 1);
     assert_eq!(o.page_tick().await?["opened"], 0);

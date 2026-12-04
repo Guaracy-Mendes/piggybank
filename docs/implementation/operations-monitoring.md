@@ -42,7 +42,11 @@ Duplicate events, replays and retrospective scans therefore produce one alert pe
 
 ## Data quality (FR-DATA-05)
 
-The worker calls `data.quality_scan()` every 30 seconds. Each finding opens one `OPEN` alert per (check, subject), with a `DATA` case in the `data-operations` queue and a stated next action. When the condition no longer holds, the alert becomes `CLEARED`, and its history is append-only.
+The worker runs data's quality scan every 30 seconds. Each finding opens one `OPEN` alert per (check, subject), with a stated next action. When the condition no longer holds, the alert becomes `CLEARED`, and its history is append-only.
+
+Since P5 (ADR 0003), data reads no other service's tables for this:
+- **Facts.** The scan, view and repair get the facts they check from their owners: journal batches and repair sources from the ledger, open submissions and breaks from payments, outbox states from every service's operations facts. In the co-located process they are read in process; the data service reads them over the internal API.
+- **Cases.** A new alert announces `data-quality.detected`, and controls opens its `DATA` case in the `data-operations` queue. Acknowledging announces `data-quality.acknowledged`, and controls closes the case. data keeps each case's state from controls' `case.changed`. The view shows `PENDING` until controls has opened the case.
 
 | Check | Detects | Next action |
 | --- | --- | --- |
@@ -57,7 +61,7 @@ The worker calls `data.quality_scan()` every 30 seconds. Each finding opens one 
 
 Thresholds live in `data.quality_thresholds`. Only the migration owner can change them; tests lower them in disposable databases.
 
-**Repair.** A data steward can run `data.repair_projection(batch)`. It re-projects one journal batch from the immutable Core journal into `data.transaction_views` only. It requires the original durable `journal.batch-posted` event, is idempotent, and is recorded in `projection_repairs`. When the event is delivered later, it is absorbed without a duplicate.
+**Repair.** A data steward can repair one journal batch's projection. It re-projects the batch from the immutable Core journal, as the ledger reports it, into `data.transaction_views` only. It requires the original durable `journal.batch-posted` event, is idempotent, and is recorded in `projection_repairs`. When the event is delivered later, it is absorbed without a duplicate.
 
 Repair cannot touch money: the Data role cannot update `core.ledger_accounts` or insert journal entries, and the integration test verifies this.
 

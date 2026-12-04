@@ -262,6 +262,14 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
 - **Acknowledging a notification failure** clears its alert directly instead of running a full scan.
 - **Not yet.** Quality cases in controls: opening, acknowledging and reading case state (step 5F). Warehouse snapshots and outcome KPIs (step 5G).
 
+**P5 Domain services, step 5F: data's quality cases are opened and closed by events (migration 0093).** Gated pipeline `.local/ci/20261204T010229Z` passed 34 of 34 steps. Baseline: 114 references; data has 5 functions left, all in the warehouse.
+- **Opening.** data chooses the case id when it opens an alert and announces `data-quality.detected` (alert, case, resource, next action, severity). controls opens the `DATA` case from it, exactly once (`Monitoring::data_quality`, queue `controls-data-quality-v1`, `controls.open_data_case`).
+- **Closing.** Acknowledging an alert announces `data-quality.acknowledged` (alert, case, actor, person). controls closes the case, records the action and emits `case.changed` (`controls.close_data_case`). Both events come from data's outbox in order, so the close finds the case. If it ever does not, the close fails and the consumer retries it in place.
+- **Case state.** data keeps each of its cases' state from controls' `case.changed` (`Alerts::case_changed`, queue `data-cases-v1`). Only a newer case version replaces it, so redelivery and reordering are harmless. The quality view shows `PENDING` until controls has opened the case. The migration copied the state of the existing alerts' cases. Paging waits for the case, as before.
+- **Fingerprints.** data's events use its own `data.canonical` instead of core's.
+- **Tests.** The quality tests relay the events both ways, twice each (exactly once): cases are `PENDING`, then `OPEN`, then `CLOSED` after acknowledgement.
+- **Not yet.** Warehouse snapshots and outcome KPIs (step 5G). The AsyncAPI catalog does not list the events added in P5 yet, and the operations component diagrams still show the shared-database flow; both are P8 documentation work.
+
 **P6a Internationalization, customer portal (2026-12-02, complete).** Gated pipeline `.local/ci/20261202T195446Z` passed 31 of 31 steps. pt-BR is the default, with en and es-MX.
 - **Layer.** `@piggybank/web-core` `i18n.tsx` replaces the planned i18next (ADR 0003 amended): English source text as the key, `t()` with `{name}` placeholders, `msg()` to mark module-level tables, a `pb_locale` cookie read by both the browser and the BFF, `I18nProvider` and a `LanguageSwitcher` (welcome header and signed-in top bar). Money and dates format with the active locale; English keeps the historical output.
 - **Coverage.** The customer portal and the shared web-core components use 1,212 translated strings in pt-BR and es-MX. Sentences built from fragments (`{a} of {b} movements`) were rewritten as whole interpolated sentences so translators see complete text.

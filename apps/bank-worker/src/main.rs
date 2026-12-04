@@ -52,6 +52,17 @@ fn subscriptions() -> Vec<Subscription> {
                 (Module::Documents, "data-request.completed"),
             ],
         },
+        Subscription {
+            consumer: bank_controls::monitoring::DATA_QUALITY_CONSUMER,
+            bindings: vec![
+                (Module::Data, "data-quality.detected"),
+                (Module::Data, "data-quality.acknowledged"),
+            ],
+        },
+        Subscription {
+            consumer: bank_data::alerts::CASES_CONSUMER,
+            bindings: vec![(Module::Controls, "case.changed")],
+        },
     ]
 }
 
@@ -184,8 +195,8 @@ async fn react_to_security(
     )
     .await
 }
-/// data: its identity projection from controls' person.linked (subscription 5), and customer notices from
-/// documents' announcements (subscription 6).
+/// data: its identity projection from controls' person.linked (subscription 5), customer notices from documents'
+/// announcements (subscription 6), and its quality alerts' case states from controls' case.changed (subscription 8).
 async fn data_reaction(
     alerts: bank_data::alerts::Alerts,
     broker: Broker,
@@ -205,6 +216,7 @@ async fn data_reaction(
                 match serde_json::from_slice::<EventEnvelope>(&payload) {
                     Ok(event) if event.validate().is_ok() => match index {
                         5 => alerts.person_linked(&event).await.map(|_| ()),
+                        8 => alerts.case_changed(&event).await.map(|_| ()),
                         _ => alerts.document_notice(&event).await.map(|_| ()),
                     },
                     _ => {
@@ -257,6 +269,39 @@ async fn record_postings(
                         store
                             .quarantine_raw(
                                 bank_controls::monitoring::MONITORING_CONSUMER,
+                                &payload,
+                            )
+                            .await
+                    }
+                }
+            }
+        },
+    )
+    .await
+}
+/// controls: the cases of data's quality alerts, from data's announcements (subscription 7).
+async fn data_quality_cases(
+    monitoring: bank_controls::monitoring::Monitoring,
+    broker: Broker,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let subscription = subscriptions().remove(7);
+    consume(
+        broker,
+        subscription,
+        stop,
+        "DATA_QUALITY_CASE_RETRY",
+        |payload| {
+            let monitoring = monitoring.clone();
+            async move {
+                match serde_json::from_slice::<EventEnvelope>(&payload) {
+                    Ok(event) if event.validate().is_ok() => {
+                        monitoring.data_quality(&event).await.map(|_| ())
+                    }
+                    _ => {
+                        EventStore::new(monitoring.pool.clone(), Module::Controls)
+                            .quarantine_raw(
+                                bank_controls::monitoring::DATA_QUALITY_CONSUMER,
                                 &payload,
                             )
                             .await
@@ -1001,6 +1046,24 @@ async fn main() -> anyhow::Result<()> {
             QualityReads::new(service).await?,
             receiver.clone(),
         ));
+        let (cases, cases_broker, cases_stop) = (
+            bank_controls::monitoring::Monitoring::new(controls.clone()),
+            broker.clone(),
+            receiver.clone(),
+        );
+        tasks.spawn(async move {
+            while data_quality_cases(cases.clone(), cases_broker.clone(), cases_stop.clone())
+                .await
+                .is_err()
+                && !*cases_stop.borrow()
+            {
+                tracing::warn!(
+                    code = "DATA_QUALITY_CASE_CONSUMER_RECONNECT",
+                    "restarting data quality case consumer"
+                );
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
         let (monitoring, ledger, postings_broker, postings_stop) = (
             bank_controls::monitoring::Monitoring::new(controls),
             LedgerReads::new(service).await?,
@@ -1084,7 +1147,7 @@ async fn main() -> anyhow::Result<()> {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
-        for index in [5, 6] {
+        for index in [5, 6, 8] {
             let (alerts, reaction_broker, reaction_stop) = (
                 bank_data::alerts::Alerts::new(pool.clone()),
                 broker.clone(),

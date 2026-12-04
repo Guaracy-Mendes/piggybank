@@ -15,6 +15,9 @@ use uuid::Uuid;
 /// controls' queue for the ledger's journal.batch-posted events (P5: monitoring's own projection of postings).
 pub const MONITORING_CONSUMER: &str = "controls-monitoring-v1";
 
+/// controls' queue for data's quality alerts: their cases are opened and closed here (P5 step 5F).
+pub const DATA_QUALITY_CONSUMER: &str = "controls-data-quality-v1";
+
 #[derive(Clone)]
 pub struct Monitoring {
     pub pool: PgPool,
@@ -241,5 +244,64 @@ impl Monitoring {
             .await?;
         consumption.finish().await?;
         Ok(true)
+    }
+    /// Opens the case for data's `data-quality.detected` and closes it for `data-quality.acknowledged`, exactly once
+    /// per event. A close for a case not opened yet fails, so the consumer retries it in place.
+    pub async fn data_quality(&self, event: &EventEnvelope) -> Result<bool> {
+        let store = EventStore::new(self.pool.clone(), Module::Controls);
+        let field = |name: &str| event.data.get(name).and_then(Value::as_str);
+        let id = |name: &str| field(name).and_then(|v| Uuid::parse_str(v).ok());
+        let registered = event.schema_version == 1 && event.producer == "data";
+        let query = match event.event_type.as_str() {
+            "data-quality.detected" if registered => match (
+                id("caseId"),
+                id("alertId"),
+                id("resourceId"),
+                field("nextAction"),
+                field("severity"),
+            ) {
+                (Some(case), Some(alert), Some(resource), Some(next), Some(severity)) => {
+                    sqlx::query("SELECT controls.open_data_case($1,$2,$3,$4,$5)")
+                        .bind(case)
+                        .bind(alert)
+                        .bind(resource)
+                        .bind(next)
+                        .bind(severity)
+                }
+                _ => {
+                    return self
+                        .refuse(&store, event, "INVALID_DATA_QUALITY_FACT")
+                        .await;
+                }
+            },
+            "data-quality.acknowledged" if registered => match (
+                id("caseId"),
+                event.data.get("actor").filter(|v| v.is_object()),
+                id("personId"),
+            ) {
+                (Some(case), Some(actor), Some(person)) => {
+                    sqlx::query("SELECT controls.close_data_case($1,$2,$3)")
+                        .bind(case)
+                        .bind(actor)
+                        .bind(person)
+                }
+                _ => {
+                    return self
+                        .refuse(&store, event, "INVALID_DATA_QUALITY_FACT")
+                        .await;
+                }
+            },
+            _ => return self.refuse(&store, event, "UNREGISTERED_DATA_EVENT").await,
+        };
+        let Some(mut consumption) = store.begin(DATA_QUALITY_CONSUMER, event).await? else {
+            return Ok(true);
+        };
+        query.execute(&mut *consumption.tx).await?;
+        consumption.finish().await?;
+        Ok(true)
+    }
+    async fn refuse(&self, store: &EventStore, event: &EventEnvelope, code: &str) -> Result<bool> {
+        store.quarantine(DATA_QUALITY_CONSUMER, event, code).await?;
+        Ok(false)
     }
 }
