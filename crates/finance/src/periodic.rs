@@ -1,6 +1,7 @@
 //! Durable approval workflow for preview-only Core policy configuration.
 use crate::Finance;
 use anyhow::{Result, ensure};
+use bank_controls::authority::FinanceAccess;
 use bank_controls::governance::ChangeKind;
 use bank_core::accruals::{
     PeriodicConflict, PeriodicInputError, PeriodicPolicy, PeriodicPreview, PreviewInput,
@@ -76,7 +77,7 @@ impl Finance {
             PeriodicInputError
         );
         self.periodic.validate_product(&input.policy).await?;
-        let maker = self.controls.person(actor).await?.0;
+        let maker = self.authority.person(actor).await?.0;
         let digest = fingerprint(&input.policy)?;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,177))")
@@ -104,10 +105,10 @@ impl Finance {
         let d = draft(&r)?;
         self.authorize_staff(&d.actor, true).await?;
         ensure!(
-            self.controls.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
+            self.authority.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
             PeriodicConflict
         );
-        self.controls
+        self.authority
             .propose_change_id(
                 &d.actor,
                 id,
@@ -212,7 +213,9 @@ impl Finance {
         digest: &str,
     ) -> Result<PolicyRequest> {
         ensure!(
-            self.controls.finance_approval_authorized(actor).await?,
+            self.authority
+                .finance_access(actor, FinanceAccess::Approve)
+                .await?,
             "Current Finance checker authority required"
         );
         let r = self.periodic_policy_request(actor, id).await?;
@@ -222,7 +225,7 @@ impl Finance {
             PeriodicConflict
         );
         self.register_periodic_policy(id).await?;
-        self.controls.approve_change(actor, id).await?;
+        self.authority.approve_change(actor, id).await?;
         self.periodic_policy_request(actor, id).await
     }
     pub async fn publish_periodic_policy(
@@ -235,7 +238,7 @@ impl Finance {
         let r = self.periodic_policy_request(actor, id).await?;
         ensure!(
             r.policy_digest == digest
-                && r.maker_person == self.controls.person(actor).await?.0
+                && r.maker_person == self.authority.person(actor).await?.0
                 && ["APPROVED", "PUBLISHED"].contains(&r.state.as_str()),
             PeriodicConflict
         );

@@ -5,7 +5,6 @@ use crate::{
     service_actor,
 };
 use anyhow::{Result, ensure};
-use bank_controls::cases::{CaseKind, Cases, NewCase};
 use bank_platform::{
     domain::fingerprint,
     operations::{JobSpec, OperationStatus},
@@ -439,17 +438,9 @@ impl Finance {
         Ok(id)
     }
     async fn ensure_break_case(&self, id: Uuid, source: Uuid) -> Result<()> {
-        let case = Cases::new(self.controls.pool.clone())
-            .ensure(
-                &service_actor(),
-                NewCase {
-                    kind: CaseKind::Finance,
-                    origin_id: id,
-                    resource_id: source,
-                    evidence_refs: vec![source, id],
-                    customer: None,
-                },
-            )
+        let case = self
+            .authority
+            .finance_case(&service_actor(), id, source, vec![source, id])
             .await?;
         sqlx::query("UPDATE finance.export_breaks SET case_id=$2 WHERE id=$1 AND case_id IS NULL")
             .bind(id)

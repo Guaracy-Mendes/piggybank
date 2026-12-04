@@ -41,7 +41,11 @@ pub struct Finance {
     pub periodic_commands: bank_core::accruals::execution::PeriodicCommands,
     pub corrections: bank_core::corrections::CorrectionCommands,
     pub payments: bank_payments::finance::FinanceReader,
+    /// Only for the ledger's own calls that still take controls in process (basis capture, periodic publication and
+    /// activation, correction execution); P5 step 7D replaces them with the ledger port.
     pub controls: Entitlements,
+    /// What finance itself asks of controls: people, staff access, change proposals and approvals, its cases.
+    pub authority: bank_controls::authority::Authority,
     /// Outflow history and the warehouse watermark for liquidity forecasting (data's facts, P5 step 7A).
     pub liquidity: bank_data::liquidity::LiquidityFacts,
     /// Controls' audit log, for the finance stream's relay and native receipts (P5 step 7B).
@@ -70,6 +74,10 @@ pub async fn local() -> anyhow::Result<Arc<Finance>> {
         corrections: Core::new(Module::Core.connect().await?).finance_corrections(),
         payments: bank_payments::finance::FinanceReader::new(Module::Payments.connect().await?),
         controls: Entitlements::new(Module::Controls.connect().await?),
+        authority: bank_controls::authority::Authority::new(
+            bank_platform::service::Service::from_env()?,
+        )
+        .await?,
         liquidity: bank_data::liquidity::LiquidityFacts::new(
             bank_platform::service::Service::from_env()?,
         )

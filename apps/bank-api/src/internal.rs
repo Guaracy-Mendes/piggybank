@@ -823,9 +823,126 @@ pub fn controls(
             "/internal/v1/controls/changes/{id}/execution",
             post(change_execution),
         )
+        .route("/internal/v1/controls/changes/{id}", post(change_proposal))
+        .route(
+            "/internal/v1/controls/changes/{id}/approval",
+            post(change_approval),
+        )
+        .route("/internal/v1/controls/finance-access", get(finance_access))
+        .route(
+            "/internal/v1/controls/people/{id}/finance-checker",
+            get(finance_checker),
+        )
+        .route("/internal/v1/controls/finance-cases", post(finance_case))
         .with_state(Arc::new((identity, controls)))
         .merge(journeys)
         .merge(audit))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeProposal {
+    kind: String,
+    resource_id: Uuid,
+    details: Value,
+    expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+async fn change_proposal(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<ChangeProposal>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Some(kind) = ChangeKind::from_code(&body.kind) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        s.1.propose_change_id(
+            &actor,
+            id,
+            kind,
+            body.resource_id,
+            &body.details,
+            body.expires_at,
+        )
+        .await
+        .map(|id| bank_controls::authority::Proposal { id }),
+    )
+}
+
+async fn change_approval(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    done(s.1.approve_change(&actor, id).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AccessQuery {
+    access: String,
+}
+
+async fn finance_access(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Query(q): Query<AccessQuery>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    let Some(access) = bank_controls::authority::FinanceAccess::parse(&q.access) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    reply(
+        Authority::Local(s.1.clone())
+            .finance_access(&actor, access)
+            .await
+            .map(|allowed| bank_controls::authority::Allowed { allowed }),
+    )
+}
+
+async fn finance_checker(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.finance_checker_current(id)
+            .await
+            .map(|allowed| bank_controls::authority::Allowed { allowed }),
+    )
+}
+
+async fn finance_case(
+    State(s): State<ControlsState>,
+    h: HeaderMap,
+    Json(body): Json<bank_controls::authority::FinanceCase>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        Authority::Local(s.1.clone())
+            .finance_case(&actor, body.origin_id, body.resource_id, body.evidence_refs)
+            .await
+            .map(|case_id| bank_controls::authority::CaseId { case_id }),
+    )
 }
 
 type AuditState = Arc<(IdentityService, bank_controls::audit::AuditLog)>;

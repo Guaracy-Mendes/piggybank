@@ -1,6 +1,7 @@
 //! Durable exact-source intents. Only explicit current-maker execution invokes the narrow Core command.
 use crate::Finance;
 use anyhow::{Result, ensure};
+use bank_controls::authority::FinanceAccess;
 use bank_controls::governance::ChangeKind;
 use bank_core::corrections::{
     CorrectionConflict, CorrectionDetails, CorrectionInputError, CorrectionReceipt,
@@ -91,7 +92,7 @@ impl Finance {
             !key.is_nil() && !input.original_batch_id.is_nil(),
             CorrectionInputError
         );
-        let maker = self.controls.person(actor).await?.0;
+        let maker = self.authority.person(actor).await?.0;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,178))")
             .bind(format!(
@@ -124,10 +125,10 @@ impl Finance {
         let d = draft(&r)?;
         self.authorize_staff(&d.actor, true).await?;
         ensure!(
-            self.controls.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
+            self.authority.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
             CorrectionConflict
         );
-        self.controls
+        self.authority
             .propose_change_id(
                 &d.actor,
                 id,
@@ -257,7 +258,9 @@ impl Finance {
         digest: &str,
     ) -> Result<CorrectionRequest> {
         ensure!(
-            self.controls.finance_approval_authorized(actor).await?,
+            self.authority
+                .finance_access(actor, FinanceAccess::Approve)
+                .await?,
             "Current Finance checker authority required"
         );
         let r = self.correction_request(actor, id).await?;
@@ -267,7 +270,7 @@ impl Finance {
             CorrectionConflict
         );
         self.register_correction(id).await?;
-        self.controls.approve_change(actor, id).await?;
+        self.authority.approve_change(actor, id).await?;
         self.correction_request(actor, id).await
     }
     pub async fn execute_correction(
@@ -280,7 +283,7 @@ impl Finance {
         let r = self.correction_request(actor, id).await?;
         ensure!(
             r.details_digest == digest
-                && r.maker_person == self.controls.person(actor).await?.0
+                && r.maker_person == self.authority.person(actor).await?.0
                 && ["APPROVED", "EXECUTED"].contains(&r.state.as_str()),
             CorrectionConflict
         );

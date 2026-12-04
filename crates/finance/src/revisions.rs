@@ -1,6 +1,7 @@
 //! Approved links between immutable observation artifacts. No money command exists here.
 use crate::{Finance, reports::ReportDetail};
 use anyhow::{Result, ensure};
+use bank_controls::authority::FinanceAccess;
 use bank_controls::governance::ChangeKind;
 use bank_core::finance_snapshot::ReportRange;
 use bank_platform::domain::{ActorContext, Currency, fingerprint};
@@ -157,7 +158,7 @@ impl Finance {
             .to_string(),
             source_count_delta: b.report.source_count - a.report.source_count,
         };
-        let person = self.controls.person(actor).await?;
+        let person = self.authority.person(actor).await?;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,170))")
             .bind(format!(
@@ -186,10 +187,10 @@ impl Finance {
         let d = draft(&row)?;
         self.authorize_staff(&d.actor, true).await?;
         ensure!(
-            self.controls.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
+            self.authority.person(&d.actor).await?.0 == d.maker && d.expires > Utc::now(),
             RevisionConflict
         );
-        self.controls
+        self.authority
             .propose_change_id(
                 &d.actor,
                 id,
@@ -273,7 +274,9 @@ impl Finance {
         digest: &str,
     ) -> Result<RevisionRecord> {
         ensure!(
-            self.controls.finance_approval_authorized(actor).await?,
+            self.authority
+                .finance_access(actor, FinanceAccess::Approve)
+                .await?,
             "Current Finance approval role and queue required"
         );
         let revision = self.report_revision(actor, id).await?;
@@ -283,7 +286,7 @@ impl Finance {
             RevisionConflict
         );
         self.register_report_revision(id).await?;
-        self.controls.approve_change(actor, id).await?;
+        self.authority.approve_change(actor, id).await?;
         self.report_revision(actor, id).await
     }
     pub async fn publish_report_revision(
@@ -325,7 +328,7 @@ impl Finance {
         let d = draft(&row)?;
         self.authorize_staff(actor, true).await?;
         ensure!(
-            self.controls.person(actor).await?.0 == d.maker && d.digest == digest,
+            self.authority.person(actor).await?.0 == d.maker && d.digest == digest,
             RevisionConflict
         );
         let exists: bool = sqlx::query_scalar(
@@ -347,7 +350,7 @@ impl Finance {
                 .await?;
             let (maker, checker) = proof.people();
             ensure!(
-                maker == d.maker && self.controls.finance_checker_current(checker).await?,
+                maker == d.maker && self.authority.finance_checker_current(checker).await?,
                 "Current independent Finance checker required"
             );
             sqlx::query("INSERT INTO finance.report_revisions(proposal_id,original_report_id,replacement_report_id,details_digest,maker_person,checker_person) VALUES($1,$2,$3,$4,$5,$6)").bind(id).bind(d.details.original_report_id).bind(d.details.replacement_report_id).bind(&d.digest).bind(maker).bind(checker).execute(&mut *tx).await?;

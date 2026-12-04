@@ -1,5 +1,6 @@
 use crate::{Finance, service_actor};
 use anyhow::{Result, ensure};
+use bank_controls::authority::FinanceAccess;
 use bank_platform::{
     domain::{ActorContext, fingerprint},
     operations::{JobSpec, OperationStatus},
@@ -37,7 +38,16 @@ impl Finance {
     }
     pub async fn authorize_staff(&self, actor: &ActorContext, write: bool) -> Result<()> {
         ensure!(
-            self.controls.finance_authorized(actor, write).await?,
+            self.authority
+                .finance_access(
+                    actor,
+                    if write {
+                        FinanceAccess::Write
+                    } else {
+                        FinanceAccess::Read
+                    }
+                )
+                .await?,
             "Current Finance role and queue membership required"
         );
         Ok(())

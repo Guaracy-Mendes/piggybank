@@ -3,7 +3,7 @@
   "info": {
     "title": "Piggybank controls internal API",
     "version": "1.0.0",
-    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker); for onboarding's journeys, person links, authorization, controls checks and their gate, identity evidence and support cases. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
+    "description": "What controls offers services that do not hold its role: the authoritative person linked to an actor and approved-change proofs (maker-checker); for onboarding's journeys, person links, authorization, controls checks and their gate, identity evidence and support cases; for finance, staff access, change proposals and approvals, and its cases. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it, with the actor in `x-bank-actor`. Controls applies the same checks as in process. See ADR 0003, P5."
   },
   "servers": [
     {
@@ -1072,6 +1072,329 @@
           },
           "401": {
             "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/changes/{id}": {
+      "post": {
+        "operationId": "internalControlsProposeChange",
+        "summary": "Proposes change {id} (identity persisted by the owner first), binding exactly the details",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "resourceId",
+                  "details",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "details": {
+                    "description": "The exact details the approval binds"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown change kind"
+          },
+          "403": {
+            "description": "Proposal denied or identity conflict"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/changes/{id}/approval": {
+      "post": {
+        "operationId": "internalControlsApproveChange",
+        "summary": "Records the actor's approval of change {id}",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "403": {
+            "description": "Approval denied"
+          },
+          "404": {
+            "description": "Unknown change"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/finance-access": {
+      "get": {
+        "operationId": "internalControlsFinanceAccess",
+        "summary": "Finance staff access: read or write (current Finance role and queue membership) or approve (current independent approver)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "access",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write",
+                "approve"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown access"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/people/{id}/finance-checker": {
+      "get": {
+        "operationId": "internalControlsFinanceChecker",
+        "summary": "Whether a person is still a current Finance approver",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/controls/finance-cases": {
+      "post": {
+        "operationId": "internalControlsFinanceCase",
+        "summary": "The Finance case for an origin (created once), acting as the owner's service actor",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "originId",
+                  "resourceId",
+                  "evidenceRefs"
+                ],
+                "properties": {
+                  "originId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "evidenceRefs": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "caseId"
+                  ],
+                  "properties": {
+                    "caseId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Case scope mismatch"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
           },
           "503": {
             "description": "Dependency unavailable"

@@ -1,7 +1,9 @@
 //! What a service that does not own controls asks of it (ADR 0003, P5): the authoritative person behind an actor and
-//! approved-change proofs. In process where this process may hold the controls role, otherwise through controls'
+//! approved-change proofs; for finance (P5 step 7C), its staff access, change proposals and approvals, and the cases it
+//! owns. In process where this process may hold the controls role, otherwise through controls'
 //! internal API (`/internal/v1/controls/...`). Controls applies the same checks either way.
 use crate::{
+    cases::{CaseKind, Cases, NewCase},
     entitlements::Entitlements,
     governance::{ApprovedChange, ChangeKind},
 };
@@ -12,6 +14,7 @@ use bank_platform::{
     domain::{ActorContext, PartyId},
     service::Service,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -151,4 +154,179 @@ impl Authority {
             }
         }
     }
+
+    /// Finance staff access: `Read` or `Write` (a current Finance role and finance-operations queue membership), or
+    /// `Approve` (a current, independent Finance approver).
+    pub async fn finance_access(
+        &self,
+        actor: &ActorContext,
+        access: FinanceAccess,
+    ) -> Result<bool> {
+        match self {
+            Authority::Local(controls) => match access {
+                FinanceAccess::Read => controls.finance_authorized(actor, false).await,
+                FinanceAccess::Write => controls.finance_authorized(actor, true).await,
+                FinanceAccess::Approve => controls.finance_approval_authorized(actor).await,
+            },
+            Authority::Remote(client) => {
+                let path = format!(
+                    "/internal/v1/controls/finance-access?access={}",
+                    access.code()
+                );
+                let answer: Allowed = client.get(Service::Controls, &path, Some(actor)).await?;
+                Ok(answer.allowed)
+            }
+        }
+    }
+
+    /// Whether `person` is still a current Finance approver.
+    pub async fn finance_checker_current(&self, person: Uuid) -> Result<bool> {
+        match self {
+            Authority::Local(controls) => controls.finance_checker_current(person).await,
+            Authority::Remote(client) => {
+                let path = format!("/internal/v1/controls/people/{person}/finance-checker");
+                let answer: Allowed = client.get(Service::Controls, &path, None).await?;
+                Ok(answer.allowed)
+            }
+        }
+    }
+
+    /// Proposes change `id` (identity persisted by the owner first), binding exactly `details`.
+    pub async fn propose_change_id<T: Serialize>(
+        &self,
+        actor: &ActorContext,
+        id: Uuid,
+        kind: ChangeKind,
+        resource: Uuid,
+        details: &T,
+        until: DateTime<Utc>,
+    ) -> Result<Uuid> {
+        match self {
+            Authority::Local(controls) => {
+                controls
+                    .propose_change_id(actor, id, kind, resource, details, until)
+                    .await
+            }
+            Authority::Remote(client) => {
+                let body = json!({"kind": kind.code(), "resourceId": resource, "details": details, "expiresAt": until});
+                let made: Proposal = client
+                    .post(
+                        Service::Controls,
+                        &format!("/internal/v1/controls/changes/{id}"),
+                        Some(actor),
+                        &body,
+                    )
+                    .await?;
+                ensure!(made.id == id, "Proposal identity conflict");
+                Ok(id)
+            }
+        }
+    }
+
+    /// Records the actor's approval of change `id`.
+    pub async fn approve_change(&self, actor: &ActorContext, id: Uuid) -> Result<()> {
+        match self {
+            Authority::Local(controls) => controls.approve_change(actor, id).await,
+            Authority::Remote(client) => {
+                client
+                    .post::<(), _>(
+                        Service::Controls,
+                        &format!("/internal/v1/controls/changes/{id}/approval"),
+                        Some(actor),
+                        &json!({}),
+                    )
+                    .await
+            }
+        }
+    }
+
+    /// The Finance case for `origin` (created once), acting as the owner's service actor.
+    pub async fn finance_case(
+        &self,
+        actor: &ActorContext,
+        origin: Uuid,
+        resource: Uuid,
+        evidence: Vec<Uuid>,
+    ) -> Result<Uuid> {
+        match self {
+            Authority::Local(controls) => {
+                Cases::new(controls.pool.clone())
+                    .ensure(
+                        actor,
+                        NewCase {
+                            kind: CaseKind::Finance,
+                            origin_id: origin,
+                            resource_id: resource,
+                            evidence_refs: evidence,
+                            customer: None,
+                        },
+                    )
+                    .await
+            }
+            Authority::Remote(client) => {
+                let body = FinanceCase {
+                    origin_id: origin,
+                    resource_id: resource,
+                    evidence_refs: evidence,
+                };
+                let made: CaseId = client
+                    .post(
+                        Service::Controls,
+                        "/internal/v1/controls/finance-cases",
+                        Some(actor),
+                        &body,
+                    )
+                    .await?;
+                Ok(made.case_id)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinanceAccess {
+    Read,
+    Write,
+    Approve,
+}
+
+impl FinanceAccess {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Approve => "approve",
+        }
+    }
+    pub fn parse(code: &str) -> Option<Self> {
+        [Self::Read, Self::Write, Self::Approve]
+            .into_iter()
+            .find(|a| a.code() == code)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Allowed {
+    pub allowed: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Proposal {
+    pub id: Uuid,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FinanceCase {
+    pub origin_id: Uuid,
+    pub resource_id: Uuid,
+    pub evidence_refs: Vec<Uuid>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CaseId {
+    pub case_id: Uuid,
 }

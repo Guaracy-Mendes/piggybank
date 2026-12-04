@@ -1,10 +1,7 @@
 //! Essential R1 activation and due-period jobs. Core receipts, never job states, prove completion.
 use crate::Finance;
 use anyhow::{Result, ensure};
-use bank_controls::{
-    cases::{CaseKind, Cases, NewCase},
-    governance::ChangeKind,
-};
+use bank_controls::{authority::FinanceAccess, governance::ChangeKind};
 use bank_core::accruals::execution::{ActivationDetails, ActivationReceipt, PeriodReceipt};
 use bank_platform::{
     domain::{ActorContext, fingerprint},
@@ -62,7 +59,7 @@ impl Finance {
             !key.is_nil() && !i.consent_id.is_nil() && !i.counter_account_id.is_nil(),
             "Valid activation scope required"
         );
-        let person = self.controls.person(a).await?.0;
+        let person = self.authority.person(a).await?.0;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,205))")
             .bind(format!(
@@ -166,7 +163,9 @@ impl Finance {
         digest: &str,
     ) -> Result<ActivationRequest> {
         ensure!(
-            self.controls.finance_approval_authorized(a).await?,
+            self.authority
+                .finance_access(a, FinanceAccess::Approve)
+                .await?,
             "Current independent checker required"
         );
         let r = self.periodic_activation(a, id).await?;
@@ -175,10 +174,10 @@ impl Finance {
         let maker: ActorContext = serde_json::from_value(row.get("actor_context"))?;
         self.authorize_staff(&maker, true).await?;
         ensure!(
-            self.controls.person(&maker).await?.0 == row.get::<Uuid, _>("maker_person"),
+            self.authority.person(&maker).await?.0 == row.get::<Uuid, _>("maker_person"),
             "Original maker required"
         );
-        self.controls
+        self.authority
             .propose_change_id(
                 &maker,
                 id,
@@ -188,7 +187,7 @@ impl Finance {
                 r.expires_at,
             )
             .await?;
-        self.controls.approve_change(a, id).await?;
+        self.authority.approve_change(a, id).await?;
         self.periodic_activation(a, id).await
     }
     pub async fn execute_periodic_activation(
@@ -326,17 +325,9 @@ impl Finance {
     }
     async fn periodic_issue(&self, id: Uuid, code: &str) -> Result<()> {
         sqlx::query("INSERT INTO finance.periodic_issues(activation_id,reason) VALUES($1,$2) ON CONFLICT(activation_id) DO UPDATE SET reason=EXCLUDED.reason,updated_at=clock_timestamp()").bind(id).bind(code).execute(&self.pool).await?;
-        let case = Cases::new(self.controls.pool.clone())
-            .ensure(
-                &crate::service_actor(),
-                NewCase {
-                    kind: CaseKind::Finance,
-                    origin_id: id,
-                    resource_id: id,
-                    evidence_refs: vec![],
-                    customer: None,
-                },
-            )
+        let case = self
+            .authority
+            .finance_case(&crate::service_actor(), id, id, vec![])
             .await?;
         sqlx::query("UPDATE finance.periodic_issues SET case_id=$2 WHERE activation_id=$1")
             .bind(id)

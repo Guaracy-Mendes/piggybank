@@ -11,7 +11,6 @@ use crate::{
     service_actor,
 };
 use anyhow::{Result, ensure};
-use bank_controls::cases::{CaseKind, Cases, NewCase};
 use bank_core::{
     credit_accounting::{CreditAccountingFact, CreditAccountingSnapshot},
     finance_snapshot::SnapshotLimitExceeded,
@@ -849,17 +848,9 @@ impl Finance {
             let id: Uuid = row.get("id");
             let run: Uuid = row.get("run_id");
             let payment: Uuid = row.get("movement_id");
-            let owned = Cases::new(self.controls.pool.clone())
-                .ensure(
-                    &service_actor(),
-                    NewCase {
-                        kind: CaseKind::Finance,
-                        origin_id: id,
-                        resource_id: payment,
-                        evidence_refs: vec![run, payment, id],
-                        customer: None,
-                    },
-                )
+            let owned = self
+                .authority
+                .finance_case(&service_actor(), id, payment, vec![run, payment, id])
                 .await;
             if let Ok(case) = owned {
                 sqlx::query("UPDATE finance.credit_reconciliation_issues SET case_id=$2 WHERE id=$1 AND case_id IS NULL").bind(id).bind(case).execute(&self.pool).await?;

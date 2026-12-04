@@ -94,7 +94,7 @@ impl Finance {
             .await?;
         let (maker, checker) = approved.people();
         ensure!(
-            self.controls.person(actor).await?.0 == maker,
+            self.authority.person(actor).await?.0 == maker,
             "Original canonical chart maker required"
         );
         let inserted=sqlx::query("INSERT INTO finance.chart_versions(id,chart_code,version,document,approval_id,maker_person,checker_person) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING").bind(chart.id).bind(&chart.code).bind(chart.version).bind(serde_json::to_value(chart)?).bind(proposal).bind(maker).bind(checker).execute(&mut *tx).await?.rows_affected()==1;

@@ -7,7 +7,6 @@ use crate::{
     service_actor,
 };
 use anyhow::{Result, ensure};
-use bank_controls::cases::{CaseKind, Cases, NewCase};
 use bank_core::{
     finance::FinancialBatch,
     finance_snapshot::{FinancialSnapshot, PositionSnapshot, ReportRange},
@@ -570,17 +569,9 @@ impl Finance {
             let id: Uuid = row.get("id");
             let report: Uuid = row.get("report_id");
             let resource: Uuid = row.get("resource_id");
-            let case = Cases::new(self.controls.pool.clone())
-                .ensure(
-                    &service_actor(),
-                    NewCase {
-                        kind: CaseKind::Finance,
-                        origin_id: id,
-                        resource_id: resource,
-                        evidence_refs: vec![report, resource, id],
-                        customer: None,
-                    },
-                )
+            let case = self
+                .authority
+                .finance_case(&service_actor(), id, resource, vec![report, resource, id])
                 .await?;
             sqlx::query(
                 "UPDATE finance.report_issues SET case_id=$2 WHERE id=$1 AND case_id IS NULL",

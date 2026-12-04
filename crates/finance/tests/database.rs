@@ -137,6 +137,7 @@ impl Fixture {
             payments: bank_payments::finance::FinanceReader::new(
                 db.module(Module::Payments).await?,
             ),
+            authority: controls.clone().into(),
             controls,
             liquidity: bank_data::liquidity::LiquidityFacts::Local(db.module(Module::Data).await?),
             audit: bank_controls::audit::AuditPort::Local(bank_controls::audit::AuditLog::new(
