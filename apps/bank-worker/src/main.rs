@@ -681,8 +681,7 @@ async fn onboarding_work(
         if *stop.borrow() {
             return;
         }
-        if journeys.core.cleanup_history().await.is_err()
-            || journeys.recover_contacts().await.is_err()
+        if journeys.recover_contacts().await.is_err()
             || journeys.recover_submissions().await.is_err()
             || journeys.resume_ready().await.is_err()
         {
@@ -739,6 +738,13 @@ async fn ledger_work(mut stop: watch::Receiver<bool>) {
             match bank_platform::database::Module::Core.connect().await {
                 Ok(pool) => {
                     let core = bank_core::Core::new(pool);
+                    // Expired history snapshots are the ledger's (they ran with onboarding's work before P5 step 6D).
+                    if core.cleanup_history().await.is_err() {
+                        tracing::warn!(
+                            code = "HISTORY_CLEANUP_PENDING",
+                            "expired history snapshots await cleanup"
+                        );
+                    }
                     let consumer = core.consumer_tick().await.map(|_| ());
                     (consumer, core.savings_tick().await.map(|_| ()))
                 }

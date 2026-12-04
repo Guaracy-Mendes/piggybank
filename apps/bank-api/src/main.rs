@@ -158,7 +158,12 @@ async fn main() -> anyhow::Result<()> {
                 core.clone(),
                 controls.clone(),
             ))
-            .merge(internal::ledger(identity.clone(), core, controls.clone()));
+            .merge(internal::ledger(
+                identity.clone(),
+                core,
+                controls.clone(),
+                bank_controls::checks::Checks::new(Module::Controls.connect().await?)?,
+            ));
     }
     if service.runs(Service::Documents) {
         // Decoupled (P5): controls and the ledger through their internal APIs.

@@ -11,16 +11,16 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpeningRequest {
     pub application_id: Uuid,
     pub party_id: PartyId,
     pub product_version_id: Uuid,
     pub acceptance_id: Uuid,
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActivationEvidence {
     pub application_id: Uuid,
     pub party_id: PartyId,

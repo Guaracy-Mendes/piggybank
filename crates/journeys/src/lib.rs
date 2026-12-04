@@ -8,15 +8,17 @@ use bank_controls::{
     port::{ControlsPort, SupportCase},
 };
 use bank_core::{
-    Core,
     accounts::{ActivationEvidence, OpeningPolicy, OpeningRequest},
+    port::LedgerPort,
 };
-use bank_documents::Terms;
+use bank_documents::port::TermsPort;
+use bank_identity::internal::ServiceClient;
 use bank_platform::{
     database::Module,
     domain::{AccountId, ActorContext, EventEnvelope, EventId, TrustContext, fingerprint},
     events::EventStore,
     operations::{JobSpec, OperationStatus, Operations},
+    service::Service,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use futures_util::future::BoxFuture;
@@ -109,14 +111,12 @@ pub enum Progress {
 #[derive(Clone)]
 pub struct Journeys<T: BlobStore> {
     pub pool: PgPool,
-    pub core: Core,
-    /// Only for the ledger's own calls that still take controls in process (profiles, contact changes); P5 step 6D
-    /// replaces them with the ledger port.
-    pub checks: Checks,
-    pub controls: Entitlements,
-    /// What journeys themselves ask of controls: person links, authorization, checks, evidence and support cases.
+    /// Products, profiles, contact changes, parties, opening and activation (P5 step 6D).
+    pub ledger: LedgerPort,
+    /// Person links, authorization, checks, evidence and support cases (P5 step 6C).
     pub controls_port: ControlsPort<T>,
-    pub terms: bank_documents::port::TermsPort,
+    /// Current terms and acceptances (P5 step 6B).
+    pub terms: TermsPort,
     pub operations: Operations,
 }
 impl<T: BlobStore> Journeys<T> {
@@ -137,7 +137,7 @@ impl<T: BlobStore> Journeys<T> {
                 && (marketing || attribution.is_none()),
             "Attribution requires explicit marketing purpose"
         );
-        let current = self.core.product(product).await?;
+        let current = self.ledger.product(product).await?;
         ensure!(
             current.effective_from <= Utc::now().date_naive()
                 && current.effective_until > Utc::now().date_naive(),
@@ -463,7 +463,7 @@ impl<T: BlobStore> Journeys<T> {
                 code: "APPLICATION_EXPIRED",
             });
         }
-        let product = self.core.product(snapshot.product_version_id).await?;
+        let product = self.ledger.product(snapshot.product_version_id).await?;
         if !product.eligible(snapshot.profile.age().unwrap_or(0), Utc::now().date_naive()) {
             self.state(id, generation, "DECLINED", "OFFER_NOT_ELIGIBLE")
                 .await?;
@@ -546,7 +546,7 @@ impl<T: BlobStore> Journeys<T> {
         }
         let linked = self.controls_port.person(&actor).await?;
         let party = self
-            .core
+            .ledger
             .ensure_party_linked(&actor, id, &snapshot.profile.identity_digest()?, linked)
             .await?;
         self.controls_port.link_person(&actor, party).await?;
@@ -562,15 +562,18 @@ impl<T: BlobStore> Journeys<T> {
             snapshot: &snapshot,
             generation,
         };
-        let account = self.core.prepare_opening(&request, &policy).await?;
-        let authority = self.core.authority(account, Action::ServiceAccount).await?;
+        let account = self.ledger.prepare_opening(&request, &policy).await?;
+        let authority = self
+            .ledger
+            .authority(account, Action::ServiceAccount)
+            .await?;
         ensure!(
             self.controls_port
                 .authorize(&actor, Action::ServiceAccount, Some(authority), id)
                 .await?,
             "Current opening ownership denied"
         );
-        self.core.activate(account, &request, &policy).await?;
+        self.ledger.activate(account, &request, &policy).await?;
         let mut tx = self.pool.begin().await?;
         let changed=sqlx::query("UPDATE journeys.applications SET account_id=$3,party_id=$4,state='ACTIVE',next_action='VIEW_ACCOUNT',version=version+1,updated_at=now() WHERE id=$1 AND generation=$2 AND state<>'ACTIVE'").bind(id).bind(generation).bind(account.0).bind(party.0).execute(&mut *tx).await?;
         if changed.rows_affected() == 1 {
@@ -718,24 +721,28 @@ fn identifier(value: &str) -> bool {
 }
 
 pub type LocalJourneys = Journeys<bank_adapters::object_store::FilesystemStore>;
+/// Journeys for this process: each owner in process where this process may hold its role, otherwise through the
+/// owner's internal API. A decoupled onboarding service holds only the journeys and platform roles.
 pub async fn local() -> Result<Arc<LocalJourneys>> {
-    let controls_pool = Module::Controls.connect().await?;
-    let store = bank_adapters::object_store::FilesystemStore::new(
-        std::env::var("BANK_EVIDENCE_DIR").unwrap_or_else(|_| ".local/evidence".into()),
-    )?;
-    let checks = Checks::new(controls_pool.clone())?;
-    let controls = Entitlements::new(controls_pool.clone());
+    let service = Service::from_env()?;
+    let controls_port = if service.may_use(Module::Controls) {
+        let controls = Module::Controls.connect().await?;
+        let store = bank_adapters::object_store::FilesystemStore::new(
+            std::env::var("BANK_EVIDENCE_DIR").unwrap_or_else(|_| ".local/evidence".into()),
+        )?;
+        ControlsPort::Local {
+            entitlements: Entitlements::new(controls.clone()),
+            checks: Checks::new(controls.clone())?,
+            evidence: Arc::new(EvidenceService::new(controls, Arc::new(store))),
+        }
+    } else {
+        ControlsPort::Remote(ServiceClient::new()?)
+    };
     Ok(Arc::new(Journeys {
         pool: Module::Journeys.connect().await?,
-        core: Core::new(Module::Core.connect().await?),
-        controls_port: ControlsPort::Local {
-            entitlements: controls.clone(),
-            checks: checks.clone(),
-            evidence: Arc::new(EvidenceService::new(controls_pool, Arc::new(store))),
-        },
-        checks,
-        controls,
-        terms: Terms::new(Module::Documents.connect().await?).into(),
+        ledger: LedgerPort::new(service).await?,
+        controls_port,
+        terms: TermsPort::new(service).await?,
         operations: Operations::new(Module::Platform.connect().await?),
     }))
 }

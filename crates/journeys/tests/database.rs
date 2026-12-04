@@ -6,7 +6,7 @@ use bank_controls::{
     governance::ChangeKind,
     port::ControlsPort,
 };
-use bank_core::{Core, products::ProductVersion};
+use bank_core::{Core, port::LedgerPort, products::ProductVersion};
 use bank_documents::{Terms, TermsDraft};
 use bank_journeys::{ApplicantProfile, Journeys, Progress};
 use bank_platform::{
@@ -35,8 +35,11 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
     let checks = Checks::new(cp.clone())?;
     let journeys = Arc::new(Journeys {
         pool: pool.clone(),
-        core: core.clone(),
-        controls: controls.clone(),
+        ledger: LedgerPort::Local {
+            core: core.clone(),
+            controls: controls.clone(),
+            checks: checks.clone(),
+        },
         controls_port: ControlsPort::Local {
             entitlements: controls.clone(),
             checks: checks.clone(),
@@ -46,7 +49,6 @@ async fn onboarding_recovers_submissions_controls_terms_and_lost_core_response()
             )),
         },
         terms: terms.clone().into(),
-        checks: checks.clone(),
         operations: Operations::new(op.clone()),
     });
     let actor = |subject: &str, trust| ActorContext {

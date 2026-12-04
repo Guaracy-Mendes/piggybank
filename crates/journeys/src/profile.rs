@@ -15,7 +15,7 @@ impl<T: BlobStore> Journeys<T> {
         email: String,
     ) -> Result<ContactStatus> {
         ensure!(identifier(key), "Valid contact request key required");
-        let profile = self.core.profile(actor, &self.controls).await?;
+        let profile = self.ledger.profile(actor).await?;
         let input = ContactInput {
             party_id: profile.party_id,
             email: email.clone(),
@@ -82,7 +82,7 @@ impl<T: BlobStore> Journeys<T> {
                         )
                         .await?;
                     if gate.outcome == Outcome::Allow
-                        && self.core.profile(&actor, &self.controls).await?.version
+                        && self.ledger.profile(&actor).await?.version
                             != row.get::<i64, _>("expected_version")
                     {
                         continue;
@@ -143,13 +143,8 @@ impl<T: BlobStore> Journeys<T> {
             .fetch_one(&self.pool)
             .await?;
         let actor: ActorContext = serde_json::from_value(row.get("actor_context"))?;
-        let profile = self.core.profile(&actor, &self.controls).await?;
-        if self
-            .core
-            .contact_result(&actor, &self.controls, id)
-            .await?
-            .is_some()
-        {
+        let profile = self.ledger.profile(&actor).await?;
+        if self.ledger.contact_result(&actor, id).await?.is_some() {
             self.contact_state(id, "VERIFIED").await?;
             return Ok(Progress::Done {
                 state: "CONTACT_VERIFIED".into(),
@@ -210,9 +205,7 @@ impl<T: BlobStore> Journeys<T> {
                 })
             }
             Outcome::Allow => {
-                self.core
-                    .apply_contact(&actor, &self.controls, &self.checks, id, &input)
-                    .await?;
+                self.ledger.apply_contact(&actor, id, &input).await?;
                 self.contact_state(id, "VERIFIED").await?;
                 Ok(Progress::Done {
                     state: "CONTACT_VERIFIED".into(),

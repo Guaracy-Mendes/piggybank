@@ -563,6 +563,7 @@ dependencies = [
  "bank-controls",
  "bank-core",
  "bank-documents",
+ "bank-identity",
  "bank-platform",
  "chrono",
  "futures-util",

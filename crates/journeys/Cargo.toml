@@ -11,6 +11,7 @@ bank-platform.workspace=true
 bank-core.workspace=true
 bank-controls.workspace=true
 bank-documents.workspace=true
+bank-identity.workspace=true
 chrono.workspace=true
 futures-util.workspace=true
 serde.workspace=true

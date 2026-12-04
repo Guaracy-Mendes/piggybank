@@ -24,7 +24,16 @@ use bank_controls::{
         EvidenceUpload, GateRequest, PersonLink, SupportCase,
     },
 };
-use bank_core::{Core, inquiry::HistoryCursor, products::ProductVersion};
+use bank_core::{
+    Core,
+    inquiry::HistoryCursor,
+    port::{
+        AccountRef, ContactResult, LedgerPort, OpeningCommand, PartyLinkRequest, PartyRef,
+        PresentedEvidence,
+    },
+    products::ProductVersion,
+    profile::ContactInput,
+};
 use bank_documents::{Terms, TermsDraft};
 use bank_identity::IdentityService;
 use bank_platform::{
@@ -62,7 +71,35 @@ fn done(result: anyhow::Result<()>) -> Response {
 
 type Ledger = Arc<(IdentityService, Core, Entitlements)>;
 
-pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> Router {
+pub fn ledger(
+    identity: IdentityService,
+    core: Core,
+    controls: Entitlements,
+    checks: Checks,
+) -> Router {
+    // What onboarding's journeys ask of the ledger (P5 step 6D): the ledger port, in process behind these endpoints.
+    let port = LedgerPort::Local {
+        core: core.clone(),
+        controls: controls.clone(),
+        checks,
+    };
+    let journeys = Router::new()
+        .route("/internal/v1/ledger/profile", get(ledger_profile))
+        .route(
+            "/internal/v1/ledger/contact-changes/{id}",
+            get(contact_result),
+        )
+        .route(
+            "/internal/v1/ledger/contact-changes/{id}",
+            post(apply_contact),
+        )
+        .route("/internal/v1/ledger/parties", post(party_link))
+        .route("/internal/v1/ledger/openings", post(opening))
+        .route(
+            "/internal/v1/ledger/accounts/{id}/activation",
+            post(activation),
+        )
+        .with_state(Arc::new((identity.clone(), port)));
     Router::new()
         .route(
             "/internal/v1/ledger/people/{person}/accounts",
@@ -117,6 +154,107 @@ pub fn ledger(identity: IdentityService, core: Core, controls: Entitlements) -> 
             get(account_registration),
         )
         .with_state(Arc::new((identity, core, controls)))
+        .merge(journeys)
+}
+
+type JourneyLedger = Arc<(IdentityService, LedgerPort)>;
+
+async fn ledger_profile(State(s): State<JourneyLedger>, h: HeaderMap) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(s.1.profile(&actor).await)
+}
+
+async fn contact_result(
+    State(s): State<JourneyLedger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.contact_result(&actor, id)
+            .await
+            .map(|version| ContactResult { version }),
+    )
+}
+
+async fn apply_contact(
+    State(s): State<JourneyLedger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(input): Json<ContactInput>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.apply_contact(&actor, id, &input)
+            .await
+            .map(|version| ContactResult {
+                version: Some(version),
+            }),
+    )
+}
+
+async fn party_link(
+    State(s): State<JourneyLedger>,
+    h: HeaderMap,
+    Json(body): Json<PartyLinkRequest>,
+) -> Response {
+    let actor = match s.0.internal_actor(&h).await {
+        Ok(actor) => actor,
+        Err(status) => return status.into_response(),
+    };
+    reply(
+        s.1.ensure_party_linked(
+            &actor,
+            body.application_id,
+            &body.identity_digest,
+            body.person_id,
+        )
+        .await
+        .map(|party_id| PartyRef { party_id }),
+    )
+}
+
+async fn opening(
+    State(s): State<JourneyLedger>,
+    h: HeaderMap,
+    Json(body): Json<OpeningCommand>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    reply(
+        s.1.prepare_opening(&body.request, &PresentedEvidence(body.evidence))
+            .await
+            .map(|account_id| AccountRef { account_id }),
+    )
+}
+
+async fn activation(
+    State(s): State<JourneyLedger>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<OpeningCommand>,
+) -> Response {
+    if let Err(status) = s.0.internal_caller(&h).await {
+        return status.into_response();
+    }
+    let account = AccountId(id);
+    reply(
+        s.1.activate(account, &body.request, &PresentedEvidence(body.evidence))
+            .await
+            .map(|()| AccountRef {
+                account_id: account,
+            }),
+    )
 }
 
 async fn accounts(State(s): State<Ledger>, h: HeaderMap, Path(person): Path<Uuid>) -> Response {

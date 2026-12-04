@@ -3,7 +3,7 @@
   "info": {
     "title": "Piggybank ledger internal API",
     "version": "1.0.0",
-    "description": "What the ledger (Core) offers decoupled services: accounts, authority, balances, history, restrictions and product publication. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it. See ADR 0003, P5 later steps."
+    "description": "What the ledger (Core) offers decoupled services: accounts, authority, balances, history, restrictions and product publication; for onboarding's journeys, profiles, contact changes, parties, opening and activation. Also its part of a person's personal data export. Internal: never routed by the gateway or api-router; only first-party services (client-credentials token of `bank-worker`, audience `bank-service`) may call it. See ADR 0003, P5 later steps."
   },
   "servers": [
     {
@@ -1642,6 +1642,349 @@
           }
         }
       }
+    },
+    "/internal/v1/ledger/profile": {
+      "get": {
+        "operationId": "internalLedgerProfile",
+        "summary": "The customer's party and profile version",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileVersion"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No person link or not a customer"
+          },
+          "404": {
+            "description": "No party"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/contact-changes/{id}": {
+      "get": {
+        "operationId": "internalLedgerContactResult",
+        "summary": "The profile version a contact change produced, if applied",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No person link or not a customer"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "internalLedgerApplyContact",
+        "summary": "Applies a contact change behind its cleared controls gate",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "partyId",
+                  "email",
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "partyId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused (no person link, scope mismatch or gates not cleared)"
+          },
+          "409": {
+            "description": "Conflicts with the ledger's state"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/parties": {
+      "post": {
+        "operationId": "internalLedgerPartyLink",
+        "summary": "The canonical party for the actor and application, created once",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Actor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "applicationId",
+                  "identityDigest"
+                ],
+                "properties": {
+                  "applicationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "identityDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Party",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "partyId"
+                  ],
+                  "properties": {
+                    "partyId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused (no person link, scope mismatch or gates not cleared)"
+          },
+          "409": {
+            "description": "Conflicts with the ledger's state"
+          },
+          "401": {
+            "description": "Service token or actor missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/openings": {
+      "post": {
+        "operationId": "internalLedgerPrepareOpening",
+        "summary": "Stages the application's account, or rebinds it to newly accepted terms, with the journey's activation evidence",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRef"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused (no person link, scope mismatch or gates not cleared)"
+          },
+          "409": {
+            "description": "Conflicts with the ledger's state"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/ledger/accounts/{id}/activation": {
+      "post": {
+        "operationId": "internalLedgerActivate",
+        "summary": "Activates a staged account behind current, independent gates the journey presents",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRef"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused (no person link, scope mismatch or gates not cleared)"
+          },
+          "409": {
+            "description": "Conflicts with the ledger's state"
+          },
+          "401": {
+            "description": "Service token missing or invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1651,6 +1994,17 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Workforce-realm client-credentials token of the first-party service client."
+      }
+    },
+    "parameters": {
+      "Actor": {
+        "name": "x-bank-actor",
+        "in": "header",
+        "required": true,
+        "description": "The actor the caller built from verified identity (base64url JSON).",
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "schemas": {
@@ -2031,6 +2385,134 @@
         "type": "object",
         "additionalProperties": true,
         "description": "Counts by section (onboarding, accounts, journal, payments, reconciliation, makerChecker); each service reports only its own sections."
+      },
+      "ProfileVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "partyId",
+          "version"
+        ],
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "ContactResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null when the change has not been applied"
+          }
+        }
+      },
+      "OpeningRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "applicationId",
+          "partyId",
+          "productVersionId",
+          "acceptanceId"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acceptanceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ActivationEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "applicationId",
+          "partyId",
+          "productVersionId",
+          "acceptanceId",
+          "controlsRevision",
+          "expiresAt"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acceptanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "controlsRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OpeningCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request",
+          "evidence"
+        ],
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/OpeningRequest"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ActivationEvidence"
+          }
+        }
+      },
+      "AccountRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     }
   }
