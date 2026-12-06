@@ -36,7 +36,7 @@ The [WP-24 completion evidence](evidence/WP-24-complete.md) records essential fi
 
 The [execution board](WORK_PACKAGES.md) is generated from the [authoritative backlog](backlog.json). A package is completed only with recorded validation and a linked evidence file. Package counts describe delivery tasks, not a percentage of production readiness.
 
-The [completion status report](COMPLETION_STATUS.md) summarizes the current 24 completed packages, completed essential WP-24 scope, remaining roadmap, latest validation and deployment boundaries.
+The [completion status report](COMPLETION_STATUS.md) summarizes the 39 completed packages, the microservices refactoring, completed essential WP-24 scope, remaining roadmap, latest validation and deployment boundaries.
 
 The [retained preview review increment](periodic-preview-reviews.md) adds explicit customer acknowledgment of exact preview material, immutable private attribution and original native receipt recovery. Its [runbook](../runbooks/periodic-preview-reviews.md) and [evidence](evidence/WP-24-preview-reviews.md) distinguish historical review from financial consent/enrollment and activation. [C4](current-periodic-review-components.puml), [sequence](current-periodic-review.puml) and [domain](current-periodic-review-domain.puml) sources describe the new Documents boundary.
 

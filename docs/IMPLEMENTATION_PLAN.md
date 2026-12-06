@@ -39,6 +39,8 @@ The user has authorized autonomous continuation within the requested scope. Work
 
 Start with a **modular monolith plus a separately runnable worker**, preserving the logical boundaries in the C4 model. This keeps early delivery manageable while providing explicit module APIs and owned persistence. Extract a service only when measured deployment, isolation or scaling needs justify it.
 
+**Superseded (2026-12-04).** At the product owner's request, [ADR 0003](decisions/0003-microservices-architecture.md) replaced this shape with seven domain services, each with its own API, worker and database role, behind a gateway, BFFs and api-router. See the [microservices program](implementation/MICROSERVICES_PROGRAM.md). The module boundaries described here became the service boundaries.
+
 | Runtime / component | Initial responsibility |
 | --- | --- |
 | `bank-api` | Axum HTTP boundary, channel BFF/session handling, domain command/query routing, and authenticated callback ingress |

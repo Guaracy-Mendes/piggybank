@@ -1,6 +1,6 @@
 # ADR 0002 — Capacity work and physical service boundaries (local evidence)
 
-**Date:** 2026-11-19. **Status:** Accepted for local implementation; production topology remains open (DEC-05, DEC-07).
+**Date:** 2026-11-19. **Status:** Accepted for local implementation; production topology remains open (DEC-05, DEC-07). **Topology decision superseded** by [ADR 0003](0003-microservices-architecture.md) (microservices, at the product owner's request); the measurements and the capacity rules below stay valid as evidence.
 **Parent:** [ADR 0001](0001-local-implementation-baseline.md). **Package:** WP-41, local capacity template.
 
 ## Context
