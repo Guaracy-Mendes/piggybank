@@ -27,7 +27,6 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
                                                    ▼
                               127.0.0.1:4201–4207  controls, onboarding, ledger, documents, data, payments, finance
                                                    (bank-api with BANK_SERVICE=<name>; workers on 4211–4217) ──┐
-                              127.0.0.1:4181  bank-worker ───────┤
                               127.0.0.1:4182  provider-simulator ┤  (also the simulated email provider)
                               127.0.0.1:4183  notification-service
                                                                  ▼
@@ -44,12 +43,11 @@ This runbook takes a Linux workstation from nothing to a running Piggybank stack
 | iam-service | 18280 | container `piggybank-iam-1`, image `localhost/piggybank-iam-service:local` (`make platform-images`) | The public OIDC/IAM entry (ADR 0003). Serves the customers, workforce and partners issuers and the master administration realm by proxying Keycloak, with redirects returned to the browser. Refuses the password grant on the three application realms and 404s any other realm; its own password-login and tenant APIs are off. Own database `piggybank_iam` (role `iam_service`). Health at `/health`. |
 | Keycloak | 18290 (diagnostic) | container `piggybank-keycloak-1` | Token engine behind iam-service; the issuer stays `http://127.0.0.1:18280/realms/<realm>`. Admin console at `http://127.0.0.1:18280/admin/`, login `local-admin` / `synthetic-keycloak-admin-only`. Stores its data in the `keycloak` database. |
 | RabbitMQ | 14672, 14673 | container `piggybank-rabbitmq-1`, volume `rabbitmq-data` | Login `piggybank` / `synthetic-rabbitmq-only`. One topic exchange per producing module (`piggybank.<module>`, routing key = event type), one quorum queue per consumer, plus `piggybank.unrouted` and `piggybank.dead-letter`. See `contracts/asyncapi/piggybank.asyncapi.yaml`. |
-| gateway-service | 4180 | host process `platform/library-tools/rust/target/debug/gateway-service` | The only public API entry (ADR 0003). Routes every path to bank-api; its own health is at `/gateway/health` and `/gateway/ready`. Routes come from `infra/gateway/routes.yaml`. |
-| customer-bff, workforce-bff | 4191, 4192 | host processes `target/debug/bank-bff` (`BANK_BFF_TRUST=customer` or `workforce`) | Backend-for-frontend per browser channel (ADR 0003, P4). Owns that channel's sign-in endpoints and server-side session (HttpOnly cookie, CSRF and origin checks, sealed tokens), forwards API calls to bank-api with a bearer token, and serves the server-rendered first document at `/ssr/<channel>`. The native app's bearer requests pass through the customer BFF unchanged. Every response carries `x-bff: <channel>`; health at `/bff/health/live` and `/bff/health/ready`. |
+| gateway-service | 4180 | host process `platform/library-tools/rust/target/debug/gateway-service` | The only public API entry (ADR 0003). Routes the channel paths (`/auth/<channel>`, `/ssr/<channel>`, customer `/api/v1` and `/api/v1/staff`) to the BFFs and everything else (partner, provider and network routes) to api-router. Its own health is at `/gateway/health` and `/gateway/ready`. Routes come from `infra/gateway/routes.yaml`. |
+| customer-bff, workforce-bff | 4191, 4192 | host processes `target/debug/bank-bff` (`BANK_BFF_TRUST=customer` or `workforce`) | Backend-for-frontend per browser channel (ADR 0003, P4). Owns that channel's sign-in endpoints and server-side session (HttpOnly cookie, CSRF and origin checks, sealed tokens), forwards API calls to api-router with a bearer token, and serves the server-rendered first document at `/ssr/<channel>`. The native app's bearer requests pass through the customer BFF unchanged. Every response carries `x-bff: <channel>`; health at `/bff/health/live` and `/bff/health/ready`. |
 | customer and workforce SSR renderers | 4310, 4311 | Node, `apps/ssr-renderer/server.mjs` (`SSR_PORTAL`) | Render each portal's React app on the server from the identity the BFF supplies (never tokens or cookies). The portal's Vite dev server asks the BFF for `/` and falls back to the client-rendered page if anything fails. The browser hydrates the markup; the routed workspace mounts right after. |
 | api-router | 4190 (internal) | host process `target/debug/api-router` | Internal router (ADR 0003, P5). Resolves every request against the embedded contract and forwards it to the domain service that owns the path (`contracts/openapi/services/index.json`): 404 for unknown paths, 405 for undeclared methods, no retries, a per-service circuit breaker on transport failures only. Responses carry `x-served-by`; health at `/router/health/live` and `/router/health/ready`. |
 | domain services | 4201–4207 | host processes `target/debug/bank-api` with `BANK_SERVICE` = controls, onboarding, ledger, documents, data, payments or finance | One deployable per domain service, each serving only its own routes (plus health, metrics and `/openapi.json`) and backed by its own worker (`target/debug/bank-worker` with the same `BANK_SERVICE`, health on 4211–4217). A worker runs only its service's loops and job kinds and relays only its own modules' outboxes. The service catalogue is `crates/platform/src/service.rs`; `BANK_SERVICE=all` (the default) keeps the co-located process that some suites start directly. They share the domain libraries and the PostgreSQL cluster (schema-per-service roles, small pools: `BANK_DB_POOL_MAX=3`). |
-| bank-worker | 4181 | host process `target/debug/bank-worker` | Outbox relays, jobs, consumer and savings ticks, control polling. Health on 4181. |
 | provider-simulator | 4182 | host process `target/debug/provider-simulator` | Synthetic controls, rail, GL and liquidity providers, and the simulated email provider (`/notifications/email`). Refuses to bind anything other than loopback. |
 | notification-service | 4183 | host process `platform/library-tools/rust/target/debug/notification-service` | Delivers one-time contact codes through RabbitMQ to the simulated email provider. Own database `piggybank_notifications` (role `notification_service`). Stores sensitive messages with the body redacted. |
 | customer-web | 4300 | Vite dev server | Customer portal. Sign in as `alice` or `bob`. |
@@ -301,7 +299,8 @@ Run these checks after every first deployment and every upgrade.
 ```sh
 curl -fsS http://127.0.0.1:4180/health/live;  echo   # {"status":"alive"...}
 curl -fsS http://127.0.0.1:4180/health/ready; echo   # {"status":"ready","dependencies":{"oidc":true,"postgres":true,"rabbitmq":true}...}
-curl -fsS http://127.0.0.1:4181/health/ready; echo   # worker, same shape
+curl -fsS http://127.0.0.1:4190/router/health/ready; echo   # every domain service reachable from the router
+for p in 4201 4202 4203 4204 4205 4206 4207 4211 4212 4213 4214 4215 4216 4217; do curl -fsS -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:$p/health/ready; done   # services and workers: 200 each
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4300   # 200
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4301   # 200
 curl -fsS http://127.0.0.1:4180/openapi.json | head -c 80; echo
@@ -310,7 +309,7 @@ curl -fsS http://127.0.0.1:4180/openapi.json | head -c 80; echo
 - **Readiness checks.** `/health/ready` checks PostgreSQL, RabbitMQ (a real AMQP connection and channel) and OIDC discovery in parallel, with a 1.5-second deadline. If any dependency is down it returns HTTP 503 with `"status":"degraded"` and the failed dependency set to `false`.
 - **What readiness does not mean.** A ready response says the dependencies are reachable. It does not mean the system is financially or legally ready for anything real.
 
-**Automated smoke test.** `make dev-smoke` builds the workspace, starts the API, worker and simulator, and asserts liveness and readiness on 4180 and 4181. Expected output: `API and worker liveness/readiness passed with real local dependencies.` It needs the ports free, so stop Mode A or B first.
+**Automated smoke test.** `make dev-smoke` builds the workspace, starts the gateway, BFFs, router, the seven domain services with their workers, and the simulator. It then asserts liveness and readiness on 4180, the router, 4201–4207 and 4211–4217. Expected output: `Gateway, BFFs, router, domain services and workers passed liveness/readiness with real local dependencies.` It needs the ports free, so stop Mode A or B first.
 
 ### 4.2 Sign-in checks
 
@@ -494,7 +493,7 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | Variable | Default | Used by | Purpose |
 | --- | --- | --- | --- |
 | `BANK_PROFILE` | `local` | all binaries, seed | Any other value makes the binaries exit. Only the local profile is implemented. |
-| `BANK_BIND` | `127.0.0.1:<4180, 4181 or 4182>` | api, worker, simulator | Listen address. The simulator refuses non-loopback addresses. |
+| `BANK_BIND` | `127.0.0.1:<port>` (4190 router, 4201–4207 services, 4211–4217 workers, 4182 simulator) | router, services, workers, simulator | Listen address. The simulator refuses non-loopback addresses. |
 | `DATABASE_URL` | `postgres://bank_platform:synthetic-platform-only@127.0.0.1:15432/piggybank` | health, platform | Platform principal |
 | `BANK_<MODULE>_DATABASE_URL` | `postgres://bank_<module>:synthetic-<module>-only@127.0.0.1:15432/piggybank` | each module | Per-module role, for example `BANK_CORE_DATABASE_URL` |
 | `MIGRATION_DATABASE_URL` | `postgres://bank_migrator:synthetic-local-only@127.0.0.1:15432/piggybank` | bank-migrate | The only principal that can change the schema |
@@ -535,7 +534,7 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | `make dev-up` prints `Timed out waiting for http://127.0.0.1:18280/...` | Keycloak still starting, or crashed because PostgreSQL wasn't ready | `podman logs --tail 100 piggybank-keycloak-1`. Run `make dev-up` again; it is idempotent. |
-| `Error: ... address already in use` / `Port 4180 is occupied` | Another run, preview or test suite owns the port | Run `ss -ltnp \| grep -E ':(4180\|4181\|4182\|4300\|4301)\b'` to find the owner. Stop it through the tool that started it (`local_cx.py stop`, or Ctrl-C). Do not kill processes you don't recognize. |
+| `Error: ... address already in use` / `Port 4180 is occupied` | Another run, preview or test suite owns the port | Run `ss -ltnp \| grep -E ':(4180\|4182\|419[0-2]\|420[1-7]\|421[1-7]\|4300\|4301)\b'` to find the owner. Stop it through the tool that started it (`local_cx.py stop`, or Ctrl-C). Do not kill processes you don't recognize. |
 | `make dev` exits with `Timed out waiting for http://127.0.0.1:4180/health/ready` | A dependency is down (containers stopped, migrations missing) | `python3 scripts/dev.py status`, then `curl http://127.0.0.1:4180/health/ready` in a separate run to see which dependency is `false`. Run `make dev-up` and `make migrate`. |
 | Readiness shows `"postgres":false` | Container stopped, roles missing, or pool exhausted | `make dev-up`, then `python3 scripts/database.py`. Check `BANK_DB_POOL_MAX` against `max_connections`. |
 | Readiness shows `"oidc":false` | Keycloak down or restarting | Wait, then re-check. After a PostgreSQL restart Keycloak can serve discovery before logins work; retry the login form. |
@@ -550,14 +549,14 @@ All settings are optional. The defaults are the local fixture values. Set them i
 | `scripts/podman-compose.sh` fails installing | No `python3-venv`, or no network on first use | `sudo apt-get install -y python3-venv`, then retry with network access. Pip refuses any file whose hash differs from the pinned list. |
 | `make dev-seed` fails with HTTP 401 from Keycloak | Admin password changed | Export `KEYCLOAK_ADMIN_PASSWORD` with the current value. |
 | Browser tests fail with port or fixture errors | Preview or `make dev` still running, or another suite running at the same time | `python3 scripts/local_cx.py stop`, then run the suites one at a time. |
-| A customer action stays pending | Worker not running or not ready | `curl http://127.0.0.1:4181/health/ready`. Check the worker log for `PENDING` warnings. |
+| A customer action stays pending | The owning service's worker is not running or not ready | Check the workers on 4211–4217 (`curl http://127.0.0.1:<port>/health/ready`) and that worker's log for `PENDING` warnings. The [domain services runbook](microservices.md) lists which service owns what. |
 | Disk full during build | `target/` growth | `scripts/cargo.sh clean`, then rebuild. |
 
 When asking for help, collect the following. None of it contains secrets.
 
 ```sh
 git rev-parse HEAD; python3 scripts/dev.py status
-curl -s http://127.0.0.1:4180/health/ready; curl -s http://127.0.0.1:4181/health/ready
+curl -s http://127.0.0.1:4180/health/ready; curl -s http://127.0.0.1:4190/router/health/ready
 podman exec piggybank-postgres-1 psql -U dev_admin -d piggybank -At -c "SELECT max(version) FROM _sqlx_migrations"
 tail -n 100 .local/cx-runtime.log
 ```

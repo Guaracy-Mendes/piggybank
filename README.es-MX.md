@@ -10,6 +10,8 @@ Este repositorio contiene una propuesta de requisitos de producto, modelos C4/UM
 
 **Base del producto:** borrador v1.0, 2026-10-22. La imagen es la única fuente de producto proporcionada. Los requisitos, límites de versión, interfaces, topología de despliegue y metas numéricas son propuestas, salvo que se marquen explícitamente como observaciones de la imagen. El avance y la evidencia de la implementación se registran por separado en el backlog.
 
+**Arquitectura ([ADR 0003](docs/decisions/0003-microservices-architecture.md), en inglés).** La aplicación se ejecuta como siete servicios de dominio: controls, onboarding, ledger, documents, data, payments y finance. Cada uno tiene su propia API, worker, rol de base de datos, outbox e inbox. Están detrás de `gateway-service`, de dos BFF que renderizan la primera página en el servidor antes de que las SPA de React tomen el control, y de un `api-router` guiado por el contrato. El inicio de sesión usa OIDC a través de `iam-service`, y los eventos viajan por RabbitMQ ([catálogo de eventos](contracts/events/catalog.json)). Cada servicio lee solo su propio schema, y el ledger sigue siendo la única autoridad sobre el dinero. Los portales, las páginas renderizadas en el servidor, la app nativa, las páginas de inicio de sesión y los mensajes están disponibles en pt-BR (predeterminado), inglés y es-MX. REST y eventos son los estilos de API ([ADR 0004](docs/decisions/0004-api-styles.md)). Se ejecuta en Compose o Kubernetes.
+
 | Documento | Propósito |
 | --- | --- |
 | [Estado de avance de la implementación](docs/implementation/COMPLETION_STATUS.md) | Conteo actual de paquetes, alcance terminado, trabajo pendiente, validación y estado del despliegue |
@@ -20,6 +22,7 @@ Este repositorio contiene una propuesta de requisitos de producto, modelos C4/UM
 | [Especificación de arquitectura](docs/ARCHITECTURE.md) | Mapeo de la fuente al objetivo, responsabilidades, contratos de integración, comportamiento del libro mayor, eventos, seguridad y despliegue |
 | [Trazabilidad y validación](docs/TRACEABILITY.md) | Cada capacidad de la fuente, grupo de requisitos, modelo y escenario de aceptación vinculados entre sí |
 | [Catálogo y galería de diagramas](docs/diagrams/README.md) | Niveles C4 1–4, vistas dinámicas y de despliegue y modelos UML detallados, con vistas previas SVG |
+| [Runbook de los servicios de dominio](docs/runbooks/microservices.md) (en inglés) | Los siete servicios: datos propios, puertos, eventos y colas, verificaciones de salud, síntomas y acciones, despliegue y simulacros de resiliencia por servicio |
 | [Runbook de Kubernetes](docs/runbooks/kubernetes.md) (en inglés) | Clúster kind local en Podman y el overlay Kustomize de nube: workloads, políticas de red, servicios de plataforma, despliegue y verificaciones |
 | [Paquetes de despliegue en GCP y AWS](docs/deployment/README.md) | Runbooks de nube paso a paso, Terraform, contenedores, túneles de operador y respaldo/restauración |
 | [Registro de validación](docs/VALIDATION.md) | Verificaciones realmente hechas a este paquete de documentación y sus límites |
@@ -59,7 +62,7 @@ make dev-seed
 make dev
 ```
 
-El portal del cliente está en `http://127.0.0.1:4300`, el portal del personal en `http://127.0.0.1:4301` y la API en `http://127.0.0.1:4180`, con `/health/live` y `/health/ready`; la salud del worker está en el puerto `4181` y el proveedor sintético en `4182`. `make dev-down` conserva los volúmenes de datos del proyecto. Los proveedores reales y la activación en producción son etapas separadas.
+El portal del cliente está en `http://127.0.0.1:4300`, el portal del personal en `http://127.0.0.1:4301` y la API pública (el gateway) en `http://127.0.0.1:4180`, con `/health/live` y `/health/ready`. Detrás de ella, `api-router` escucha en el puerto `4190`, los BFF del cliente y del personal en `4191` y `4192`, las API de los servicios de dominio en `4201`–`4207` y sus workers en `4211`–`4217`. El proveedor sintético está en `4182` y el servicio de notificaciones en `4183`. `make dev-down` conserva los volúmenes de datos del proyecto. Los proveedores reales y la activación en producción son etapas separadas.
 
 ## Repositorio remoto
 

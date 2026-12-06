@@ -20,7 +20,7 @@ make dev-smoke
 make dev-down
 ```
 
-`make dev-down` stops only the `piggybank` Compose project and preserves volumes. PostgreSQL is at `127.0.0.1:15432`, Keycloak at `127.0.0.1:18280`, RabbitMQ at `127.0.0.1:14672`, and its management API at `127.0.0.1:14673`. API/worker health ports are `4180`/`4181`. No unrelated containers are changed. Podman is the only container runtime; `scripts/podman-compose.sh` runs the pinned `podman-compose`. Inspect occupied ports before overriding these defaults.
+`make dev-down` stops only the `piggybank` Compose project and preserves volumes. PostgreSQL is at `127.0.0.1:15432`, Keycloak at `127.0.0.1:18280`, RabbitMQ at `127.0.0.1:14672`, and its management API at `127.0.0.1:14673`. The public API (gateway) is on `4180`, api-router on `4190`, the domain service APIs on `4201`–`4207` and their workers on `4211`–`4217`, each with `/health/live` and `/health/ready`. No unrelated containers are changed. Podman is the only container runtime; `scripts/podman-compose.sh` runs the pinned `podman-compose`. Inspect occupied ports before overriding these defaults.
 
 `/health/live` reports process responsiveness. `/health/ready` checks PostgreSQL, a real RabbitMQ connection and issuer discovery concurrently with a bounded 1.5-second deadline and returns `503` when degraded. These checks do not imply financial/provider/launch readiness. A request never exposes dependency credentials. Runtime health uses the unprivileged platform principal; `make migrate` uses the separate migration principal.
 

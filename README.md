@@ -8,6 +8,8 @@ This repository contains a proposed product requirements baseline, editable C4/U
 
 **Product baseline:** Draft v1.0, 2026-10-22. The image is the only product source supplied. Requirements, release boundaries, interfaces, deployment topology, and numerical targets are proposals unless explicitly marked as observations from that image. Implementation progress and evidence are tracked separately in the backlog.
 
+**Architecture ([ADR 0003](docs/decisions/0003-microservices-architecture.md)).** The application runs as seven domain services: controls, onboarding, ledger, documents, data, payments and finance. Each has its own API, worker, database role, outbox and inbox. They sit behind `gateway-service`, two BFFs that render the first page on the server before the React SPAs take over, and a contract-driven `api-router`. Sign-in uses OIDC through `iam-service`, and events travel on RabbitMQ ([event catalog](contracts/events/catalog.json)). Every service reads only its own schema, and the ledger stays the only money authority. Portals, server-rendered pages, the native app, sign-in pages and messages are available in pt-BR (default), English and es-MX. REST and events are the API styles ([ADR 0004](docs/decisions/0004-api-styles.md)). It runs on Compose or Kubernetes.
+
 | Document | Purpose |
 | --- | --- |
 | [Implementation completion status](docs/implementation/COMPLETION_STATUS.md) | Current package counts, completed scope, remaining work, validation and deployment status |
@@ -18,13 +20,14 @@ This repository contains a proposed product requirements baseline, editable C4/U
 | [Architecture specification](docs/ARCHITECTURE.md) | Source-to-target mapping, ownership, integration contracts, ledger behavior, events, security, and deployment |
 | [Traceability and validation](docs/TRACEABILITY.md) | Every source capability, requirement group, model, and acceptance scenario linked together |
 | [Diagram catalog and gallery](docs/diagrams/README.md) | C4 levels 1–4, dynamic and deployment views, plus detailed UML models, with SVG previews |
+| [Domain services runbook](docs/runbooks/microservices.md) | The seven services: owned data, ports, events and queues, health checks, symptoms and actions, rollout and per-service resilience drills |
 | [Kubernetes runbook](docs/runbooks/kubernetes.md) | Local kind cluster on Podman and the cloud Kustomize overlay: workloads, network policy, platform services, bring-up and checks |
 | [GCP and AWS deployment packages](docs/deployment/README.md) | Step-by-step cloud runbooks, Terraform, containers, operator tunnels and matched backup/restore |
 | [Validation record](docs/VALIDATION.md) | Checks actually performed on this documentation package and their limits |
 
 The source image credits **AlphaMille / Victor Yaromin** as its source and **Simon Koci** for the visual. Those credits describe the supplied image; they are not an endorsement of this proposed specification.
 
-WP-01–WP-24 are complete within documented local synthetic scope. The [essential WP-24 completion evidence](docs/implementation/evidence/WP-24-complete.md) and [scope decision](docs/implementation/wp24-essential-scope.md) record the financial lifecycle and deliberate deferrals. Work stops before WP-25; full R1 and production qualification remain outstanding.
+39 of the 41 work packages (WP-01–WP-30 and WP-33–WP-41) are complete within documented local synthetic scope. WP-31 and WP-32 are blocked on real provider, market and production decisions; see the [completion status](docs/implementation/COMPLETION_STATUS.md). The [essential WP-24 completion evidence](docs/implementation/evidence/WP-24-complete.md) and [scope decision](docs/implementation/wp24-essential-scope.md) record the financial lifecycle and deliberate deferrals. Full R1 and production qualification remain outstanding.
 
 ## Read and render
 
@@ -55,7 +58,7 @@ make dev-seed
 make dev
 ```
 
-The customer portal is at `http://127.0.0.1:4300`, the workforce portal is at `http://127.0.0.1:4301`, and the API is at `http://127.0.0.1:4180`, with `/health/live` and `/health/ready`; the worker health port is `4181`, and the synthetic provider process is at `4182`. `make dev-down` retains the project's persistent data volumes. Product capabilities become available as their work packages are implemented; real providers and production activation remain separate gates.
+The customer portal is at `http://127.0.0.1:4300`, the workforce portal is at `http://127.0.0.1:4301`, and the public API (the gateway) is at `http://127.0.0.1:4180`, with `/health/live` and `/health/ready`. Behind it, `api-router` listens on `4190`, the customer and workforce BFFs on `4191` and `4192`, the domain service APIs on `4201`–`4207` and their workers on `4211`–`4217`. The synthetic provider is on `4182` and the notification service on `4183`. `make dev-down` retains the project's persistent data volumes. Product capabilities become available as their work packages are implemented; real providers and production activation remain separate gates.
 
 ## Remote repository
 

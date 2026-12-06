@@ -10,6 +10,8 @@ Este repositório contém uma proposta de requisitos de produto, modelos C4/UML 
 
 **Base do produto:** rascunho v1.0, 2026-10-22. A imagem é a única fonte de produto fornecida. Requisitos, limites de release, interfaces, topologia de implantação e metas numéricas são propostas, salvo quando marcados explicitamente como observações da imagem. O progresso e as evidências da implementação são acompanhados à parte, no backlog.
 
+**Arquitetura ([ADR 0003](docs/decisions/0003-microservices-architecture.md), em inglês).** A aplicação roda como sete serviços de domínio: controls, onboarding, ledger, documents, data, payments e finance. Cada um tem sua própria API, worker, papel no banco de dados, outbox e inbox. Eles ficam atrás do `gateway-service`, de dois BFFs que renderizam a primeira página no servidor antes de as SPAs React assumirem, e de um `api-router` guiado pelo contrato. O login usa OIDC por meio do `iam-service`, e os eventos trafegam no RabbitMQ ([catálogo de eventos](contracts/events/catalog.json)). Cada serviço lê apenas o próprio schema, e o ledger continua sendo a única autoridade sobre dinheiro. Portais, páginas renderizadas no servidor, o app nativo, as páginas de login e as mensagens estão disponíveis em pt-BR (padrão), inglês e es-MX. REST e eventos são os estilos de API ([ADR 0004](docs/decisions/0004-api-styles.md)). Roda em Compose ou Kubernetes.
+
 | Documento | Finalidade |
 | --- | --- |
 | [Status de conclusão da implementação](docs/implementation/COMPLETION_STATUS.md) | Contagem atual de pacotes, escopo concluído, trabalho restante, validação e status de implantação |
@@ -20,6 +22,7 @@ Este repositório contém uma proposta de requisitos de produto, modelos C4/UML 
 | [Especificação de arquitetura](docs/ARCHITECTURE.md) | Mapeamento da fonte ao alvo, responsabilidades, contratos de integração, comportamento do razão, eventos, segurança e implantação |
 | [Rastreabilidade e validação](docs/TRACEABILITY.md) | Cada capacidade da fonte, grupo de requisitos, modelo e cenário de aceite ligados entre si |
 | [Catálogo e galeria de diagramas](docs/diagrams/README.md) | Níveis C4 1–4, visões dinâmicas e de implantação e modelos UML detalhados, com prévias SVG |
+| [Runbook dos serviços de domínio](docs/runbooks/microservices.md) (em inglês) | Os sete serviços: dados próprios, portas, eventos e filas, verificações de saúde, sintomas e ações, implantação e simulações de resiliência por serviço |
 | [Runbook de Kubernetes](docs/runbooks/kubernetes.md) (em inglês) | Cluster kind local no Podman e o overlay Kustomize de nuvem: workloads, políticas de rede, serviços de plataforma, implantação e verificações |
 | [Pacotes de implantação GCP e AWS](docs/deployment/README.md) | Runbooks de nuvem passo a passo, Terraform, contêineres, túneis de operador e backup/restauração |
 | [Registro de validação](docs/VALIDATION.md) | Verificações realmente feitas neste pacote de documentação e seus limites |
@@ -59,7 +62,7 @@ make dev-seed
 make dev
 ```
 
-O portal do cliente fica em `http://127.0.0.1:4300`, o portal da equipe em `http://127.0.0.1:4301` e a API em `http://127.0.0.1:4180`, com `/health/live` e `/health/ready`; a saúde do worker fica na porta `4181` e o provedor sintético em `4182`. `make dev-down` mantém os volumes de dados do projeto. Provedores reais e a ativação em produção são etapas separadas.
+O portal do cliente fica em `http://127.0.0.1:4300`, o portal da equipe em `http://127.0.0.1:4301` e a API pública (o gateway) em `http://127.0.0.1:4180`, com `/health/live` e `/health/ready`. Atrás dela, o `api-router` escuta na porta `4190`, os BFFs do cliente e da equipe em `4191` e `4192`, as APIs dos serviços de domínio em `4201`–`4207` e seus workers em `4211`–`4217`. O provedor sintético fica em `4182` e o serviço de notificações em `4183`. `make dev-down` mantém os volumes de dados do projeto. Provedores reais e a ativação em produção são etapas separadas.
 
 ## Repositório remoto
 
