@@ -28,8 +28,12 @@ async fn status(
         .await
         .map(Json)
         .map_err(|error| {
+            // An owner's 403 is its domain refusal, which this route answers as 404.
             if let Some(status) = bank_platform::remote::status_of(&error) {
-                StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+                match status {
+                    403 => StatusCode::NOT_FOUND,
+                    _ => StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE),
+                }
             } else if error.downcast_ref::<sqlx::Error>().is_some() {
                 StatusCode::SERVICE_UNAVAILABLE
             } else {

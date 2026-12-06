@@ -17,9 +17,13 @@ pub fn router(terms: Terms) -> Router {
         .with_state(Arc::new(terms))
 }
 fn error(e: anyhow::Error) -> StatusCode {
-    // An owner's answer over its internal API keeps its status; an unreachable owner is 503 (P8 drill S2).
+    // An owner's answer over its internal API keeps its status, and an unreachable owner is 503 (P8 drill S2). The
+    // owner's 403 is its domain refusal (`ensure!`), which these routes answered as 409 when the owner ran in process.
     if let Some(status) = bank_platform::remote::status_of(&e) {
-        return StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+        return match status {
+            403 => StatusCode::CONFLICT,
+            _ => StatusCode::from_u16(status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE),
+        };
     }
     match e.downcast_ref::<sqlx::Error>() {
         Some(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,

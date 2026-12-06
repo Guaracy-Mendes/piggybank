@@ -495,6 +495,8 @@ P6 can run alongside P5 once P4 is done. The cloud VM package is updated in P7.
   Run alone afterwards, the payments suite passed 14 of 14, and the customer, staff and issuer suites and ingress passed.
 - **Not done.** No load test was run on the split topology (load tests run only on request). The cloud overlay has not been applied to a live cluster. REST/GraphQL/gRPC styles wait for after the program ([ADR 0004](../decisions/0004-api-styles.md)).
 
+**Follow-up (2026-12-05): an owner's refusal keeps the caller's public status.** Full gated pipeline `.local/ci/20261206T024845Z` passed 44 of 44 steps. The step 2 fix made the accounts, journeys, servicing, terms and operations mappers pass an owner's status through. An owner answers its own domain refusal (`ensure!`) as 403, while these routes answered such a refusal as 409 (operations: 404) when the owner ran in process. They now map an owner's 403 to that status, as `periodic_offers.rs` already did. Other statuses pass through, and an unreachable owner stays 503. The cases, delegations and liquidity mappers already answer refusals with 403, so they need no change. No test had caught it. This review followed from the rail-approval regression in step 3.
+
 ## Decisions taken in this plan (change them before the phase starts if needed)
 
 - **Keycloak stays the token engine behind iam-service.** "Extend iam-service to OIDC" is implemented by having iam-service own the OIDC endpoints, issuers and administration, while delegating token signing and session storage to Keycloak. This matches how iam-service is built. Writing a new authorization server is not planned.
