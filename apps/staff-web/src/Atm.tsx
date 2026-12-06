@@ -9,6 +9,7 @@ import {
   value,
   t,
   enumWords,
+  formatMinor,
 } from "@piggybank/web-core";
 
 /* WP-35 ATM channel: the confirmed-operations supplement, recent authorizations and settlement reconciliation. */
@@ -40,7 +41,7 @@ type View = {
     items: { authorizationId: string; outcome: string }[];
   }[];
 };
-const tst = (minor: string) => `TST ${(Number(minor) / 100).toFixed(2)}`;
+const tst = (minor: string) => `TST ${formatMinor(BigInt(minor))}`;
 export function AtmView() {
   const { client } = useSession();
   const [view, setView] = useState<View | null>(null);
@@ -56,8 +57,9 @@ export function AtmView() {
     <section aria-labelledby="atm-heading">
       <h1 id="atm-heading">{t("ATM channel")}</h1>
       <p className="muted">
-        Synthetic network simulator. Only confirmed operations run; actual
-        network certification is required before enablement.
+        {t(
+          "Synthetic network simulator. Only confirmed operations run; actual network certification is required before enablement.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {view && (
@@ -78,7 +80,7 @@ export function AtmView() {
               <li key={o.operation}>
                 {enumWords(o.operation)}:{" "}
                 <Badge tone={o.enabled ? "good" : "neutral"}>
-                  {o.enabled ? "enabled" : "declined"}
+                  {o.enabled ? t("Enabled") : t("Declined")}
                 </Badge>
               </li>
             ))}

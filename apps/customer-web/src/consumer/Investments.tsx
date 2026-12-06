@@ -13,6 +13,7 @@ import {
 } from "@piggybank/web-core";
 import { useConsumer } from "./context";
 import { Box, Head, Chart, Allocation } from "./components";
+import { fieldLabel } from "./fields";
 import {
   amount,
   shares,
@@ -151,8 +152,9 @@ export function Investments({ route }: { route: string }) {
               checked={accepted}
               onChange={(e) => setAccepted(e.target.checked)}
             />
-            I accept the synthetic brokerage terms. Assets, prices and TST are
-            simulated; no real securities or insurance are provided.
+            {t(
+              "I accept the synthetic brokerage terms. Assets, prices and TST are simulated; no real securities or insurance are provided.",
+            )}
           </label>
           <button
             disabled={!accepted || c.busy}
@@ -465,8 +467,9 @@ function PortfolioInsights() {
           </>
         )}
         <p className="ui-caption">
-          Average-cost synthetic accounting. Recorded values include
-          contributions; a market benchmark feed has not been supplied.
+          {t(
+            "Average-cost synthetic accounting. Recorded values include contributions; a market benchmark feed has not been supplied.",
+          )}
         </p>
       </Box>
       <Box title={t("Income outlook")}>
@@ -882,7 +885,7 @@ export function ReviewAction({ id }: { id: string }) {
             <dl className="ui-receipt">
               {Object.entries(review.details).map(([k, v]) => (
                 <div key={k}>
-                  <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
+                  <dt>{fieldLabel(k)}</dt>
                   <dd>
                     <ReviewedValue name={k} value={v} />
                   </dd>
@@ -934,17 +937,17 @@ export function ReviewAction({ id }: { id: string }) {
             )}
             {result && (
               <div role="status">
-                <h2>{String(result.state ?? t("Saved"))}</h2>
+                <h2>
+                  {result.state ? enumCode(String(result.state)) : t("Saved")}
+                </h2>
                 <dl className="ui-receipt">
                   {Object.entries(result)
                     .filter(([k]) => !["token", "cardToken"].includes(k))
                     .map(([k, v]) => (
                       <div key={k}>
-                        <dt>{k}</dt>
+                        <dt>{fieldLabel(k)}</dt>
                         <dd>
-                          {typeof v === "object"
-                            ? JSON.stringify(v)
-                            : String(v)}
+                          <ReviewedValue name={k} value={v} />
                         </dd>
                       </div>
                     ))}
@@ -1115,7 +1118,7 @@ function ReviewedValue({ name, value: v }: { name: string; value: unknown }) {
       <dl className="ui-review-nested">
         {Object.entries(v).map(([k, x]) => (
           <div key={k}>
-            <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
+            <dt>{fieldLabel(k)}</dt>
             <dd>
               <ReviewedValue name={k} value={x} />
             </dd>
@@ -1129,7 +1132,15 @@ function ReviewedValue({ name, value: v }: { name: string; value: unknown }) {
         ? amount(String(v))
         : name === "quantityUnits"
           ? shares(String(v))
-          : String(v)}
+          : typeof v === "boolean"
+            ? v
+              ? t("Yes")
+              : t("No")
+            : typeof v === "string" &&
+                name !== "symbol" &&
+                /^[A-Z][A-Z0-9_]+$/.test(v)
+              ? enumCode(v)
+              : String(v)}
     </>
   );
 }
@@ -1201,12 +1212,15 @@ export function Automation() {
               )}
             </div>
             <p>
-              {summary.activeCount} active instruction(s) · Next due:{" "}
-              {summary.nextDueDate ?? t("None")}
+              {t("{count} active instruction(s) · Next due: {date}", {
+                count: summary.activeCount,
+                date: summary.nextDueDate ?? t("None"),
+              })}
             </p>
             <p className="ui-caption">
-              Daily × 365/12, weekly × 52/12, biweekly × 26/12; estimates round
-              up to a minor unit. Actual calendar executions vary.
+              {t(
+                "Daily × 365/12, weekly × 52/12, biweekly × 26/12; estimates round up to a minor unit. Actual calendar executions vary.",
+              )}
             </p>
           </Box>
           <Box title={t("Completed instructions")}>
@@ -1249,8 +1263,9 @@ export function Automation() {
             {t("Save preference")}
           </button>
           <p className="ui-caption">
-            Preference only; changing it does not trade or rebalance your
-            holdings.
+            {t(
+              "Preference only; changing it does not trade or rebalance your holdings.",
+            )}
           </p>
           <h3>{t("Explore thematic funds")}</h3>
           {c.wealth.assets
@@ -1355,7 +1370,9 @@ export function Automation() {
                     defaultValue={editing?.frequency ?? "DAILY"}
                   >
                     {["DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY"].map((x) => (
-                      <option key={x}>{x}</option>
+                      <option key={x} value={x}>
+                        {enumCode(x)}
+                      </option>
                     ))}
                   </select>
                 </label>

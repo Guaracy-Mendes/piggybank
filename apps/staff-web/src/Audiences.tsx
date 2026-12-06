@@ -107,9 +107,9 @@ export function AudiencesView() {
     <section aria-labelledby="audiences-heading">
       <h1 id="audiences-heading">{t("Audiences & journeys")}</h1>
       <p className="muted">
-        Consent is checked for every member at build, export and delivery.
-        Partners get pseudonymous tokens and can only send advice. One local
-        partner simulator; real partners need selection (DEC-05/06/09).
+        {t(
+          "Consent is checked for every member at build, export and delivery. Partners get pseudonymous tokens and can only send advice. One local partner simulator; real partners need selection (DEC-05/06/09).",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (

@@ -450,8 +450,9 @@ export function FinancePolicies({
                       required
                     />
                     <p className="wide">
-                      Operator supplied TST minor units; this is not a captured
-                      Core account balance.
+                      {t(
+                        "Operator supplied TST minor units; this is not a captured Core account balance.",
+                      )}
                     </p>
                   </>
                 )}
@@ -582,7 +583,7 @@ export function FinancePolicies({
                   required
                 />
                 <p className="wide">
-                  Whole calendar months only; no proration.
+                  {t("Whole calendar months only; no proration.")}
                 </p>
               </>
             ) : (

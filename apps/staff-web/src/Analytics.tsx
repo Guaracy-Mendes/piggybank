@@ -9,6 +9,7 @@ import {
   value,
   t as tr,
   enumWords,
+  formatMinor,
 } from "@piggybank/web-core";
 
 /* WP-37 governed warehouse (one local adapter): datasets and watermarks, backfill, purpose-checked snapshots with
@@ -89,8 +90,7 @@ type Trace = {
     amountMinor: string;
   }[];
 };
-const tst = (minor: string | number) =>
-  `TST ${(Number(minor) / 100).toFixed(2)}`;
+const tst = (minor: string | number) => `TST ${formatMinor(BigInt(minor))}`;
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function AnalyticsView() {

@@ -10,6 +10,7 @@ import {
   t,
   msg,
   enumWords,
+  formatMinor,
 } from "@piggybank/web-core";
 
 /* WP-34 assisted channels: staff act for a customer only inside a session the customer authorized in a bank
@@ -148,9 +149,9 @@ export function AssistedView() {
     <section aria-labelledby="assisted-heading">
       <h1 id="assisted-heading">{t("Assisted service")}</h1>
       <p className="muted">
-        Act for a customer only after verifying them and receiving their
-        authorization in the app. Each channel allows only its confirmed
-        operations; payments are not enabled in any channel.
+        {t(
+          "Act for a customer only after verifying them and receiving their authorization in the app. Each channel allows only its confirmed operations; payments are not enabled in any channel.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -275,9 +276,9 @@ export function AssistedView() {
                   <span>
                     {t("Account {reference} · available TST {amount}", {
                       reference: short(h.account.id),
-                      amount: (
-                        Number(h.balance.available.minorUnits) / 100
-                      ).toFixed(2),
+                      amount: formatMinor(
+                        BigInt(h.balance.available.minorUnits),
+                      ),
                     })}
                     {h.account.debitBlocked
                       ? " · " + t("outgoing payments frozen")

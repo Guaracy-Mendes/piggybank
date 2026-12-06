@@ -144,7 +144,7 @@ kind-status:
 kind-down:
 	python3 scripts/kubernetes.py down
 
-.PHONY: ui-sources test-consumer cx-prepare cx-start cx-stop
+.PHONY: ui-sources test-consumer cx-prepare cx-start cx-stop manual-screenshots
 ui-sources:
 	python3 scripts/validate_ui_sources.py
 	python3 scripts/i18n.py check customer
@@ -154,6 +154,12 @@ ui-sources:
 test-consumer:
 	scripts/cargo.sh build --workspace --locked
 	scripts/npm.sh exec -- playwright test --config playwright.consumer.config.ts
+
+# pt-BR user manual screenshots (docs/manual). Uses the disposable browser fixture; not part of CI.
+manual-screenshots:
+	scripts/cargo.sh build --workspace --locked
+	scripts/npm.sh exec -- playwright test --config playwright.manual.config.ts
+	python3 scripts/manual_images.py
 
 cx-prepare:
 	python3 scripts/local_cx.py prepare

@@ -117,11 +117,9 @@ export function FinanceCreditReconciliation({
         </button>
       </div>
       <p>
-        Match the independent credit clearing file, authenticated movement, Core
-        suspense and customer allocation, original returned payment and captured
-        GL. Funds remaining in suspense keep the result partial. Each return
-        checks the lifetime principal cap; the original payment and its bank fee
-        remain separate.
+        {tr(
+          "Match the independent credit clearing file, authenticated movement, Core suspense and customer allocation, original returned payment and captured GL. Funds remaining in suspense keep the result partial. Each return checks the lifetime principal cap; the original payment and its bank fee remain separate.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {canCreate && (

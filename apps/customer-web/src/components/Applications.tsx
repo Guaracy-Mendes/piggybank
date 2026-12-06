@@ -418,10 +418,10 @@ export function ApplicationView({
           <StateBadge state={app.state} />
           <ol className="progress-list">
             {[
-              ["Details saved", !!app.profile],
-              ["Evidence attached", !!app.evidenceId],
-              ["Current terms accepted", currentTerms],
-              ["Account ready", app.state === "ACTIVE"],
+              [t("Details saved"), !!app.profile],
+              [t("Evidence attached"), !!app.evidenceId],
+              [t("Current terms accepted"), currentTerms],
+              [t("Account ready"), app.state === "ACTIVE"],
             ].map(([label, complete]) => (
               <li key={String(label)} className={complete ? "complete" : ""}>
                 <span>{complete ? <Icon name="check" /> : null}</span>

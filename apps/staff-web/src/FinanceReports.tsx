@@ -150,12 +150,12 @@ export function FinanceReports({
       <section className="panel">
         <div className="panel-title">
           <h2>{t("Liquidity evidence")}</h2>
-          <Badge tone={fresh ? "good" : "attention"}>{state}</Badge>
+          <Badge tone={fresh ? "good" : "attention"}>{enumCode(state)}</Badge>
         </div>
         <p>
-          Independent synthetic clearing evidence. Available liquidity
-          conservatively subtracts all Core outgoing commitments from provider
-          available cash; expected funds remain separate.
+          {t(
+            "Independent synthetic clearing evidence. Available liquidity conservatively subtracts all Core outgoing commitments from provider available cash; expected funds remain separate.",
+          )}
         </p>
         <dl className="evidence-details">
           <dt>{t("Available liquidity")}</dt>
@@ -203,9 +203,9 @@ export function FinanceReports({
           </button>
         </div>
         <p>
-          UTC half-open periods, at most 1,000 Core batches. Each saved snapshot
-          keeps its original source membership and evidence; create a new
-          snapshot to observe later bookings.
+          {t(
+            "UTC half-open periods, at most 1,000 Core batches. Each saved snapshot keeps its original source membership and evidence; create a new snapshot to observe later bookings.",
+          )}
         </p>
         {access.capabilities.includes("finance.recover") && (
           <form

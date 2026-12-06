@@ -242,9 +242,12 @@ function BankWorkspace() {
           <div className="breadcrumb">
             {t("Personal banking")} <span>/</span>{" "}
             <strong>
-              {nav.find(
-                (n) => n[0] === (section === "connected" ? "sharing" : section),
-              )?.[1] ?? t("Overview")}
+              {t(
+                nav.find(
+                  (n) =>
+                    n[0] === (section === "connected" ? "sharing" : section),
+                )?.[1] ?? msg("Overview"),
+              )}
             </strong>
           </div>
           <div className="row">

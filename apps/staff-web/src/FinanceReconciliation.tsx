@@ -114,10 +114,9 @@ export function FinanceReconciliation({
         )}
       </p>
       <p>
-        The synthetic provider uses the explicit zero clearing fee policy.
-        Missing, duplicate, currency, value and date differences require review.
-        New financial facts require a new snapshot; saved results retain their
-        original meaning.
+        {t(
+          "The synthetic provider uses the explicit zero clearing fee policy. Missing, duplicate, currency, value and date differences require review. New financial facts require a new snapshot; saved results retain their original meaning.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {canCreate && (

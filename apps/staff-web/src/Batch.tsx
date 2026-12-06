@@ -8,6 +8,7 @@ import {
   useSession,
   value,
   t,
+  formatMinor,
 } from "@piggybank/web-core";
 
 /* WP-36 synthetic batch rail: supplement, outbound files and entries; operators can close the window early. */
@@ -37,7 +38,7 @@ type View = {
     lateReturn: boolean;
   }[];
 };
-const tst = (minor: string) => `TST ${(Number(minor) / 100).toFixed(2)}`;
+const tst = (minor: string) => `TST ${formatMinor(BigInt(minor))}`;
 export function BatchView() {
   const { client } = useSession();
   const [view, setView] = useState<View | null>(null);

@@ -110,8 +110,9 @@ export function PartnersView() {
             })}
           </strong>
           <p>
-            Shown once. Hand it to the partner out of band; it is stored sealed
-            and cannot be displayed again.
+            {t(
+              "Shown once. Hand it to the partner out of band; it is stored sealed and cannot be displayed again.",
+            )}
           </p>
           <code data-testid="callback-secret">{secret.value}</code>
           <button className="secondary" onClick={() => setSecret(null)}>
@@ -317,8 +318,9 @@ function Propose({
     >
       <h2>{t("Propose a partner client")}</h2>
       <p className="muted">
-        Security administrators propose; a different security administrator or
-        approver decides. The client must already exist at the partner issuer.
+        {t(
+          "Security administrators propose; a different security administrator or approver decides. The client must already exist at the partner issuer.",
+        )}
       </p>
       <label>
         {t("Client ID")}

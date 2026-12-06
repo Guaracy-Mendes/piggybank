@@ -1,3 +1,4 @@
+import { formatMinor } from "@piggybank/web-core";
 export type AccountCash = {
   id: string;
   state: string;
@@ -470,6 +471,9 @@ export const categories = [
   "Other",
 ];
 export function minor(s: string, scale = 2) {
+  // A decimal comma ("150,00", as typed in pt-BR) is accepted; group separators are not.
+  if (new RegExp("^\\d{1,16},\\d{1," + scale + "}$").test(s))
+    s = s.replace(",", ".");
   if (!new RegExp("^\\d{1,16}(\\.\\d{1," + scale + "})?$").test(s))
     throw new Error(
       "Enter a positive exact amount with at most " + scale + " decimals.",
@@ -481,9 +485,9 @@ export function minor(s: string, scale = 2) {
   ).toString();
 }
 export function amount(n: string | bigint) {
-  const b = BigInt(n),
-    a = b < 0n ? -b : b;
-  return `${b < 0n ? "−" : ""}TST ${(a / 100n).toLocaleString("en-US")}.${(a % 100n).toString().padStart(2, "0")}`;
+  // Locale-aware separators ("TST 1,234.56" in English, "TST 1.234,56" in pt-BR), exact over bigint.
+  const b = BigInt(n);
+  return `${b < 0n ? "−" : ""}TST ${formatMinor(b < 0n ? -b : b)}`;
 }
 export function shares(s: string) {
   const n = BigInt(s);

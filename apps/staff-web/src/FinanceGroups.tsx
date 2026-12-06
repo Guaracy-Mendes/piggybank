@@ -122,9 +122,9 @@ export function FinanceGroups({
         )}
       </p>
       <p>
-        The existing bank-source and journal snapshot bounds still apply. New
-        facts need a new report or observation; saved groups retain their
-        original evidence.
+        {tr(
+          "The existing bank-source and journal snapshot bounds still apply. New facts need a new report or observation; saved groups retain their original evidence.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {canCreate && (

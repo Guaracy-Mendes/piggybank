@@ -1,6 +1,6 @@
 import { formattingTag, t } from "@piggybank/web-core";
 import { useState } from "react";
-import { Allocation, Box, colors } from "./components";
+import { Allocation, Box, categoryName, colors } from "./components";
 import { amount, type TrendMerchant, type TrendMonth } from "./model";
 
 // UI-18: six months of native spending with month and category drilldown. One series, so no legend: the title
@@ -115,7 +115,9 @@ export function SpendingTrend({ trend }: { trend: TrendMonth[] }) {
           >
             <option value="All">{t("All categories")}</option>
             {categories.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>
+                {categoryName(c)}
+              </option>
             ))}
           </select>
         </label>
@@ -333,7 +335,7 @@ function MonthBreakdown({
                     choose(category === c.category ? "All" : c.category)
                   }
                 >
-                  {c.category}
+                  {categoryName(c.category)}
                 </button>
               ))}
             </div>

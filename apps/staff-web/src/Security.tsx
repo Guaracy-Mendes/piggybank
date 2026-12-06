@@ -399,9 +399,11 @@ export function SecurityView() {
         <section className="panel" aria-label={t("Security findings")}>
           <h2>{t("Security findings")}</h2>
           <p>
-            Release-blocking open findings:{" "}
-            <strong>{findings.releaseBlocking}</strong>. High and critical
-            findings must be resolved; only lower severities may be accepted.
+            {t("Release-blocking open findings:")}{" "}
+            <strong>{findings.releaseBlocking}</strong>.{" "}
+            {t(
+              "High and critical findings must be resolved; only lower severities may be accepted.",
+            )}
           </p>
           <form
             className="stack-form"

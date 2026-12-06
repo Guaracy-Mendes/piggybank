@@ -1,6 +1,20 @@
 import { formattingTag, t } from "@piggybank/web-core";
 import { useId, useState, type ReactNode } from "react";
 import { ratio, amount } from "./model";
+/** Display name of a spending category; the stored value stays the English code. */
+export function categoryName(category: string) {
+  const names: Record<string, string> = {
+    Dining: t("Dining"),
+    Groceries: t("Groceries"),
+    Transport: t("Transport"),
+    Shopping: t("Shopping"),
+    Utilities: t("Utilities"),
+    Health: t("Health"),
+    Travel: t("Travel"),
+    Other: t("Other"),
+  };
+  return names[category] ?? category;
+}
 export function UIIcon({ kind }: { kind: string }) {
   const paths: Record<string, ReactNode> = {
     home: (
@@ -198,7 +212,7 @@ export const colors = [
 ];
 export function Allocation({
   items,
-  label = "Invested",
+  label,
 }: {
   items: { name: string; value: bigint; color?: string }[];
   label?: string;
@@ -224,7 +238,7 @@ export function Allocation({
         }}
       >
         <span>
-          <small>{label}</small>
+          <small>{label ?? t("Invested")}</small>
           {amount(total)}
         </span>
       </div>

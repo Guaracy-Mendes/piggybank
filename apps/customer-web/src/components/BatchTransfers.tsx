@@ -7,6 +7,7 @@ import {
   value,
   t,
   msg,
+  formatMinor,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { doneKey, stableKey } from "../lib/navigation";
@@ -28,7 +29,7 @@ type Entry = {
   settlementDate: string | null;
   reasonCode: string | null;
 };
-const tst = (minor: string) => `TST ${(Number(minor) / 100).toFixed(2)}`;
+const tst = (minor: string) => `TST ${formatMinor(BigInt(minor))}`;
 const stateLabels: Record<string, string> = {
   DRAFT: msg("Needs your approval"),
   QUEUED: msg("Waiting for the next batch"),

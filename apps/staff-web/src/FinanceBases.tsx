@@ -171,8 +171,9 @@ export function FinanceBases({
         )}
       </p>
       <p>
-        At most 1,000 journal facts, including opening history. Larger histories
-        require a later accounting capability; a capture never truncates them.
+        {t(
+          "At most 1,000 journal facts, including opening history. Larger histories require a later accounting capability; a capture never truncates them.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (

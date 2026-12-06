@@ -86,9 +86,9 @@ export function FinanceAudit({ selected }: { selected?: string }) {
         </button>
       </div>
       <p className="notice">
-        Audit delivery records a handoff to Controls. Financial completion still
-        requires the original Core receipt. Failed audit records remain pending;
-        they are never discarded or marked delivered by a status label.
+        {t(
+          "Audit delivery records a handoff to Controls. Financial completion still requires the original Core receipt. Failed audit records remain pending; they are never discarded or marked delivered by a status label.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {status && (

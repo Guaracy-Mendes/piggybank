@@ -195,9 +195,9 @@ export function NetWorthHistory({
         label={t("Personal net worth by month")}
       />
       <p className="ui-caption">
-        Replayed from posted journals and position events under today’s
-        ownership. Holdings use the retained price at each month start;
-        contributions are included, so this is not a return.
+        {t(
+          "Replayed from posted journals and position events under today’s ownership. Holdings use the retained price at each month start; contributions are included, so this is not a return.",
+        )}
       </p>
     </>
   );

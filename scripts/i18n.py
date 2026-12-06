@@ -43,7 +43,9 @@ def jsx_text(text: str) -> bool:
     text = normalize(text)
     if text.startswith(")") or text.endswith("("):
         return False  # the tail of one JSX branch and the head of the next: `) : items.length ? (`
-    return bool(re.search(r"[A-Za-z\u00C0-\u00FF]{2}", text)) and not any(m in text for m in ("=", ";", "&&", "||", "${", "`"))
+    # A semicolon between words is prose ("simulated; no real securities"); one ending a statement is code.
+    code = re.sub(r"(?<=\S); (?=[a-z\u00C0-\u00FF])", ", ", text)
+    return bool(re.search(r"[A-Za-z\u00C0-\u00FF]{2}", text)) and not any(m in code for m in ("=", ";", "&&", "||", "${", "`"))
 
 
 def quote(text: str) -> str:
@@ -160,8 +162,8 @@ CODE_CONTEXT = re.compile(r"(cookie|font|className|key|href|to|id|htmlFor|d|view
 
 
 # A whole sentence handed to a helper or returned for display: `act(call, "Restriction lifted.")`, `return "Saved."`.
-# A label in a navigation/tab tuple: ["save", "Savings & vaults", ...]. Wrap it in msg() and render it with t(label).
-TUPLE = re.compile(r'\[\s*"[\w-]*",\s*"([A-Z][A-Za-z &,\'-]*[A-Za-z])"')
+# A label in a navigation/tab tuple: ["save", "Savings & vaults", ...] or ["/cases", "Review queues", ...]. Wrap it in msg() and render it with t(label).
+TUPLE = re.compile(r'\[\s*"[\w/-]*",\s*"([A-Z][A-Za-z &,\'-]*[A-Za-z])"')
 SENTENCE = re.compile(r'(?:[(,]|\breturn)\s*"([A-Z][^"\n]*?[a-z][^"\n]*?[.!?…])"\s*(?=[,);]|$)', re.M)
 
 

@@ -194,7 +194,7 @@ test("official consumer workspace posts vault savings and issuer-approved invest
   await page.goto(customer + "/#/spend");
   await page.getByRole("button", { name: "Budgets", exact: true }).click();
   await page.getByLabel("Monthly limit (TST)").fill("200.00");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByText("TST 0.00 / TST 200.00")).toBeVisible();
   await accessible(page);
   await page.goto(customer + "/#/invest");
@@ -396,7 +396,7 @@ test("wallet funds, card freeze and round-ups, token revocation and native PDF s
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
   expect((await pdf.body()).toString("ascii", 0, 8)).toBe("%PDF-1.4");
   await page.getByLabel("Appearance").selectOption("dark");
-  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).first().click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await accessible(page);
   await page.goto(customer + "/#/notifications");
@@ -609,7 +609,7 @@ test("savings milestones show native streaks, monthly net worth, badges and a ba
   });
   await page.goto(customer + "/#/preferences");
   await page.getByLabel("Appearance").selectOption("dark");
-  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).first().click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.goto(customer + "/#/save/milestones");
   await expect(

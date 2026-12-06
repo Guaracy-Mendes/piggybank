@@ -10,6 +10,7 @@ import {
   t,
   msg,
   enumWords,
+  formatMinor,
 } from "@piggybank/web-core";
 import type { Account } from "../types";
 import { PageTitle, StateBadge } from "../lib/display";
@@ -46,7 +47,7 @@ const scopeLabels: Record<string, string> = {
   ),
 };
 function tst(minor: string) {
-  return `TST ${(Number(minor) / 100).toFixed(2)}`;
+  return `TST ${formatMinor(BigInt(minor))}`;
 }
 function accountName(id: string, accounts: Account[]) {
   return accounts.some((a) => a.id === id)
@@ -92,7 +93,9 @@ export function SharingView({
       <PageTitle
         eyebrow={t("You decide who sees what")}
         title={t("Connected apps & sharing")}
-        description="Apps you have connected and people you share an account with. You can stop any of them at any time; it takes effect straight away."
+        description={t(
+          "Apps you have connected and people you share an account with. You can stop any of them at any time; it takes effect straight away.",
+        )}
       />
       {error ? <Alert>{error}</Alert> : null}
       {notice ? (

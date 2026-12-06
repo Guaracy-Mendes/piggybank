@@ -4,7 +4,7 @@
 
 > Tradução do [README em inglês](README.md), que continua sendo a referência. Aguarda revisão por falante nativo. Evidências de engenharia, ADRs e especificações permanecem em inglês (ADR 0003).
 
-A [prévia de consumo e investimentos com o modelo oficial](docs/implementation/ui/ARCHITECTURE.md) amplia a base bancária essencial. Use o [roteiro local de ponta a ponta da experiência do cliente](docs/implementation/ui/LOCAL_CX_TEST.pt-BR.md) e o [registro de cobertura das 32 telas](docs/implementation/ui/SCREEN_COVERAGE.md).
+A [prévia de consumo e investimentos com o modelo oficial](docs/implementation/ui/ARCHITECTURE.md) amplia a base bancária essencial. Use o [roteiro local de ponta a ponta da experiência do cliente](docs/implementation/ui/LOCAL_CX_TEST.pt-BR.md) e o [registro de cobertura das 32 telas](docs/implementation/ui/SCREEN_COVERAGE.md). O [manual do usuário](docs/manual/MANUAL.pt-BR.md) explica o portal do cliente e a central de operações, tela por tela, com capturas.
 
 Este repositório contém uma proposta de requisitos de produto, modelos C4/UML editáveis e uma aplicação local sintética em evolução, baseada na imagem *Digital Bank Logical Architecture* fornecida (mantida fora deste repositório). A [implementação atual](docs/implementation/README.md) separa as capacidades que funcionam do desenho-alvo completo.
 

@@ -451,8 +451,9 @@ export function DocumentsPage() {
             <button disabled={!!busy}>{t("Submit request")}</button>
           </form>
           <p className="ui-caption">
-            Signed-in requests count as verified. Some records must be kept by
-            law or because of a legal hold; we tell you exactly which.
+            {t(
+              "Signed-in requests count as verified. Some records must be kept by law or because of a legal hold; we tell you exactly which.",
+            )}
           </p>
           {data?.dataRequests.map((r) => (
             <div className="ui-mini-card" key={r.id}>
@@ -525,8 +526,9 @@ export function DocumentsPage() {
             )}
           </p>
           <p className="ui-caption">
-            Synthetic fixture policy: statements are kept seven years after the
-            month ends. TST has no monetary value; not a tax form.
+            {t(
+              "Synthetic fixture policy: statements are kept seven years after the month ends. TST has no monetary value; not a tax form.",
+            )}
           </p>
         </Box>
       </div>

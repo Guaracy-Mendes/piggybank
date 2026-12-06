@@ -86,8 +86,9 @@ export function OutcomesView() {
     <section aria-labelledby="outcomes-heading">
       <h1 id="outcomes-heading">{t("Outcome KPIs")}</h1>
       <p className="muted">
-        Computed from local synthetic records. These are not production
-        outcomes; targets and SLAs need ratification (DEC-07, DEC-12).
+        {t(
+          "Computed from local synthetic records. These are not production outcomes; targets and SLAs need ratification (DEC-07, DEC-12).",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (

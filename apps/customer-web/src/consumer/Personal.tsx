@@ -11,7 +11,7 @@ import {
   enumCode,
 } from "@piggybank/web-core";
 import { useConsumer } from "./context";
-import { Box, Head, Progress, Allocation } from "./components";
+import { Box, Head, Progress, Allocation, categoryName } from "./components";
 import {
   amount,
   minor,
@@ -56,11 +56,20 @@ export function AccountSelect({ name = "accountId" }: { name?: string }) {
     </label>
   );
 }
+/** Notification categories are server codes ("Investments", "Savings", "Transactions"). */
+function notificationCategory(category: string) {
+  const names: Record<string, string> = {
+    Investments: tr("Investments"),
+    Savings: tr("Savings"),
+    Transactions: tr("Transactions"),
+  };
+  return names[category] ?? category;
+}
 function CommandForm({
   action,
   build,
   children,
-  label = "Save",
+  label,
   after,
 }: {
   action: string;
@@ -90,7 +99,7 @@ function CommandForm({
     >
       {children}
       {error && <Alert>{error}</Alert>}
-      <button disabled={c.busy}>{label}</button>
+      <button disabled={c.busy}>{label ?? tr("Save changes")}</button>
     </form>
   );
 }
@@ -198,8 +207,9 @@ export function Home({ name }: { name?: string }) {
             </p>
           )}
           <p className="ui-caption">
-            Shared pools are shown in Savings; no arbitrary share is included in
-            your personal net worth.
+            {tr(
+              "Shared pools are shown in Savings; no arbitrary share is included in your personal net worth.",
+            )}
           </p>
         </Box>
         <Box title={tr("This month’s spending")}>
@@ -364,8 +374,9 @@ export function Savings({ route }: { route: string }) {
             ) && (
               <Box title={tr("Member contributions")}>
                 <p className="ui-caption">
-                  Lifetime attributable posted contributions; withdrawals change
-                  the pool balance, not these historical totals.
+                  {tr(
+                    "Lifetime attributable posted contributions; withdrawals change the pool balance, not these historical totals.",
+                  )}
                 </p>
                 {c.data.vaultContributors
                   ?.filter((x) => x.vaultId === v.id)
@@ -641,8 +652,9 @@ function VaultEditor({ vault: v }: { vault?: Vault }) {
           {guidance}
           <br />
           <small>
-            Based on the remaining goal and days to deadline, rounded up;
-            excludes interest and future returns.
+            {tr(
+              "Based on the remaining goal and days to deadline, rounded up; excludes interest and future returns.",
+            )}
           </small>
         </p>
       )}
@@ -804,8 +816,9 @@ function GroupRequests({ vault: v }: { vault: Vault }) {
           </div>
         ))}
       <p className="ui-caption">
-        A pending request reserves funds; a posted request has a native payout
-        receipt.
+        {tr(
+          "A pending request reserves funds; a posted request has a native payout receipt.",
+        )}
       </p>
     </Box>
   );
@@ -1093,8 +1106,9 @@ function SplitExpense({ movement: a }: { movement: Activity }) {
         <input name="memo" maxLength={120} />
       </label>
       <p className="ui-caption">
-        Equal shares in exact minor units. Each person gets a request; a request
-        is not a transfer.
+        {tr(
+          "Equal shares in exact minor units. Each person gets a request; a request is not a transfer.",
+        )}
       </p>
     </CommandForm>
   );
@@ -1225,7 +1239,7 @@ export function Spend({ route }: { route: string }) {
               <Allocation
                 label={tr("Spent")}
                 items={a.categories.map((x) => ({
-                  name: x.category,
+                  name: categoryName(x.category),
                   value: BigInt(x.spentMinor),
                 }))}
               />
@@ -1260,7 +1274,7 @@ export function Spend({ route }: { route: string }) {
               return (
                 <article className="ui-mini-card" key={b.category}>
                   <div className="spread">
-                    <strong>{b.category}</strong>
+                    <strong>{categoryName(b.category)}</strong>
                     <span>
                       {amount(s?.spentMinor ?? "0")} /{" "}
                       {amount(s?.budgetMinor ?? b.limitMinor)}
@@ -1297,7 +1311,9 @@ export function Spend({ route }: { route: string }) {
                 {tr("Category")}
                 <select name="category">
                   {categories.map((x) => (
-                    <option key={x}>{x}</option>
+                    <option key={x} value={x}>
+                      {categoryName(x)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -1342,7 +1358,9 @@ export function Spend({ route }: { route: string }) {
                 onChange={(e) => setCategory(e.target.value)}
               >
                 {["All", ...categories].map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>
+                    {x === "All" ? tr("All categories") : categoryName(x)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1428,7 +1446,8 @@ function ActivityList({
           <div>
             <strong>{a.note || enumCaps(a.kind)}</strong>
             <small className="ui-caption">
-              {a.date} · {a.category} · •••• {a.accountId.slice(-4)}
+              {a.date} · {categoryName(a.category)} · ••••{" "}
+              {a.accountId.slice(-4)}
             </small>
           </div>
           <div>
@@ -1507,7 +1526,9 @@ function ActivityDetail({
               {tr("Category")}
               <select name="category" defaultValue={a.category}>
                 {categories.map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>
+                    {categoryName(x)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1731,7 +1752,9 @@ export function Wallet() {
               {tr("Category")}
               <select name="category">
                 {categories.map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>
+                    {categoryName(x)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1903,7 +1926,9 @@ export function Notifications() {
         {items.map((n) => (
           <article className="ui-click-row" key={n.id}>
             <div>
-              <span className="ui-pill">{n.category}</span>
+              <span className="ui-pill">
+                {notificationCategory(n.category)}
+              </span>
               <h3>{n.title}</h3>
               <p>{n.body}</p>
               <small className="ui-caption">
@@ -2085,13 +2110,15 @@ export function Preferences() {
             })}
           >
             <p>{tr("What would you like to build?")}</p>
-            {[
-              "Emergency fund",
-              "Travel",
-              "Home",
-              "Investing",
-              "Everyday budgeting",
-            ].map((g) => (
+            {(
+              [
+                ["Emergency fund", tr("Emergency fund")],
+                ["Travel", tr("Travel")],
+                ["Home", tr("Buying a home")],
+                ["Investing", tr("Investing")],
+                ["Everyday budgeting", tr("Everyday budgeting")],
+              ] as const
+            ).map(([g, label]) => (
               <label className="review-checkbox" key={g}>
                 <input
                   type="checkbox"
@@ -2099,7 +2126,7 @@ export function Preferences() {
                   value={g}
                   defaultChecked={c.data.preferences.goals?.includes(g)}
                 />
-                {g}
+                {label}
               </label>
             ))}
           </CommandForm>
@@ -2419,9 +2446,9 @@ export function MoneyRequests() {
                   {tr("Recipient receiving reference:")} {r.reference}
                 </p>
                 <p className="ui-caption">
-                  Use Send money with this receiving reference and exact share.
-                  Payment requires its own quote and issuer authorization; a
-                  request is not a transfer.
+                  {tr(
+                    "Use Send money with this receiving reference and exact share. Payment requires its own quote and issuer authorization; a request is not a transfer.",
+                  )}
                 </p>
                 <LinkPayment request={r} />
               </>

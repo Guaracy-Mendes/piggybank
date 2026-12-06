@@ -11,6 +11,7 @@ import {
   value,
   type Schema,
   t,
+  msg,
   LanguageSwitcher,
 } from "@piggybank/web-core";
 import { RailsView } from "./Rails";
@@ -136,59 +137,64 @@ function Workbench() {
         <p className="eyebrow">{t("WORKSPACE")}</p>
         <nav aria-label={t("Operations navigation")}>
           {[
-            ["/cases", "Review queues", "applications", can("case.")],
+            ["/cases", msg("Review queues"), "applications", can("case.")],
             [
               "/configuration",
-              "Products & pricing",
+              msg("Products & pricing"),
               "accounts",
               can("product."),
             ],
-            ["/roles", "Access register", "shield", can("roles.")],
-            ["/rails", "Rail controls", "accounts", can("rail.")],
+            ["/roles", msg("Access register"), "shield", can("roles.")],
+            ["/rails", msg("Rail controls"), "accounts", can("rail.")],
             [
               "/finance/periodic",
-              "Periodic finance",
+              msg("Periodic finance"),
               "accounts",
               can("finance.inquire"),
             ],
-            ["/finance", "Finance & GL", "accounts", can("finance.inquire")],
+            [
+              "/finance",
+              msg("Finance & GL"),
+              "accounts",
+              can("finance.inquire"),
+            ],
             [
               "/finance/audit",
-              "Audit delivery",
+              msg("Audit delivery"),
               "shield",
               can("finance.inquire"),
             ],
             [
               "/finance/corrections",
-              "Financial corrections",
+              msg("Financial corrections"),
               "accounts",
               can("finance.inquire"),
             ],
             [
               "/finance/policies",
-              "Periodic policies",
+              msg("Periodic policies"),
               "accounts",
               can("finance.inquire"),
             ],
             [
               "/payments",
-              "Payment inquiry",
+              msg("Payment inquiry"),
               "accounts",
               can("payment.inquire"),
             ],
-            ["/records", "Records & retention", "shield", can("records.")],
+            ["/records", msg("Records & retention"), "shield", can("records.")],
             [
               "/operations",
-              "Operations monitor",
+              msg("Operations monitor"),
               "shield",
               can("operations.view"),
             ],
-            ["/assisted", "Assisted service", "support", true],
-            ["/atm", "ATM channel", "accounts", can("payment.inquire")],
-            ["/batch", "Batch rail", "accounts", can("payment.inquire")],
+            ["/assisted", msg("Assisted service"), "support", true],
+            ["/atm", msg("ATM channel"), "accounts", can("payment.inquire")],
+            ["/batch", msg("Batch rail"), "accounts", can("payment.inquire")],
             [
               "/routing",
-              "Payment routing",
+              msg("Payment routing"),
               "accounts",
               can("rail.manage") ||
                 can("rail.approve") ||
@@ -196,29 +202,29 @@ function Workbench() {
             ],
             [
               "/liquidity",
-              "Liquidity forecast",
+              msg("Liquidity forecast"),
               "accounts",
               can("finance.inquire"),
             ],
             [
               "/outcomes",
-              "Outcome KPIs",
+              msg("Outcome KPIs"),
               "shield",
               can("data.steward") || can("finance.inquire"),
             ],
             [
               "/analytics",
-              "Governed warehouse",
+              msg("Governed warehouse"),
               "shield",
               can("data.steward") || can("finance.inquire"),
             ],
             [
               "/audiences",
-              "Audiences & journeys",
+              msg("Audiences & journeys"),
               "support",
               can("data.steward"),
             ],
-            ["/partners", "Partners & consent", "shield", true],
+            ["/partners", msg("Partners & consent"), "shield", true],
           ]
             .filter((n) => n[3])
             .map(([url, label, icon]) => (
@@ -239,7 +245,7 @@ function Workbench() {
                 href={"#" + url}
               >
                 <Icon name={icon as "accounts"} />
-                {label}
+                {t(label as string)}
               </a>
             ))}
         </nav>

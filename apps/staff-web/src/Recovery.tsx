@@ -94,9 +94,9 @@ export function RecoveryPanel({
         </button>
       </div>
       <p>
-        Inquiry and cancellation retain the original instruction. An uncertain
-        submitted hold stays reserved. Each command has a bounded retry budget;
-        inquiry commands have a 30 second cooldown.
+        {t(
+          "Inquiry and cancellation retain the original instruction. An uncertain submitted hold stays reserved. Each command has a bounded retry budget; inquiry commands have a 30 second cooldown.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -191,10 +191,9 @@ export function ReconciliationPanel() {
         </button>
       </div>
       <p>
-        Submitted holds older than five minutes and inconsistent financial
-        records create owned cases. A matched observation preserves its
-        investigation and history; it does not close the case or authorize a
-        journal change.
+        {t(
+          "Submitted holds older than five minutes and inconsistent financial records create owned cases. A matched observation preserves its investigation and history; it does not close the case or authorize a journal change.",
+        )}
       </p>
       {error && <Alert>{error}</Alert>}
       {!items.length ? (

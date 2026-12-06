@@ -2,7 +2,7 @@
 
 **Languages:** English · [Português (Brasil)](README.pt-BR.md) · [Español (México)](README.es-MX.md)
 
-The [official-template consumer and investment preview](docs/implementation/ui/ARCHITECTURE.md) extends the essential banking baseline. Use the [local end-to-end CX walkthrough](docs/implementation/ui/LOCAL_CX_TEST.md) and [32-screen coverage record](docs/implementation/ui/SCREEN_COVERAGE.md).
+The [official-template consumer and investment preview](docs/implementation/ui/ARCHITECTURE.md) extends the essential banking baseline. Use the [local end-to-end CX walkthrough](docs/implementation/ui/LOCAL_CX_TEST.md) and [32-screen coverage record](docs/implementation/ui/SCREEN_COVERAGE.md). A [user manual with screenshots](docs/manual/MANUAL.pt-BR.md) covers the customer portal and the operations workbench (Brazilian Portuguese; regenerate the screenshots with `make manual-screenshots`).
 
 This repository contains a proposed product requirements baseline, editable C4/UML models, and an evolving synthetic local application based on the supplied *Digital Bank Logical Architecture* image (kept outside this repository). The [current implementation](docs/implementation/README.md) distinguishes working capabilities from the full target design.
 
