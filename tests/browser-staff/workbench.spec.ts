@@ -73,6 +73,24 @@ test("workforce review, exact publication and entitlement administration require
     }),
   ).toBeVisible();
   await accessible(reviewer.page);
+  // Without an address, a person lands on the first area their roles allow, not on the review queues.
+  await expect(
+    security.page.getByRole("heading", {
+      name: "Access with a clear purpose.",
+    }),
+  ).toBeVisible();
+  await expect(
+    security.page.getByRole("link", { name: "Review queues", exact: true }),
+  ).toHaveCount(0);
+  await security.page
+    .getByRole("link", { name: "Security", exact: true })
+    .click();
+  await expect(
+    security.page.getByRole("heading", {
+      name: "Recovery, access reviews and findings.",
+    }),
+  ).toBeVisible();
+  await accessible(security.page);
   const manifest = JSON.parse(
     readFileSync(resolve(".local/customer-browser-fixture.json"), "utf8"),
   );

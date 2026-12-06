@@ -92,7 +92,8 @@ export function Root() {
 function Workbench() {
   const { client, logout } = useSession();
   const [access, setAccess] = useState<Access>();
-  const [route, setRoute] = useState(location.hash.slice(1) || "/cases");
+  // The raw hash; with none, the workbench opens on the first area the person may use.
+  const [hash, setHash] = useState(location.hash.slice(1));
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     try {
@@ -105,7 +106,7 @@ function Workbench() {
   useEffect(() => {
     void refresh();
     const change = () => {
-      setRoute(location.hash.slice(1) || "/cases");
+      setHash(location.hash.slice(1));
       document
         .querySelector<HTMLElement>("main")
         ?.focus({ preventScroll: true });
@@ -115,6 +116,89 @@ function Workbench() {
   }, [refresh]);
   const can = (prefix: string) =>
     access?.capabilities.some((c) => c.startsWith(prefix));
+  const nav = (
+    [
+      ["/cases", msg("Review queues"), "applications", can("case.")],
+      [
+        "/configuration",
+        msg("Products & pricing"),
+        "accounts",
+        can("product."),
+      ],
+      ["/roles", msg("Access register"), "shield", can("roles.")],
+      ["/security", msg("Security"), "shield", can("roles.")],
+      ["/rails", msg("Rail controls"), "accounts", can("rail.")],
+      [
+        "/finance/periodic",
+        msg("Periodic finance"),
+        "accounts",
+        can("finance.inquire"),
+      ],
+      ["/finance", msg("Finance & GL"), "accounts", can("finance.inquire")],
+      [
+        "/finance/audit",
+        msg("Audit delivery"),
+        "shield",
+        can("finance.inquire"),
+      ],
+      [
+        "/finance/corrections",
+        msg("Financial corrections"),
+        "accounts",
+        can("finance.inquire"),
+      ],
+      [
+        "/finance/policies",
+        msg("Periodic policies"),
+        "accounts",
+        can("finance.inquire"),
+      ],
+      ["/payments", msg("Payment inquiry"), "accounts", can("payment.inquire")],
+      ["/records", msg("Records & retention"), "shield", can("records.")],
+      [
+        "/operations",
+        msg("Operations monitor"),
+        "shield",
+        can("operations.view"),
+      ],
+      ["/assisted", msg("Assisted service"), "support", true],
+      ["/atm", msg("ATM channel"), "accounts", can("payment.inquire")],
+      ["/batch", msg("Batch rail"), "accounts", can("payment.inquire")],
+      [
+        "/routing",
+        msg("Payment routing"),
+        "accounts",
+        can("rail.manage") || can("rail.approve") || can("payment.inquire"),
+      ],
+      [
+        "/liquidity",
+        msg("Liquidity forecast"),
+        "accounts",
+        can("finance.inquire"),
+      ],
+      [
+        "/outcomes",
+        msg("Outcome KPIs"),
+        "shield",
+        can("data.steward") || can("finance.inquire"),
+      ],
+      [
+        "/analytics",
+        msg("Governed warehouse"),
+        "shield",
+        can("data.steward") || can("finance.inquire"),
+      ],
+      [
+        "/audiences",
+        msg("Audiences & journeys"),
+        "support",
+        can("data.steward"),
+      ],
+      ["/partners", msg("Partners & consent"), "shield", true],
+    ] as const
+  ).filter((n) => n[3]);
+  const home = nav[0]?.[0] ?? "/cases";
+  const route = hash || (access ? home : "");
   return (
     <div className="workbench">
       <a
@@ -128,7 +212,7 @@ function Workbench() {
         {t("Skip to main content")}
       </a>
       <aside className="staff-sidebar">
-        <a className="wordmark" href="#/cases">
+        <a className="wordmark" href={"#" + home}>
           p
           <span>
             piggybank<small>{t("OPERATIONS")}</small>
@@ -136,118 +220,27 @@ function Workbench() {
         </a>
         <p className="eyebrow">{t("WORKSPACE")}</p>
         <nav aria-label={t("Operations navigation")}>
-          {[
-            ["/cases", msg("Review queues"), "applications", can("case.")],
-            [
-              "/configuration",
-              msg("Products & pricing"),
-              "accounts",
-              can("product."),
-            ],
-            ["/roles", msg("Access register"), "shield", can("roles.")],
-            ["/rails", msg("Rail controls"), "accounts", can("rail.")],
-            [
-              "/finance/periodic",
-              msg("Periodic finance"),
-              "accounts",
-              can("finance.inquire"),
-            ],
-            [
-              "/finance",
-              msg("Finance & GL"),
-              "accounts",
-              can("finance.inquire"),
-            ],
-            [
-              "/finance/audit",
-              msg("Audit delivery"),
-              "shield",
-              can("finance.inquire"),
-            ],
-            [
-              "/finance/corrections",
-              msg("Financial corrections"),
-              "accounts",
-              can("finance.inquire"),
-            ],
-            [
-              "/finance/policies",
-              msg("Periodic policies"),
-              "accounts",
-              can("finance.inquire"),
-            ],
-            [
-              "/payments",
-              msg("Payment inquiry"),
-              "accounts",
-              can("payment.inquire"),
-            ],
-            ["/records", msg("Records & retention"), "shield", can("records.")],
-            [
-              "/operations",
-              msg("Operations monitor"),
-              "shield",
-              can("operations.view"),
-            ],
-            ["/assisted", msg("Assisted service"), "support", true],
-            ["/atm", msg("ATM channel"), "accounts", can("payment.inquire")],
-            ["/batch", msg("Batch rail"), "accounts", can("payment.inquire")],
-            [
-              "/routing",
-              msg("Payment routing"),
-              "accounts",
-              can("rail.manage") ||
-                can("rail.approve") ||
-                can("payment.inquire"),
-            ],
-            [
-              "/liquidity",
-              msg("Liquidity forecast"),
-              "accounts",
-              can("finance.inquire"),
-            ],
-            [
-              "/outcomes",
-              msg("Outcome KPIs"),
-              "shield",
-              can("data.steward") || can("finance.inquire"),
-            ],
-            [
-              "/analytics",
-              msg("Governed warehouse"),
-              "shield",
-              can("data.steward") || can("finance.inquire"),
-            ],
-            [
-              "/audiences",
-              msg("Audiences & journeys"),
-              "support",
-              can("data.steward"),
-            ],
-            ["/partners", msg("Partners & consent"), "shield", true],
-          ]
-            .filter((n) => n[3])
-            .map(([url, label, icon]) => (
-              <a
-                key={String(url)}
-                aria-current={
-                  route.startsWith(String(url)) &&
-                  !(
-                    url === "/finance" &&
-                    (route.startsWith("/finance/periodic") ||
-                      route.startsWith("/finance/policies") ||
-                      route.startsWith("/finance/corrections") ||
-                      route.startsWith("/finance/audit"))
-                  )
-                    ? "page"
-                    : undefined
-                }
-                href={"#" + url}
-              >
-                <Icon name={icon as "accounts"} />
-                {t(label as string)}
-              </a>
-            ))}
+          {nav.map(([url, label, icon]) => (
+            <a
+              key={String(url)}
+              aria-current={
+                route.startsWith(String(url)) &&
+                !(
+                  url === "/finance" &&
+                  (route.startsWith("/finance/periodic") ||
+                    route.startsWith("/finance/policies") ||
+                    route.startsWith("/finance/corrections") ||
+                    route.startsWith("/finance/audit"))
+                )
+                  ? "page"
+                  : undefined
+              }
+              href={"#" + url}
+            >
+              <Icon name={icon as "accounts"} />
+              {t(label as string)}
+            </a>
+          ))}
         </nav>
         <div className="sidebar-note">
           <Icon name="shield" />
@@ -265,41 +258,43 @@ function Workbench() {
           <span>
             {t("Operations")} <span aria-hidden="true">/</span>{" "}
             <strong>
-              {route.startsWith("/configuration")
-                ? t("Products & pricing")
-                : route === "/roles"
-                  ? t("Access register")
-                  : route.startsWith("/rails")
-                    ? t("Rail controls")
-                    : route.startsWith("/finance")
-                      ? t("Finance & GL")
-                      : route.startsWith("/payments")
-                        ? t("Payment inquiry")
-                        : route.startsWith("/records")
-                          ? t("Records & retention")
-                          : route.startsWith("/operations")
-                            ? t("Operations monitor")
-                            : route.startsWith("/security")
-                              ? t("Security")
-                              : route.startsWith("/partners")
-                                ? t("Partners & consent")
-                                : route.startsWith("/assisted")
-                                  ? t("Assisted service")
-                                  : route.startsWith("/atm")
-                                    ? t("ATM channel")
-                                    : route.startsWith("/batch")
-                                      ? t("Batch rail")
-                                      : route.startsWith("/analytics")
-                                        ? t("Governed warehouse")
-                                        : route.startsWith("/audiences")
-                                          ? t("Audiences & journeys")
-                                          : route.startsWith("/routing")
-                                            ? t("Payment routing")
-                                            : route.startsWith("/liquidity")
-                                              ? t("Liquidity forecast")
-                                              : route.startsWith("/outcomes")
-                                                ? t("Outcome KPIs")
-                                                : t("Review queues")}
+              {!route
+                ? ""
+                : route.startsWith("/configuration")
+                  ? t("Products & pricing")
+                  : route === "/roles"
+                    ? t("Access register")
+                    : route.startsWith("/rails")
+                      ? t("Rail controls")
+                      : route.startsWith("/finance")
+                        ? t("Finance & GL")
+                        : route.startsWith("/payments")
+                          ? t("Payment inquiry")
+                          : route.startsWith("/records")
+                            ? t("Records & retention")
+                            : route.startsWith("/operations")
+                              ? t("Operations monitor")
+                              : route.startsWith("/security")
+                                ? t("Security")
+                                : route.startsWith("/partners")
+                                  ? t("Partners & consent")
+                                  : route.startsWith("/assisted")
+                                    ? t("Assisted service")
+                                    : route.startsWith("/atm")
+                                      ? t("ATM channel")
+                                      : route.startsWith("/batch")
+                                        ? t("Batch rail")
+                                        : route.startsWith("/analytics")
+                                          ? t("Governed warehouse")
+                                          : route.startsWith("/audiences")
+                                            ? t("Audiences & journeys")
+                                            : route.startsWith("/routing")
+                                              ? t("Payment routing")
+                                              : route.startsWith("/liquidity")
+                                                ? t("Liquidity forecast")
+                                                : route.startsWith("/outcomes")
+                                                  ? t("Outcome KPIs")
+                                                  : t("Review queues")}
             </strong>
           </span>
           <div>

@@ -53,7 +53,7 @@ Todos os usuários usam a senha `Synthetic-Local-123!`. Ela é pública e serve 
 | `bob` | Cliente | Cliente (útil para testar pagamentos e compartilhamento entre duas pessoas) |
 | `reviewer` | Operações | Executor: propõe e executa tarefas operacionais |
 | `approver` | Operações | Aprovador independente: aprova o que outra pessoa propôs |
-| `security` | Operações | Administração de acessos e parceiros |
+| `security` | Operações | Administração de acessos, segurança e parceiros |
 
 ### Idioma
 
@@ -398,11 +398,11 @@ A central de operações é usada pela equipe do banco. Ela segue o princípio *
 
 2. Entre com `reviewer`, `approver` ou `security`.
 
-A primeira tela é **Filas de revisão**. Os papéis que não trabalham com filas, como `security`, veem o aviso *"Seu acesso atual não permite esta ação"*. Nesse caso, basta escolher uma área no menu.
+A primeira tela é a primeira área do menu que o seu papel permite usar: **Filas de revisão** para `reviewer` e `approver`, **Registro de acessos** para `security`. O menu mostra só as áreas do seu papel.
 
 | `reviewer` (executor) | `approver` (aprovador) | `security` (acessos) |
 | --- | --- | --- |
-| ![Menu do executor](imagens/41-operacoes-inicio-reviewer.png) | ![Menu do aprovador](imagens/62-operacoes-inicio-approver.png) | ![Menu de segurança](imagens/64-operacoes-inicio-security.png) |
+| ![Menu do executor](imagens/41-operacoes-inicio-reviewer.png) | ![Menu do aprovador](imagens/62-operacoes-inicio-approver.png) | ![Menu de segurança](imagens/65-operacoes-inicio-security.png) |
 
 ### Áreas
 
@@ -411,6 +411,7 @@ A primeira tela é **Filas de revisão**. Os papéis que não trabalham com fila
 | **Filas de revisão** | Casos abertos nas suas filas, com origem, evidências e histórico de disposições. |
 | **Produtos e preços** | Propor versões de produto, preços e termos, publicadas após revisão independente. |
 | **Registro de acessos** | Propor, aprovar e revogar concessões de papéis com escopo e validade. |
+| **Segurança** | Recuperação de conta, recertificação de acessos e achados de segurança, com decisão de outra pessoa. |
 | **Controles do trilho** | Pausar ou retomar novos envios na rede de pagamentos simulada e ver a política vigente e seus limites. |
 | **Finanças periódicas** | Ofertas financeiras, ativações de conta e execuções por período. |
 | **Finanças e razão** | Totais de controle, evidências de liquidez, mapeamentos contábeis e recibos de lançamento. |
@@ -473,6 +474,8 @@ Exemplos de telas:
 ![Parceiros e consentimento](imagens/61-operacoes-partners.png)
 
 ![Registro de acessos](imagens/63-operacoes-roles.png)
+
+![Segurança](imagens/64-operacoes-security.png)
 
 ### Fluxo típico de aprovação
 
